@@ -1,7 +1,16 @@
-# Duelli Teletubbylandia (v2)
+# Duelli Teletubbylandia (v2.1)
 
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
+
+## Novità della v2.1 (copiate dalle partite di Master Duel registrate da Federico)
+- Catene: scritta CHAIN con le carte incatenate e numerate; quando si risolvono scritta RESOLVE e ogni anello si illumina prima del suo effetto.
+- Fasi: nastri inclinati (blu i tuoi, rossi dell'avversario) con DRAW PHASE, MAIN PHASE 1, TURN CHANGE…; DUEL all'inizio.
+- Evocazioni Fusione / Synchro / Xyz / Link: materiali al centro, vortice / anelli / galassia / portale con le frecce, lampo, poi l'art del mostro a tutto schermo con nome, stelle e ATK/DEF; la carta cala sul campo. Stessa art a tutto schermo per i mostri di Livello 7+.
+- Attacchi: DIRECT ATTACK, nastri gialli "Final Blow" quando l'attacco può chiudere il duello, danni in rosso con l'esplosione sui LP.
+- Le scene si saltano toccandole.
+- Interfaccia: targhette dei giocatori con LP grandi agli angoli, pulsante rotondo delle fasi (toccalo per Battle Phase / Main Phase 2 / End Turn), pulsanti tondi.
+- Suono: l'effetto attivato di un mostro usa lo stesso suono dell'attivazione di una carta, come in Master Duel.
 
 ## Novità della v2
 - Menu principale stile Master Duel (profilo con livello, DUEL, DECK). Sfondo: Mondello Furioso.

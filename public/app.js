@@ -791,11 +791,12 @@ function stepAnimated(i) {
   const it = RP.seq[RP.i];
   return new Promise(res => {
     enqueueViews([{ v: it.v, frame: it.frame }]);
-    const chk = () => { if (!pumping) { updRpPos(); res(); } else setTimeout(chk, 60); };
+    const chk = () => { if (!pumping) { if (RP) updRpPos(); res(); } else setTimeout(chk, 60); };
     chk();
   });
 }
 function updRpPos() {
+  if (!RP || !V) return;
   const n = RP.seq.slice(0, RP.i + 1).filter(x => !x.frame).length - 1;
   const tot = RP.seq.filter(x => !x.frame).length - 1;
   $('#rpPos').textContent = 'Turno ' + V.turn + ' · ' + Math.max(0, n) + '/' + tot;
