@@ -77,6 +77,10 @@ $('#waitBack').onclick = () => { sendMsg({ t: 'leave' }); goBack(); };
 $('#copyLink').onclick = async () => { const link = location.origin + '/#/r/' + wsCode; try { await navigator.clipboard.writeText(link); $('#copyMsg').textContent = 'Link copiato: ' + link; } catch { $('#copyMsg').textContent = link; } };
 $('#logBtn').onclick = () => { $('#logPanel').classList.toggle('hidden'); renderLog(); };
 const sndToggle = () => { const m = toggleMute(); for (const b of ['#sndBtn', '#homeSnd span']) $(b).textContent = m ? '🔇' : '🔊'; if (!m) play('button'); };
+// vista 3D del campo (come Master Duel); si può spegnere dal menu principale
+const set3d = on => { document.body.classList.toggle('d3', on); $('#home3d').lastChild.textContent = on ? '3D sì' : '3D no'; };
+set3d(localStorage.getItem('tt_3d') !== '0');
+$('#home3d').onclick = () => { const on = !document.body.classList.contains('d3'); localStorage.setItem('tt_3d', on ? '1' : '0'); set3d(on); play('button'); };
 $('#sndBtn').onclick = sndToggle; $('#homeSnd').onclick = sndToggle;
 $('#sndBtn').textContent = isMuted() ? '🔇' : '🔊'; $('#homeSnd span').textContent = isMuted() ? '🔇' : '🔊';
 $('#logClose').onclick = () => $('#logPanel').classList.add('hidden');

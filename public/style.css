@@ -446,3 +446,50 @@ body.replay #phaseBtns { display: none; }
 .ci-synchro .ci-shape u { position: absolute; inset: 0; border-radius: 50%; border: 4px solid #b6ff9a; box-shadow: 0 0 24px #6bff6b; animation: synRing 1.6s ease-out both; }
 .ci-synchro .ci-shape u:nth-child(2) { animation-delay: .12s; } .ci-synchro .ci-shape u:nth-child(3) { animation-delay: .24s; }
 @keyframes synRing { 0% { transform: scale(.1) rotateX(70deg); opacity: 0; } 25% { opacity: 1; } 60% { transform: scale(1) rotateX(70deg); opacity: 1; } 100% { transform: scale(1.4) rotateX(70deg); opacity: 0; } }
+
+/* ===================== v2.0 3D: campo in prospettiva come Master Duel ===================== */
+body.d3 #game { background: radial-gradient(ellipse at 50% 62%, #1b3a8a 0%, #0b1438 48%, #04070f 100%); }
+body.d3 #board { perspective: 1100px; perspective-origin: 50% 18%; overflow: visible; }
+body.d3 .grid { transform: rotateX(30deg) scale(1.07); transform-origin: 50% 70%; transform-style: preserve-3d; padding: 10px 16px; border-radius: 22px; margin-top: -2vh;
+  background:
+    radial-gradient(ellipse 70% 40% at 50% 85%, #2f7dff40, transparent 70%),
+    radial-gradient(ellipse 70% 40% at 50% 12%, #ff3d5a33, transparent 70%),
+    repeating-linear-gradient(60deg, transparent 0 22px, #ffffff07 22px 23px),
+    repeating-linear-gradient(-60deg, transparent 0 22px, #ffffff07 22px 23px),
+    linear-gradient(180deg, #1c0f2c 0%, #101a44 46%, #0f1f52 54%, #0a1a48 100%);
+  box-shadow: 0 50px 70px -10px #000d, 0 0 0 2px #9fb8ff40, 0 0 40px #3f6bff30, inset 0 0 70px #000b; }
+body.d3 .grid::after { content: ""; position: absolute; left: 4%; right: 4%; top: 50%; height: 2px; background: linear-gradient(90deg, transparent, #9fd0ff99, #fff, #9fd0ff99, transparent); box-shadow: 0 0 14px #7fc4ff; pointer-events: none; }
+body.d3 .zone { transform-style: preserve-3d; border: 1px solid #8fbaff55; background: linear-gradient(180deg, #ffffff0d, #ffffff02); box-shadow: inset 0 0 12px #63b3ff26, 0 0 6px #63b3ff1a; }
+body.d3 .zone.oppz { border-color: #ff8f8f4a; box-shadow: inset 0 0 12px #ff6b6b20; }
+body.d3 .zone.emz { border-color: #f0c35a88; box-shadow: inset 0 0 14px #f0c35a30, 0 0 10px #f0c35a30; }
+body.d3 .zone .lbl { color: #c5d4ffaa; text-shadow: 0 0 4px #000; }
+/* carte con spessore e ombra, sollevate dal tappeto */
+body.d3 .zone .card { transform: translateZ(4px); box-shadow: 0 1px 0 #d8d8d8, 0 2px 0 #7b7b7b, 0 3px 0 #444, 4px 12px 12px #000c; }
+body.d3 .zone .card.def { transform: translateZ(4px) rotate(90deg) scale(.78); }
+body.d3 .zone .card:hover { transform: translateZ(26px) scale(1.12); box-shadow: 0 2px 0 #888, 8px 26px 22px #000c, 0 0 0 2px #ffffffaa; }
+body.d3 .zone .card.def:hover { transform: translateZ(26px) rotate(90deg) scale(.88); }
+body.d3 .zone.pile .card { box-shadow: 0 1px 0 #ddd, 0 2px 0 #5a3a10, 0 3px 0 #ddd, 0 4px 0 #5a3a10, 0 5px 0 #ddd, 0 6px 0 #5a3a10, 4px 14px 12px #000c; }
+body.d3 .card.act { animation: usable3d 1.3s ease-in-out infinite; }
+@keyframes usable3d { 0%, 100% { box-shadow: 0 0 0 2px var(--gold), 0 0 8px var(--gold), 4px 12px 12px #000c; } 50% { box-shadow: 0 0 0 2px #fff3c4, 0 0 22px var(--gold), 4px 12px 12px #000c; } }
+/* statistiche leggibili anche in prospettiva */
+body.d3 .zone .card .stat { background: linear-gradient(180deg, #000a, #000e); border-radius: 0 0 4px 4px; }
+/* evocazioni: la carta cala dall'alto verso il tappeto */
+body.d3 .card.anim-ns { animation-name: nsDrop3d; }
+@keyframes nsDrop3d { 0% { transform: translateZ(220px) scale(1.2); opacity: 0; filter: brightness(2.5); } 60% { transform: translateZ(0) scale(.96); opacity: 1; filter: brightness(1.8); } 80% { transform: translateZ(10px); } 100% { transform: translateZ(4px); filter: none; } }
+body.d3 .card.anim-ss { animation-name: ssIn3d; }
+@keyframes ssIn3d { 0% { transform: translateZ(300px) rotateY(180deg) scale(.6); opacity: 0; filter: brightness(3) sepia(1) saturate(3); } 55% { transform: translateZ(30px) rotateY(0) scale(1.1); opacity: 1; filter: brightness(1.8); } 100% { transform: translateZ(4px); filter: none; } }
+body.d3 .card.anim-set { animation-name: setIn3d; }
+@keyframes setIn3d { 0% { transform: translateZ(90px) translateY(30px); opacity: 0; } 100% { transform: translateZ(4px); opacity: 1; } }
+body.d3 .card.anim-land { animation-name: landIn3d; }
+@keyframes landIn3d { 0% { transform: translateZ(420px); opacity: 0; filter: brightness(3); } 70% { transform: translateZ(0); opacity: 1; } 85% { transform: translateZ(14px); } 100% { transform: translateZ(4px); filter: none; } }
+/* mano: le carte si alzano verso di te */
+body.d3 .hand.me { perspective: 700px; }
+body.d3 .hand.me .card { box-shadow: 0 8px 16px #000b; }
+body.d3 .hand.opp { opacity: .95; }
+@media (max-width: 899px) {
+  body.d3 .grid { transform: rotateX(26deg) scale(.96); padding: 6px 6px; border-radius: 14px; }
+  body.d3 #board { perspective: 900px; }
+}
+body.d3 .grid { position: relative; }
+body.d3 .card.def.anim-ns, body.d3 .card.def.anim-ss, body.d3 .card.def.anim-set, body.d3 .card.def.anim-land { animation-name: defIn3d; }
+@keyframes defIn3d { 0% { transform: translateZ(200px) rotate(90deg) scale(1); opacity: 0; filter: brightness(2.5); } 100% { transform: translateZ(4px) rotate(90deg) scale(.78); filter: none; } }
