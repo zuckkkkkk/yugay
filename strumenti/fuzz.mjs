@@ -1,5 +1,5 @@
 // Partite casuali per scovare errori del motore. uso: node strumenti/fuzz.mjs [partite] [seme iniziale]
-import { Duel } from '../shared/engine.mjs';
+import { Duel } from '../public/shared/engine.mjs';
 const N = +process.argv[2] || 200, S0 = +process.argv[3] || 1;
 let errors = 0, ends = {}, totalActs = 0;
 function rnd(n, r) { return Math.floor(r() * n); }

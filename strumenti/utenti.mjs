@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hashPassword, newSalt } from '../shared/auth.mjs';
+import { hashPassword, newSalt } from '../server/auth.mjs';
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utenti.json');
 const users = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 const [cmd, user, pass, ...nm] = process.argv.slice(2);

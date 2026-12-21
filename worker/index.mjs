@@ -1,6 +1,8 @@
-// Server su Cloudflare: Worker (login, lobby, file statici) + Durable Object per ogni stanza.
-import { RoomCore } from '../shared/room.mjs';
-import { login, verifyToken } from '../shared/auth.mjs';
+// Server su Cloudflare: Worker (login, API, file statici) + Durable Object per ogni stanza
+// + Durable Object "Lobby" (elenco stanze, mazzi e replay dei giocatori).
+import { RoomCore } from '../public/shared/room.mjs';
+import { login, verifyToken } from '../server/auth.mjs';
+import { handleData, addReplay } from '../server/store.mjs';
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -11,6 +13,7 @@ async function userFrom(req, env, url) {
   return verifyToken(tok, env.SECRET);
 }
 const lobby = env => env.LOBBY.get(env.LOBBY.idFromName('lobby'));
+const lobbyCall = async (env, path, body) => (await lobby(env).fetch('https://lobby' + path, { method: 'POST', body: JSON.stringify(body) })).json();
 
 export default {
   async fetch(req, env) {
@@ -27,21 +30,27 @@ export default {
       const user = await userFrom(req, env, url);
       if (!user) return json({ error: 'Devi fare il login' }, 401);
       const me = { id: user.id, name: user.name };
-      if (p === '/api/me') return json(me);
+      if (p === '/api/me') return json({ ...me, level: 1 });
+      let body = {};
+      if (req.method === 'POST' || req.method === 'PUT') { try { body = await req.json(); } catch {} }
       if (p === '/api/rooms' && req.method === 'GET') {
-        const r = await lobby(env).fetch('https://lobby/list');
-        const rooms = (await r.json()).filter(x => (x.status === 'waiting' && !x.solo) || x.members.includes(me.id));
+        const all = await lobbyCall(env, '/list', {});
+        const rooms = all.filter(x => ((x.status === 'waiting' && !x.solo) || x.members.includes(me.id)) && !(x.left || []).includes(me.id));
         return json({ rooms });
       }
       if (p === '/api/rooms' && req.method === 'POST') {
-        let body = {}; try { body = await req.json(); } catch {}
         for (let i = 0; i < 6; i++) {
           const code = newCode();
           const stub = env.ROOM.get(env.ROOM.idFromName(code));
-          const r = await stub.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ code, host: me, solo: !!body.solo, format: body.format }) });
+          const r = await stub.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ code, host: me, solo: !!body.solo, format: body.format, deck: body.deck }) });
           if (r.status === 200) return json({ code });
+          if (r.status === 400) return json({ error: await r.text() }, 400);
         }
         return json({ error: 'Riprova' }, 500);
+      }
+      if (p.startsWith('/api/decks') || p.startsWith('/api/replays')) {
+        const [status, out] = await lobbyCall(env, '/data', { me, method: req.method, path: p, body });
+        return json(out, status);
       }
       const m = p.match(/^\/ws\/([A-Z]{4})$/);
       if (m) {
@@ -65,22 +74,32 @@ export class Room {
     return this.core;
   }
   async save() {
-    await this.state.storage.put('room', this.core.d);
-    const s = this.core.summary(); s.members = [...new Set(this.core.d.players.map(p => p.id))];
-    await lobby(this.env).fetch('https://lobby/upsert', { method: 'POST', body: JSON.stringify(s) });
+    const core = this.core;
+    for (const rec of core.outReplays.splice(0)) await lobbyCall(this.env, '/replay-add', rec);
+    if (core.deleteMe) {
+      await this.state.storage.deleteAll();
+      await lobbyCall(this.env, '/remove', { code: core.d.code });
+      for (const ws of this.state.getWebSockets()) { try { ws.send('{"t":"deleted"}'); ws.close(1000, 'stanza chiusa'); } catch {} }
+      this.core = null;
+      return false;
+    }
+    await this.state.storage.put('room', core.d);
+    await lobbyCall(this.env, '/upsert', core.summary());
+    return true;
   }
   broadcast() {
     for (const ws of this.state.getWebSockets()) {
       const u = ws.deserializeAttachment();
-      try { ws.send(JSON.stringify(this.core.viewsFor(u.id))); } catch {}
+      try { ws.send(JSON.stringify(this.core.viewsFor(u.id, true))); } catch {}
     }
   }
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === '/init') {
       if (await this.load()) return new Response('esiste', { status: 409 });
-      const { code, host, solo, format } = await req.json();
-      this.core = RoomCore.create(code, host, solo, format);
+      const { code, host, solo, format, deck } = await req.json();
+      try { this.core = RoomCore.create(code, host, solo, format, deck); }
+      catch (e) { return new Response(e.message, { status: 400 }); }
       await this.save();
       return new Response('ok');
     }
@@ -92,10 +111,7 @@ export class Room {
       const [client, server] = Object.values(pair);
       this.state.acceptWebSocket(server);
       server.serializeAttachment(user);
-      let changed = false;
-      try { changed = core.join(user); } catch (e) { server.send(JSON.stringify({ t: 'error', msg: e.message, fatal: true })); }
-      if (changed) { await this.save(); this.broadcast(); }
-      else server.send(JSON.stringify(core.viewsFor(user.id)));
+      server.send(JSON.stringify(core.viewsFor(user.id)));
       return new Response(null, { status: 101, webSocket: client });
     }
     return new Response('?', { status: 404 });
@@ -103,11 +119,12 @@ export class Room {
   async webSocketMessage(ws, raw) {
     const user = ws.deserializeAttachment();
     const core = await this.load();
+    if (!core) { try { ws.send('{"t":"deleted"}'); } catch {} return; }
     let msg; try { msg = JSON.parse(raw); } catch { return; }
     if (msg.t === 'ping') { ws.send('{"t":"pong"}'); return; }
     try {
-      if (core.handle(user.id, msg)) { await this.save(); this.broadcast(); }
-    } catch (e) { ws.send(JSON.stringify({ t: 'error', msg: e.message })); ws.send(JSON.stringify(core.viewsFor(user.id))); }
+      if (core.handle(user, msg)) { if (await this.save()) this.broadcast(); }
+    } catch (e) { ws.send(JSON.stringify({ t: 'error', msg: e.message })); if (this.core) ws.send(JSON.stringify(core.viewsFor(user.id))); }
   }
   async webSocketClose(ws) { try { ws.close(); } catch {} }
 }
@@ -116,14 +133,23 @@ export class Lobby {
   constructor(state) { this.state = state; }
   async fetch(req) {
     const url = new URL(req.url);
-    const rooms = (await this.state.storage.get('rooms')) || {};
+    const st = this.state.storage;
+    const body = req.method === 'POST' ? await req.json() : {};
+    const ok = o => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
+    if (url.pathname === '/data') {
+      const kv = { get: k => st.get(k), put: (k, v) => st.put(k, v), delete: k => st.delete(k) };
+      return ok((await handleData(kv, body.me, body.method, body.path, body.body)) || [404, { error: 'Non trovato' }]);
+    }
+    if (url.pathname === '/replay-add') {
+      const kv = { get: k => st.get(k), put: (k, v) => st.put(k, v), delete: k => st.delete(k) };
+      await addReplay(kv, body);
+      return ok({ ok: true });
+    }
+    const rooms = (await st.get('rooms')) || {};
     const now = Date.now();
     for (const [k, r] of Object.entries(rooms)) if (now - (r.updated || r.created) > 1000 * 60 * 60 * 24 * 3) delete rooms[k];
-    if (url.pathname === '/upsert') {
-      const s = await req.json(); s.updated = now; rooms[s.code] = s;
-      await this.state.storage.put('rooms', rooms);
-      return new Response('ok');
-    }
-    return new Response(JSON.stringify(Object.values(rooms).sort((a, b) => b.updated - a.updated)), { headers: { 'content-type': 'application/json' } });
+    if (url.pathname === '/upsert') { body.updated = now; rooms[body.code] = body; await st.put('rooms', rooms); return ok({ ok: true }); }
+    if (url.pathname === '/remove') { delete rooms[body.code]; await st.put('rooms', rooms); return ok({ ok: true }); }
+    return ok(Object.values(rooms).sort((a, b) => b.updated - a.updated));
   }
 }

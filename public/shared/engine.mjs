@@ -3,7 +3,7 @@
 // il generatore "chiede" (yield) un prompt e riparte con la risposta.
 // Tutto il caso passa da un RNG con seme: rigiocando seme + risposte si
 // ricostruisce la partita identica (serve per salvare/ripristinare le stanze).
-import { CARDS } from '../public/carddata.mjs';
+import { CARDS } from '../carddata.mjs';
 import { SCRIPTS } from './cards.mjs';
 
 class GameOver extends Error {}
@@ -18,7 +18,7 @@ function mulberry32(a) {
   };
 }
 
-export const DECK_TELETUBBYLANDIA = Object.values(CARDS).map(c => [c.num, c.copies]);
+export const DECK_TELETUBBYLANDIA = Object.values(CARDS).filter(c => c.set === 'teletubbylandia').map(c => [c.num, c.copies]);
 
 const ARROW = { TL: [-1, -1], T: [-1, 0], TR: [-1, 1], L: [0, -1], R: [0, 1], BL: [1, -1], B: [1, 0], BR: [1, 1] };
 const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main Phase 1', battle: 'Battle Phase', main2: 'Main Phase 2', end: 'End Phase' };
@@ -76,6 +76,7 @@ export class Duel {
     if (pr.player !== player) throw new PromptError('Non tocca a te');
     const v = pr._v(ans);
     this.actions.push([player, ans]);
+    this.pending = null;
     this.advance(v);
   }
   static replay({ seed, names, decks, actions }) {
@@ -519,7 +520,10 @@ export class Duel {
     }
     yield* this.resolveChain();
   }
+  // istantanea dello stato per chi guarda (pausa tra un anello e l'altro della catena)
+  frame() { if (this.onFrame) this.onFrame(); }
   *resolveChain() {
+    this.frame();
     while (this.chain.length) {
       const L = this.chain[this.chain.length - 1];
       this.resolving = L;
@@ -535,6 +539,7 @@ export class Duel {
         const prop = CARDS[L.c.code].prop;
         if (L.negated || !(prop === 'continua' || prop === 'terreno') || L.data.toGY) this.sendToGY([L.c], L.p, null, 'rule');
       }
+      if (this.chain.length) this.frame();
     }
   }
   // risolve catene e trigger finché tutto è fermo

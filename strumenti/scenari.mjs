@@ -1,5 +1,5 @@
 // Prove di regole su situazioni preparate a mano. uso: node strumenti/scenari.mjs
-import { Duel } from '../shared/engine.mjs';
+import { Duel } from '../public/shared/engine.mjs';
 let fails = 0;
 function setup(seed = 5) {
   const d = new Duel({ seed, names: ['T', 'O'] });

@@ -1,117 +1,133 @@
 import { CARDS } from './carddata.mjs';
 import { play, toggleMute, isMuted } from './sound.js';
+import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
+import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck, loadDecks, shareReplay } from './menus.js';
+import { replayDuel } from './shared/room.mjs';
 
-const $ = s => document.querySelector(s);
-const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const short = name => name.replace('Teletubbylandia! ', '').replace('certificata - ', '');
 const PH = [['draw', 'DP'], ['standby', 'SP'], ['main1', 'M1'], ['battle', 'BP'], ['main2', 'M2'], ['end', 'EP']];
-
-let token = localStorage.getItem('tt_token');
-let me = JSON.parse(localStorage.getItem('tt_me') || 'null');
 let ws = null, wsCode = null, retry = 0, pingT = null;
 let last = null;      // ultimo messaggio di stato
 let V = null;         // vista attiva
-let lastRevealN = 0, lastLogCount = 0, peek = false;
+let lastRevealN = 0, peek = false;
 let uidMap = new Map();
+let RP = null;        // replay in visione (null = duello dal vivo)
+S.onUnauthorized = () => logout();
 
 // ---------------- rete ----------------
-async function api(path, body) {
-  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && path !== '/api/login') { logout(); throw new Error(j.error || 'Login scaduto'); }
-  if (!r.ok) throw new Error(j.error || 'Errore');
-  return j;
-}
 function connect(code) {
   if (ws) { ws.onclose = null; ws.close(); }
-  wsCode = code; last = null; V = null; lastRevealN = 0; lastLogCount = 0;
-  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/' + code + '?token=' + encodeURIComponent(token);
+  wsCode = code; last = null; V = null; lastRevealN = 0; stopFrames();
+  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/' + code + '?token=' + encodeURIComponent(S.token);
   ws = new WebSocket(url);
   ws.onopen = () => { retry = 0; clearInterval(pingT); pingT = setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"t":"ping"}'); }, 25000); };
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.t === 'pong') return;
-    if (m.t === 'error') { toast(m.msg); if (m.fatal) { goLobby(); } return; }
+    if (m.t === 'deleted') { wsCode = null; toast('La stanza è stata chiusa'); goBack(); return; }
+    if (m.t === 'error') { toast(m.msg); if (m.fatal) goBack(); return; }
     if (m.t === 'state') onState(m);
   };
-  ws.onclose = () => { clearInterval(pingT); if (wsCode === code && location.hash.startsWith('#/r/')) { setStatus('Connessione persa, mi ricollego…'); setTimeout(() => connect(code), Math.min(8000, 500 * 2 ** retry++)); } };
+  ws.onclose = () => { clearInterval(pingT); if (wsCode === code && location.hash.startsWith('#/r/')) { setStatus('Connessione persa, mi ricollego…'); setTimeout(() => { if (wsCode === code) connect(code); }, Math.min(8000, 500 * 2 ** retry++)); } };
 }
 function sendMsg(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else toast('Non connesso'); }
-function answer(a) { closePrompt(); sendMsg({ t: 'answer', a, n: last ? last.n : undefined }); }
+function answer(a) { if (RP || framesBusy()) return; closePrompt(); sendMsg({ t: 'answer', a, n: last ? last.n : undefined }); }
 
 // ---------------- schermate ----------------
-function show(id) { for (const s of ['login', 'lobby', 'game']) $('#' + s).classList.toggle('hidden', s !== id); }
-function logout() { token = null; me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); if (ws) { ws.onclose = null; ws.close(); ws = null; } route(); }
+const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'game'];
+function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; }
+function logout() { S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
+function closeWs() { if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
+let backTo = '#/duel';
 function route() {
-  if (!token) { show('login'); return; }
-  const m = location.hash.match(/^#\/r\/([A-Z]{4})/i);
-  if (m) { show('game'); if (wsCode !== m[1].toUpperCase() || !ws || ws.readyState > 1) connect(m[1].toUpperCase()); }
-  else { if (ws) { ws.onclose = null; ws.close(); ws = null; wsCode = null; } show('lobby'); loadLobby(); }
+  if (!S.token) { show('login'); return; }
+  const h = location.hash || '#/';
+  let m;
+  if ((m = h.match(/^#\/r\/([A-Z]{4})/i))) {
+    RP = null; $('#replayBar').classList.add('hidden'); document.body.classList.remove('replay');
+    show('game'); if (wsCode !== m[1].toUpperCase() || !ws || ws.readyState > 1) connect(m[1].toUpperCase());
+    return;
+  }
+  closeWs();
+  if ((m = h.match(/^#\/replay\/(\w+)/))) { show('game'); openReplay(m[1]); return; }
+  RP = null; stopReplay();
+  if (h.startsWith('#/duel')) { backTo = '#/duel'; show('duelmenu'); }
+  else if ((m = h.match(/^#\/stanze\/(single|bo3)/))) { backTo = h; show('rooms'); showRooms(m[1]); }
+  else if ((m = h.match(/^#\/mazzi\/([\w-]+)/))) { show('builder'); showBuilder(m[1]); }
+  else if (h.startsWith('#/mazzi')) { show('decks'); showDecks(); }
+  else if (h.startsWith('#/replay')) { backTo = '#/replay'; show('replays'); showReplays(); }
+  else { show('home'); showHome(); }
 }
-function goLobby() { location.hash = '#/'; }
+function goBack() { location.hash = backTo || '#/duel'; }
 window.addEventListener('hashchange', route);
 
 $('#loginForm').onsubmit = async e => {
   e.preventDefault(); $('#loginErr').textContent = '';
   try {
     const r = await api('/api/login', { user: $('#lu').value, pass: $('#lp').value });
-    token = r.token; me = { id: r.id, name: r.name };
-    localStorage.setItem('tt_token', token); localStorage.setItem('tt_me', JSON.stringify(me));
+    S.token = r.token; S.me = { id: r.id, name: r.name, level: 1 };
+    localStorage.setItem('tt_token', S.token); localStorage.setItem('tt_me', JSON.stringify(S.me));
     route();
   } catch (err) { $('#loginErr').textContent = err.message; }
 };
-$('#logout').onclick = logout;
-const newRoom = format => async () => { try { const r = await api('/api/rooms', { solo: false, format }); location.hash = '#/r/' + r.code; } catch (e) { toast(e.message); } };
-$('#newSingle').onclick = newRoom('single');
-$('#newBo3').onclick = newRoom('bo3');
-$('#surBtn').onclick = () => surrender();
-$('#soloRoom').onclick = async () => { try { const r = await api('/api/rooms', { solo: true }); location.hash = '#/r/' + r.code; } catch (e) { toast(e.message); } };
-$('#joinBtn').onclick = () => { const c = $('#joinCode').value.trim().toUpperCase(); if (/^[A-Z]{4}$/.test(c)) location.hash = '#/r/' + c; else toast('Il codice è di 4 lettere'); };
-$('#backLobby').onclick = () => { if (confirmLeave()) goLobby(); };
-$('#waitBack').onclick = goLobby;
+$('#logout').onclick = () => { if (window.confirm('Vuoi uscire dall\'account?')) logout(); };
+$('#backLobby').onclick = () => leaveGame();
+$('#waitBack').onclick = () => { sendMsg({ t: 'leave' }); goBack(); };
 $('#copyLink').onclick = async () => { const link = location.origin + '/#/r/' + wsCode; try { await navigator.clipboard.writeText(link); $('#copyMsg').textContent = 'Link copiato: ' + link; } catch { $('#copyMsg').textContent = link; } };
 $('#logBtn').onclick = () => { $('#logPanel').classList.toggle('hidden'); renderLog(); };
-$('#sndBtn').onclick = () => { const m = toggleMute(); $('#sndBtn').textContent = m ? '🔇' : '🔊'; if (!m) play('button'); };
-$('#sndBtn').textContent = isMuted() ? '🔇' : '🔊';
+const sndToggle = () => { const m = toggleMute(); for (const b of ['#sndBtn', '#homeSnd span']) $(b).textContent = m ? '🔇' : '🔊'; if (!m) play('button'); };
+$('#sndBtn').onclick = sndToggle; $('#homeSnd').onclick = sndToggle;
+$('#sndBtn').textContent = isMuted() ? '🔇' : '🔊'; $('#homeSnd span').textContent = isMuted() ? '🔇' : '🔊';
 $('#logClose').onclick = () => $('#logPanel').classList.add('hidden');
 $('#promptPeek').onclick = () => { peek = false; renderPrompt(); };
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') $('#sheet').classList.add('hidden'); };
-function confirmLeave() { return !(last && last.status === 'playing') || window.confirm('Torni alla lobby? La partita resta aperta e puoi rientrare quando vuoi.'); }
-
-async function loadLobby() {
-  $('#meName').textContent = me ? me.name : '';
-  const box = $('#roomList'); box.innerHTML = '<p class="small">Carico…</p>';
-  try {
-    const { rooms } = await api('/api/rooms');
-    box.innerHTML = '';
-    if (!rooms.length) box.innerHTML = '<p class="small">Nessuna partita aperta. Creane una e manda il codice a un amico.</p>';
-    for (const r of rooms) {
-      const st = { waiting: 'aspetta un avversario', playing: 'in corso', between: 'tra un duello e l\'altro', ended: 'finita', new: 'prova da solo', broken: 'errore' }[r.status] || r.status;
-      const d = el('div', 'room', `<div><b>${esc(r.code)}</b> · ${esc(r.players.join(' vs '))}<div class="small">${r.format === 'bo3' ? 'Al meglio dei 3' + (r.score ? ' (' + r.score.join('-') + ')' : '') : 'Duello singolo'} · ${st}${r.solo ? ' (da solo)' : ''}</div></div>`);
-      const b = el('button', 'btn', r.members && r.members.includes(me.id) ? 'Rientra' : 'Sfida');
-      b.onclick = () => location.hash = '#/r/' + r.code;
-      d.append(b); box.append(d);
-    }
-  } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
+// uscita dalla partita: a duello finito la stanza si chiude quando escono tutti
+function leaveGame() {
+  if (RP) { location.hash = '#/replay'; return; }
+  const st = last && last.status;
+  if (st === 'playing' || st === 'between') { if (!window.confirm('Torni al menu? La partita resta aperta e puoi rientrare quando vuoi.')) return; }
+  else if (st) sendMsg({ t: 'leave' });
+  goBack();
 }
 
 // ---------------- stato partita ----------------
-function onState(m) {
+async function onState(m) {
   if (last && m.n !== undefined && last.n !== undefined && m.n < last.n) resetFx();
   last = m;
+  const seated = m.seats && m.seats.length > 0;
+  if (!seated) {
+    if (m.status === 'waiting') { await loadDecks(); const d = selectedDeck(); sendMsg({ t: 'join', deck: { id: d.id, name: d.name, main: d.main, extra: d.extra } }); }
+    else { toast('Questa stanza è già piena'); goBack(); }
+    return;
+  }
   $('#waitRoom').classList.toggle('hidden', m.status !== 'waiting');
   if (m.status === 'waiting') { $('#waitCode').textContent = m.code; $('#copyMsg').textContent = ''; }
   if (m.status === 'new') { sendMsg({ t: 'start' }); return; }
   if (!m.views) return;
   if (m.code !== fxRoom) { fxRoom = m.code; resetFx(); }
-  if (m.solo) V = m.views.find(v => v.prompt) || (V ? m.views[V.me] : m.views[0]);
-  else V = m.views[0];
+  let k = 0;
+  if (m.solo) { k = m.views.findIndex(v => v.prompt); if (k < 0) k = V ? V.me : 0; }
+  const fr = m.frames && m.frames[m.solo ? (V ? V.me : k) : 0];
+  const fin = m.views[k];
   peek = false;
-  render();
+  if (fr && fr.length && V) playFrames(fr, fin);
+  else { stopFrames(); V = fin; render(); }
+}
+// risoluzione della catena un anello alla volta, con una pausa tra l'uno e l'altro
+const FRAME_MS = 650;
+let frameQ = [], frameT = null;
+function framesBusy() { return frameT !== null; }
+function stopFrames() { clearTimeout(frameT); frameT = null; frameQ = []; }
+function playFrames(frames, fin) {
+  stopFrames();
+  frameQ = [...frames, fin];
+  const step = () => {
+    V = frameQ.shift(); render();
+    frameT = frameQ.length ? setTimeout(step, FRAME_MS) : null;
+    if (!frameQ.length) renderPrompt();
+  };
+  step();
 }
 
-function cardImg(code, big) { return `img/${code}${big ? '' : '-t'}.webp`; }
 function cardEl(c, opts = {}) {
   const e = el('div', 'card');
   if (!c || !c.code || (!c.faceup && opts.field && c.owner !== V.me)) { e.classList.add('back'); }
@@ -218,7 +234,9 @@ function render() {
   exz.onclick = () => openPile('Il tuo Extra Deck', ex, actsBy);
   cell(4, 0, exz);
   for (let j = 0; j < 5; j++) cell(4, j + 1, zone(P[meI].s[j], '', meI + 's' + j));
-  cell(4, 6, pile('Deck', null, P[meI].deck, 'Deck'));
+  const dkz = pile('Deck', null, P[meI].deck, 'Deck'); dkz.classList.add('mydeck');
+  dkz.onclick = ev => { ev.stopPropagation(); deckMenu(dkz); };
+  cell(4, 6, dkz);
   // pile con azioni (Cimitero, bandite)
   const gyz = g.querySelectorAll('.zone.pile');
   if (P[meI].gy.some(c => actsBy.has(c.uid))) { const z = [...gyz].find(z => z.style.gridRow === '4' && z.style.gridColumn === '7'); if (z) { z.querySelector('.card')?.classList.add('act'); z.onclick = () => openPile('Il tuo Cimitero', P[meI].gy, actsBy); } }
@@ -241,8 +259,9 @@ function render() {
   const st = $('#status'), pb = $('#phaseBtns'); pb.innerHTML = '';
   const sc = $('#score');
   if (last.format === 'bo3') { sc.classList.remove('hidden'); sc.textContent = 'Match ' + last.score[meI] + '–' + last.score[op]; } else sc.classList.add('hidden');
-  $('#surBtn').classList.toggle('hidden', V.ended);
-  if (V.ended) {
+  if (RP) {
+    st.innerHTML = V.ended ? `<b>Vince ${esc(P[V.winner].name)}</b> · ${esc(V.winReason || '')}` : (V.waitingFor !== null && V.waitingFor !== undefined ? `Sceglie <b>${esc(P[V.waitingFor].name)}</b>` : '');
+  } else if (V.ended) {
     const won = V.winner === meI;
     const matchOver = last.status === 'ended';
     const mw = last.score[0] > last.score[1] ? 0 : 1;
@@ -251,7 +270,8 @@ function render() {
     st.innerHTML = `<b>${head}</b> · ${esc(V.winReason || '')}`;
     const rd = last.ready && last.ready.length ? ' (' + last.ready.length + '/2)' : '';
     const rb = el('button', 'btn gold', (matchOver ? 'Rivincita' : 'Duello successivo') + rd); rb.onclick = () => sendMsg({ t: matchOver ? 'rematch' : 'next' }); pb.append(rb);
-    const lb = el('button', 'btn ghost', 'Lobby'); lb.onclick = goLobby; pb.append(lb);
+    const lb = el('button', 'btn ghost', 'Esci'); lb.onclick = leaveGame; pb.append(lb);
+    if (last.status === 'ended' || last.status === 'between') { const rp = el('button', 'btn ghost', 'Replay'); rp.onclick = () => { location.hash = '#/replay'; sendMsg({ t: 'leave' }); }; if (last.status === 'ended') pb.append(rp); }
   } else if (!pr) {
     st.innerHTML = V.waitingFor !== null ? `In attesa di <b>${esc(P[V.waitingFor].name)}</b>…` : '';
   } else if (pr.type === 'idle') {
@@ -274,6 +294,20 @@ function render() {
     const cs = el('div', 'cards'); for (const code of V.reveal.codes) cs.append(cardEl({ code, faceup: true })); r.append(cs);
     r.classList.remove('hidden'); clearTimeout(r._t); r._t = setTimeout(() => r.classList.add('hidden'), 2600);
   } else if (V.reveal) lastRevealN = V.reveal.n;
+}
+// toccando il proprio Deck: menu con la resa (come in Master Duel)
+function deckMenu(anchor) {
+  if (RP) return;
+  play('cardpick');
+  const bar = $('#actbar'); bar.innerHTML = '';
+  const info = el('div', 'ab-note', 'Deck: ' + V.players[V.me].deck + ' carte');
+  bar.append(info);
+  if (!V.ended) {
+    const b = el('button', 'ab ab-sur', '<span class="ic">⚑</span><span class="cap">Arrenditi</span>');
+    b.onclick = e => { e.stopPropagation(); hideBar(); surrender(); };
+    bar.append(b);
+  }
+  placeBar(bar, anchor);
 }
 function surrender() { if (!V || V.ended) return; if (window.confirm(last && last.format === 'bo3' ? 'Vuoi arrenderti? Perdi questo duello del match.' : 'Vuoi davvero arrenderti?')) sendMsg({ t: 'surrender' }); }
 
@@ -394,7 +428,6 @@ function renderLog() {
   for (const t of V.log) { const d = el('div', t.startsWith('—') ? 'tl' : t.startsWith('[') ? 'ph' : '', esc(t)); L.append(d); }
   L.scrollTop = L.scrollHeight;
 }
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.add('hidden'), 3200); }
 function setStatus(s) { $('#status').textContent = s; }
 
 // ---------------- azioni sulla carta (stile Master Duel) ----------------
@@ -421,6 +454,9 @@ function selectCard(c, anchor, acts) {
   const ib = el('button', 'ab ab-info', '<span class="ic">i</span><span class="cap">Dettagli</span>');
   ib.onclick = e => { e.stopPropagation(); hideBar(); openCard(c); };
   bar.append(ib);
+  placeBar(bar, anchor);
+}
+function placeBar(bar, anchor) {
   bar.classList.remove('hidden');
   if (selEl) selEl.classList.remove('selected');
   selEl = anchor; if (anchor) anchor.classList.add('selected');
@@ -436,7 +472,7 @@ function selectCard(c, anchor, acts) {
   bar.classList.remove('pop'); void bar.offsetWidth; bar.classList.add('pop');
 }
 function hideBar() { $('#actbar').classList.add('hidden'); if (selEl) { selEl.classList.remove('selected'); selEl = null; } }
-document.addEventListener('click', e => { if (!e.target.closest('#actbar') && !e.target.closest('.card')) hideBar(); });
+document.addEventListener('click', e => { if (!e.target.closest('#actbar') && !e.target.closest('.card') && !e.target.closest('.mydeck')) hideBar(); });
 function showDetail(c, force) {
   const d = $('#detail');
   if (!c || !c.code) return;
@@ -582,6 +618,72 @@ function countLP(box, from, to) {
   const step = t => { const k = Math.min(1, (t - t0) / dur); box.textContent = Math.round(from + (to - from) * k); if (k < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
+
+
+// ---------------- visore dei replay ----------------
+async function openReplay(id) {
+  stopReplay(); stopFrames();
+  $('#replayBar').classList.remove('hidden'); document.body.classList.add('replay');
+  $('#waitRoom').classList.add('hidden'); $('#prompt').classList.add('hidden');
+  setStatus('Carico il replay…');
+  let rec;
+  try { rec = (await api('/api/replays/' + id)).replay; }
+  catch (e) { toast(e.message); location.hash = '#/replay'; return; }
+  const mine = rec.players.findIndex(p => S.me && p.id === S.me.id);
+  RP = { rec, seat: mine >= 0 ? mine : 0, seq: [], i: 0, playing: false, speed: 1, t: null };
+  fxRoom = 'rp:' + id; resetFx();
+  buildSeq();
+  last = { t: 'state', solo: false, format: rec.format, score: rec.score || [0, 0], status: 'replay', players: rec.players.map(p => p.name), ready: [], n: 0 };
+  showStep(0, true);
+  rpPlay(true);
+}
+function buildSeq() {
+  const r = RP.rec, seat = RP.seat, seq = [];
+  const snap = (d, frame) => { const v = d.view(seat); v.prompt = null; seq.push({ v, frame }); };
+  replayDuel({ seed: r.seed, names: r.players.map(p => p.name), decks: r.decks, chooser: r.chooser, actions: r.actions }, (d, i) => {
+    if (i === -1) d.onFrame = () => snap(d, true);
+    snap(d, false);
+  });
+  RP.seq = seq;
+}
+function showStep(i, jump) {
+  if (!RP) return;
+  RP.i = Math.max(0, Math.min(RP.seq.length - 1, i));
+  if (jump) resetFx();
+  V = RP.seq[RP.i].v;
+  render();
+  const n = RP.seq.slice(0, RP.i + 1).filter(x => !x.frame).length - 1;
+  const tot = RP.seq.filter(x => !x.frame).length - 1;
+  $('#rpPos').textContent = 'Turno ' + V.turn + ' · ' + Math.max(0, n) + '/' + tot;
+}
+function rpPlay(on) {
+  RP.playing = on; $('#rpPlay').textContent = on ? '❚❚' : '▶';
+  clearTimeout(RP.t);
+  if (!on) return;
+  const tick = () => {
+    if (!RP || !RP.playing) return;
+    if (RP.i >= RP.seq.length - 1) { rpPlay(false); return; }
+    showStep(RP.i + 1);
+    const nx = RP.seq[RP.i + 1];
+    RP.t = setTimeout(tick, (nx && nx.frame ? FRAME_MS : 1100) / RP.speed);
+  };
+  RP.t = setTimeout(tick, 900 / RP.speed);
+}
+function stopReplay() { if (RP) clearTimeout(RP.t); $('#replayBar').classList.add('hidden'); document.body.classList.remove('replay'); }
+const prevAction = i => { i--; while (i > 0 && RP.seq[i].frame) i--; return Math.max(0, i); };
+const nextAction = i => { i++; while (i < RP.seq.length - 1 && RP.seq[i].frame) i++; return Math.min(RP.seq.length - 1, i); };
+$('#rpPlay').onclick = () => { if (RP) { if (RP.i >= RP.seq.length - 1) showStep(0, true); rpPlay(!RP.playing); } };
+$('#rpStart').onclick = () => { if (RP) { rpPlay(false); showStep(0, true); } };
+$('#rpBack').onclick = () => { if (RP) { rpPlay(false); showStep(prevAction(RP.i), true); } };
+$('#rpFwd').onclick = () => { if (RP) { rpPlay(false); showStep(nextAction(RP.i)); } };
+$('#rpSpeed').onclick = () => { if (!RP) return; RP.speed = RP.speed >= 4 ? 1 : RP.speed * 2; $('#rpSpeed').textContent = RP.speed + 'x'; };
+$('#rpSide').onclick = () => {
+  if (!RP) return;
+  const n = RP.seq.slice(0, RP.i + 1).filter(x => !x.frame).length;
+  RP.seat = 1 - RP.seat; buildSeq();
+  let c = 0, j = 0; for (; j < RP.seq.length; j++) { if (!RP.seq[j].frame) c++; if (c === n) break; }
+  showStep(j, true);
+};
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 route();

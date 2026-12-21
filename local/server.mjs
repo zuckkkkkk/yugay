@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { RoomCore } from '../shared/room.mjs';
-import { login, verifyToken } from '../shared/auth.mjs';
+import { RoomCore } from '../public/shared/room.mjs';
+import { login, verifyToken } from '../server/auth.mjs';
+import { handleData, addReplay } from '../server/store.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(ROOT, 'public');
@@ -24,6 +25,23 @@ try { for (const d of JSON.parse(fs.readFileSync(roomsFile, 'utf8'))) rooms.set(
 let saveT = null;
 const save = () => { clearTimeout(saveT); saveT = setTimeout(() => fs.writeFileSync(roomsFile, JSON.stringify([...rooms.values()].map(r => r.d))), 500); };
 const sockets = new Map(); // code -> Set of {ws, user}
+// mazzi e replay: archivio chiave/valore salvato in local/dati/dati.json
+const kvFile = path.join(DATA, 'dati.json');
+const kvMap = new Map(); try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(kvFile, 'utf8')))) kvMap.set(k, v); } catch {}
+let kvT = null;
+const kvSave = () => { clearTimeout(kvT); kvT = setTimeout(() => fs.writeFileSync(kvFile, JSON.stringify(Object.fromEntries(kvMap))), 300); };
+const kv = { get: async k => structuredClone(kvMap.get(k)), put: async (k, v) => { kvMap.set(k, structuredClone(v)); kvSave(); }, delete: async k => { kvMap.delete(k); kvSave(); } };
+async function afterHandle(code) {
+  const room = rooms.get(code);
+  for (const rec of room.outReplays.splice(0)) await addReplay(kv, rec);
+  if (room.deleteMe) {
+    rooms.delete(code); save();
+    for (const c of sockets.get(code) || []) { wsSend(c.sock, '{"t":"deleted"}'); try { c.sock.end(); } catch {} }
+    sockets.delete(code);
+    return false;
+  }
+  save(); return true;
+}
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
 const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
@@ -48,16 +66,22 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/')) {
       const u = await auth(req, url); if (!u) return send(res, 401, { error: 'Devi fare il login' });
       const me = { id: u.id, name: u.name };
-      if (p === '/api/me') return send(res, 200, me);
+      if (p === '/api/me') return send(res, 200, { ...me, level: 1 });
+      if (p.startsWith('/api/decks') || p.startsWith('/api/replays')) {
+        const b = (req.method === 'POST' || req.method === 'PUT') ? await readBody(req) : {};
+        const r = await handleData(kv, me, req.method, p, b);
+        return r ? send(res, r[0], r[1]) : send(res, 404, { error: 'Non trovato' });
+      }
       if (p === '/api/rooms' && req.method === 'GET') {
         const list = [...rooms.values()].map(r => ({ ...r.summary(), members: [...new Set(r.d.players.map(x => x.id))] }))
-          .filter(x => (x.status === 'waiting' && !x.solo) || x.members.includes(me.id)).sort((a, b) => b.created - a.created);
+          .filter(x => ((x.status === 'waiting' && !x.solo) || x.members.includes(me.id)) && !x.left.includes(me.id)).sort((a, b) => b.created - a.created);
         return send(res, 200, { rooms: list });
       }
       if (p === '/api/rooms' && req.method === 'POST') {
         const b = await readBody(req);
         let code; do code = newCode(); while (rooms.has(code));
-        rooms.set(code, RoomCore.create(code, me, !!b.solo, b.format)); save();
+        try { rooms.set(code, RoomCore.create(code, me, !!b.solo, b.format, b.deck)); } catch (e) { return send(res, 400, { error: e.message }); }
+        save();
         return send(res, 200, { code });
       }
       return send(res, 404, { error: 'Non trovato' });
@@ -80,7 +104,7 @@ function wsSend(sock, str) {
 }
 function broadcast(code) {
   const room = rooms.get(code);
-  for (const c of sockets.get(code) || []) wsSend(c.sock, JSON.stringify(room.viewsFor(c.user.id)));
+  for (const c of sockets.get(code) || []) wsSend(c.sock, JSON.stringify(room.viewsFor(c.user.id, true)));
 }
 server.on('upgrade', async (req, sock) => {
   const url = new URL(req.url, 'http://x');
@@ -93,8 +117,7 @@ server.on('upgrade', async (req, sock) => {
   const conn = { sock, user };
   if (!sockets.has(code)) sockets.set(code, new Set());
   sockets.get(code).add(conn);
-  try { if (room.join(user)) { save(); broadcast(code); } else wsSend(sock, JSON.stringify(room.viewsFor(user.id))); }
-  catch (e) { wsSend(sock, JSON.stringify({ t: 'error', msg: e.message, fatal: true })); }
+  wsSend(sock, JSON.stringify(room.viewsFor(user.id)));
   let buf = Buffer.alloc(0);
   sock.on('data', chunk => {
     buf = Buffer.concat([buf, chunk]);
@@ -112,7 +135,8 @@ server.on('upgrade', async (req, sock) => {
       if (op !== 1) continue;
       let msg; try { msg = JSON.parse(payload.toString()); } catch { continue; }
       if (msg.t === 'ping') { wsSend(sock, '{"t":"pong"}'); continue; }
-      try { if (room.handle(user.id, msg)) { save(); broadcast(code); } }
+      if (!rooms.has(code)) { wsSend(sock, '{"t":"deleted"}'); continue; }
+      try { if (room.handle(user, msg)) afterHandle(code).then(ok => { if (ok) broadcast(code); }); }
       catch (e) { wsSend(sock, JSON.stringify({ t: 'error', msg: e.message })); wsSend(sock, JSON.stringify(room.viewsFor(user.id))); }
     }
   });
