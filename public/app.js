@@ -675,7 +675,7 @@ function runFx() {
   if (V.ended && !endPlayed) { endPlayed = true; play(V.winner === V.me || (last && last.solo) ? 'duelwin' : 'duellose', 0.3); }
   // carte sul campo: entrate, spostamenti, uscite
   const now = new Map();
-  for (const e of document.querySelectorAll('#board .zone .card[data-uid]')) {
+  for (const e of document.querySelectorAll('#board .zone:not(.pile) .card[data-uid]')) {
     const uid = +e.dataset.uid, r = e.getBoundingClientRect(), z = e.parentElement.dataset.zone || '';
     now.set(uid, { r, z, img: e.style.backgroundImage, back: e.classList.contains('back'), el: e });
   }
@@ -692,7 +692,7 @@ function runFx() {
       const p = prevField.get(uid);
       const c = uidMap.get(uid), nm = c && c.code ? CARDS[c.code].name : null;
       if (!p) {
-        if (nm && landing.has(nm)) { landing.delete(nm); n.el.classList.add('anim-land2'); }
+        if (nm && landing.has(nm) && (c.loc === 'm' || c.loc === 'emz')) { landing.delete(nm); n.el.classList.add('anim-land2'); }
         else if (c && (c.loc === 's' || c.loc === 'f')) { if (nm && activated.has(nm)) activateFx(n.el); else summonFx(n.el, 'set'); }
         else if (n.back) summonFx(n.el, 'set');
         else summonFx(n.el, nm && normal.has(nm) ? 'normal' : 'special');
@@ -723,6 +723,7 @@ function runFx() {
     // carte nuove in mano
     for (const e of document.querySelectorAll('#myHand .card[data-uid]')) if (!prevHand.has(+e.dataset.uid)) e.classList.add('anim-draw');
   }
+  landing.clear();
   prevField = new Map([...now].map(([k, v]) => [k, { r: v.r, z: v.z, img: v.img, back: v.back, owner: v.el.dataset.owner !== undefined ? +v.el.dataset.owner : undefined }]));
   prevHand = new Set([...document.querySelectorAll('#myHand .card[data-uid]')].map(e => +e.dataset.uid));
   // punti vita
