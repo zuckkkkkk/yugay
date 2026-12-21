@@ -12,6 +12,7 @@ Si apre dal browser su PC, Android e iPhone e si può "installare" sulla scherma
 - Replay: ogni duello finito viene salvato. Sezione Replay dal menu DUEL: guarda (avanti/indietro, velocità, lato), ★ preferito (resta finché non lo cancelli), condividi link, cancella. I non preferiti si cancellano dopo 3 giorni.
 - Stanze: a duello finito (non a metà di un match al meglio dei 3), quando tutti sono usciti con "Esci" la stanza si cancella.
 - Catene: ogni anello si risolve con una pausa, come in Master Duel.
+- Vista 3D del campo in prospettiva, carte con spessore e ombre, evocazioni che calano dall'alto (solo nello zip "3D"). Si spegne dal menu principale col pulsante 🧊.
 - Animazioni: distruzione (esplosione e frammenti verso il Cimitero), mandare al Cimitero, bandire (vortice viola), evocazione Normale/Speciale/posizionare, scene speciali per Fusione/Synchro/Xyz/Link, attivazioni, attacchi, danni.
 
 ## Cosa c'era già nella v1
