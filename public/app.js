@@ -3,7 +3,8 @@ import { play, toggleMute, isMuted } from './sound.js';
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
 import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck, loadDecks, shareReplay } from './menus.js';
 import { replayDuel } from './shared/room.mjs';
-import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, extraCutIn, activateFx, screenShake } from './fx.js';
+import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake } from './fx.js';
+import * as MD from './mdfx.js';
 
 const PH = [['draw', 'DP'], ['standby', 'SP'], ['main1', 'M1'], ['battle', 'BP'], ['main2', 'M2'], ['end', 'EP']];
 let ws = null, wsCode = null, retry = 0, pingT = null;
@@ -115,24 +116,71 @@ async function onState(m) {
   const fr = m.frames && m.frames[m.solo ? (V ? V.me : k) : 0];
   const fin = m.views[k];
   peek = false;
-  if (fr && fr.length && V) playFrames(fr, fin);
-  else { stopFrames(); V = fin; render(); }
+  if (!V) { stopFrames(); V = fin; render(); return; }
+  enqueueViews([...(fr || []).map(v => ({ v, frame: true })), { v: fin }]);
 }
-// risoluzione della catena un anello alla volta, con una pausa tra l'uno e l'altro
+// coda delle viste: ogni aggiornamento passa dalle scene "prima" (evocazioni, catena che si risolve),
+// poi si disegna il campo e partono le animazioni "dopo"; il prossimo aggiornamento aspetta che finiscano.
 const FRAME_MS = 650;
-let frameQ = [], frameT = null;
-function framesBusy() { return frameT !== null; }
-function stopFrames() { clearTimeout(frameT); frameT = null; frameQ = []; }
-function playFrames(frames, fin) {
-  stopFrames();
-  frameQ = [...frames, fin];
-  const step = () => {
-    V = frameQ.shift(); render();
-    frameT = frameQ.length ? setTimeout(step, FRAME_MS) : null;
-    if (!frameQ.length) renderPrompt();
-  };
-  step();
+let viewQ = [], pumping = false, pumpGen = 0;
+const sleep = ms => MD.wait(ms);
+function framesBusy() { return pumping; }
+function stopFrames() { viewQ = []; pumpGen++; pumping = false; MD.skipAll(); }
+function enqueueViews(list) { viewQ.push(...list); pump(); }
+async function pump() {
+  if (pumping) return;
+  pumping = true; const gen = pumpGen;
+  try {
+    while (viewQ.length && gen === pumpGen) {
+      const nx = viewQ.shift(); MD.clearSkip();
+      const fast = RP && RP.speed > 1;
+      if (!fast) { try { await preFx(nx.v); } catch (e) { console.warn(e); } }
+      if (gen !== pumpGen) return;
+      V = nx.v; render();
+      const hold = Math.max(fast ? 0 : (lastHold || 0), nx.frame ? FRAME_MS / (fast ? RP.speed : 1) : 0);
+      if (hold && (viewQ.length || !fast)) await sleep(hold);
+    }
+  } finally { if (gen === pumpGen) { pumping = false; if (V) renderPrompt(); } }
 }
+// scene da mostrare PRIMA che il campo cambi
+const NAME2CODE = new Map(Object.values(CARDS).map(c => [c.name, c.num]));
+let resolving = false;
+function logDiff(v) {
+  if (prevLogCount === null) return [];
+  const n = Math.min(v.log.length, Math.max(0, v.logCount - prevLogCount));
+  return n ? v.log.slice(-n) : [];
+}
+async function preFx(nv) {
+  if (!V || !nv || prevLogCount === null) return;
+  const lines = logDiff(nv);
+  // anelli della catena che si risolvono
+  if (V.chain.length && nv.chain.length < V.chain.length) {
+    if (!resolving && V.chain.length >= 2) { MD.bigText('RESOLVE', 'resolve', 1000); await sleep(900); }
+    resolving = true;
+    for (let i = V.chain.length - 1; i >= nv.chain.length; i--) if (V.chain.length >= 2) await sleep(MD.resolveLink(V.chain[i], i + 1, V.me));
+  }
+  if (!nv.chain.length) resolving = false;
+  // evocazioni dall'Extra Deck: scena completa
+  for (const l of lines) {
+    const m = l.match(/evoca tramite (Xyz|Fusione|Synchro|Link) «([^»]+)» usando (.+)\.$/);
+    if (!m) continue;
+    const code = NAME2CODE.get(m[2]); if (!code) continue;
+    const mats = [...m[3].matchAll(/«([^»]+)»/g)].map(x => NAME2CODE.get(x[1])).filter(Boolean);
+    landing.add(m[2]);
+    await MD.summonScene({ Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]], mats, code);
+  }
+  // mostri grandi (Livello 7+) evocati normalmente o specialmente: art a tutto schermo
+  for (const l of lines) {
+    const m = l.match(/(?:evoca normalmente|evoca specialmente) «([^»]+)»/);
+    if (!m) continue;
+    const code = NAME2CODE.get(m[1]), D = code && CARDS[code];
+    if (D && D.kind === 'monster' && (D.level || 0) >= 7 && !landing.has(m[1])) { landing.add(m[1]); await MD.artSplash(code, 'normal'); }
+  }
+  // dichiarazione d'attacco diretto
+  if (nv.attack && (!V.attack || V.attack.a !== nv.attack.a) && !nv.attack.t) { MD.bigText('DIRECT ATTACK', 'direct', 1000); await sleep(750); }
+}
+let landing = new Set(), lastHold = 0, coinAt = 0;
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.fx.scene')) MD.skipAll(); }, true);
 
 function cardEl(c, opts = {}) {
   const e = el('div', 'card');
@@ -169,6 +217,8 @@ function render() {
   $('#myName').textContent = P[meI].name + (last.solo ? ' (tu ora)' : '');
   $('#oppName').textContent = P[op].name;
   $('#myLP').textContent = P[meI].lp; $('#oppLP').textContent = P[op].lp;
+  $('#myNmx').textContent = $('#myName').textContent; $('#oppNmx').textContent = P[op].name;
+  $('#myAv').textContent = (P[meI].name || '?')[0].toUpperCase(); $('#oppAv').textContent = (P[op].name || '?')[0].toUpperCase();
   $('.pl.me').classList.toggle('turn', V.tp === meI); $('.pl.opp').classList.toggle('turn', V.tp === op);
   $('#phases').innerHTML = PH.map(([k, l]) => `<span class="ph ${V.phase === k ? 'on' : ''}">${l}</span>`).join('');
 
@@ -283,7 +333,6 @@ function render() {
     st.innerHTML = V.waitingFor !== null ? `In attesa di <b>${esc(P[V.waitingFor].name)}</b>…` : '';
   } else if (pr.type === 'idle') {
     st.innerHTML = `<b>${esc(pr.title || '')}</b> · tocca una carta illuminata`;
-    for (const o of pr.options.filter(o => o.k === 'phase')) { const b = el('button', 'btn' + (o.label === 'Fine turno' ? '' : ' gold'), esc(o.label)); b.onclick = () => answer(o.id); pb.append(b); }
     const noCard = pr.options.filter(o => !o.uid && o.k !== 'phase');
     for (const o of noCard) { const b = el('button', 'btn', esc(o.label)); b.onclick = () => answer(o.id); pb.append(b); }
   } else if (pr.type === 'zone') {
@@ -291,6 +340,7 @@ function render() {
   } else {
     st.innerHTML = `<b>Tocca a te scegliere</b>`;
   }
+  renderPhaseDisc(pr);
   renderPrompt();
   renderLog();
   try { runFx(); } catch (e) { console.warn(e); }
@@ -371,10 +421,35 @@ function openPile(title, arr, actsBy) {
 }
 function closePrompt() { $('#prompt').classList.add('hidden'); $('#promptPeek').classList.add('hidden'); $('#sheet').classList.add('hidden'); }
 function peekBtn(row) { const b = el('button', 'btn ghost', 'Guarda il campo'); b.onclick = () => { peek = true; $('#prompt').classList.add('hidden'); $('#promptPeek').classList.remove('hidden'); }; row.prepend(b); }
+// pulsante rotondo delle fasi (come in Master Duel): mostra turno e fase, toccandolo si cambia fase
+const PH_SHORT = { draw: 'Draw', standby: 'Standby', main1: 'Main 1', battle: 'Battle', main2: 'Main 2', end: 'End' };
+function renderPhaseDisc(pr) {
+  const d = $('#phaseDisc');
+  d.querySelector('.t').textContent = 'Turno ' + (V.turn || 0);
+  d.querySelector('.p').textContent = PH_SHORT[V.phase] || '';
+  const opts = pr && pr.type === 'idle' && !RP && !V.ended ? pr.options.filter(o => o.k === 'phase') : [];
+  d.classList.toggle('ready', opts.length > 0);
+  d.classList.toggle('opp', V.tp !== V.me);
+  const pop = $('#phasePop'); pop.classList.add('hidden'); pop.innerHTML = '';
+  d.onclick = ev => {
+    ev.stopPropagation();
+    if (!opts.length) return;
+    if (!pop.classList.contains('hidden')) { pop.classList.add('hidden'); return; }
+    pop.innerHTML = '';
+    for (const o of opts) {
+      const b = el('button', 'pp' + (/Fine|End/i.test(o.label) ? ' end' : /Battle/i.test(o.label) ? ' bp' : ''), esc(/Fine turno/i.test(o.label) ? 'End Turn' : o.label));
+      b.onclick = e => { e.stopPropagation(); pop.classList.add('hidden'); play('button'); answer(o.id); };
+      pop.append(b);
+    }
+    pop.classList.remove('hidden'); play('button');
+  };
+}
+document.addEventListener('click', e => { const pop = $('#phasePop'); if (pop && !pop.contains(e.target)) pop.classList.add('hidden'); });
 function renderPrompt() {
   const pr = V && V.prompt;
   const box = $('#prompt'), p = $('#promptPanel');
   $('#promptPeek').classList.add('hidden');
+  if (pumping) { box.classList.add('hidden'); return; }
   if (!pr || pr.type === 'idle' || pr.type === 'zone' || V.ended) { box.classList.add('hidden'); return; }
   if (peek) { box.classList.add('hidden'); $('#promptPeek').classList.remove('hidden'); return; }
   p.innerHTML = '';
@@ -492,7 +567,7 @@ function showDetail(c, force) {
 // ---------------- animazioni ----------------
 let prevLogCount = null, prevPromptKey = '', endPlayed = false;
 let fxRoom = null, prevField = new Map(), prevLP = null, prevChain = 0, prevPhaseKey = '', prevAtk = '', coinShown = false, prevHand = new Set();
-function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevField = new Map(); prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; prevHand = new Set(); }
+function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevField = new Map(); prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; prevHand = new Set(); resolving = false; landing = new Set(); MD.finalBlow(false); }
 function fxEl(cls, html, x, y) { const e = el('div', 'fx ' + cls, html); if (x !== undefined) { e.style.left = x + 'px'; e.style.top = y + 'px'; } $('#fx').append(e); setTimeout(() => e.remove(), 2200); return e; }
 // suoni presi dal video di Master Duel: per ogni riga nuova del registro, il primo suono che corrisponde
 const ATTR_KEY = { LUCE: 'luce', 'OSCURITÀ': 'oscurita', ACQUA: 'acqua', FUOCO: 'fuoco', TERRA: 'terra', VENTO: 'vento' };
@@ -507,14 +582,14 @@ function attackSound(l, direct) {
   return (big ? 'bigattack_' : 'attack_') + ((d && ATTR_KEY[d.attr]) || 'luce');
 }
 const SOUND_RULES = [
-  [/Lancio della moneta/, 'coinflip'], [/sceglie di iniziare/, 'duelstart'], [/^— Turno/, 'nextturn'],
+  [/Lancio della moneta/, 'coinflip'], [/^— Turno/, 'nextturn'],
   [/^\[Battle/, 'battlephase'], [/^\[/, 'phase'],
   [/evoca tramite Xyz/, 'xyzsummon'], [/evoca tramite Fusione/, 'fusionsummon'], [/evoca tramite Synchro/, 'synchrosummon'], [/evoca tramite Link/, 'linksummon'],
   [/evoca normalmente/, (l, st) => { const d = nameIn(l.split('evoca normalmente')[1]); return st.trib ? ((d && d.level >= 7) ? 'bigtribute' : 'tribute') : 'summon'; }],
   [/offre come tributo/, (l, st) => { st.trib = true; return null; }],
   [/evoca per scoperta/, 'summon'], [/evoca specialmente/, 'specialsummon'],
   [/posiziona un mostro coperto/, 'set'], [/posiziona una carta coperta|piazza .* scoperta|diventa una Magia/, 'setst'],
-  [/ attiva l'effetto di /, 'effect'], [/ attiva /, 'activate'], [/^Bersagli:/, 'target'],
+  [/ attiva /, 'activate'], [/^Bersagli:/, 'target'],
   [/attacca direttamente/, l => attackSound(l, true)], [/ attacca /, l => attackSound(l, false)],
   [/^Distrutte: /, (l, st) => (l.match(/«/g) || []).length >= 3 ? 'fieldwipe' : st.battle ? 'destroyedbattle' : 'destroyed'],
   [/^Calcolo danni/, (l, st) => { st.battle = true; return null; }],
@@ -545,6 +620,7 @@ function soundsFromLog(lines) {
 }
 function runFx() {
   const first = prevLP === null;
+  let hold = 0, battle = false;
   const lines = newLogLines();
   soundsFromLog(lines);
   const pk2 = V.prompt ? V.actions + ':' + V.prompt.type : '';
@@ -565,12 +641,12 @@ function runFx() {
     for (const l of lines) { const m = l.match(/evoca tramite (Xyz|Fusione|Synchro|Link) «([^»]+)»/); if (m) extraKind.set(m[2], { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]]); }
     const normal = names(/evoca normalmente|evoca per scoperta/);
     const activated = names(/ attiva «/);
-    let cutins = 0, battle = lines.some(l => l.startsWith('Calcolo danni'));
+    battle = lines.some(l => l.startsWith('Calcolo danni'));
     for (const [uid, n] of now) {
       const p = prevField.get(uid);
       const c = uidMap.get(uid), nm = c && c.code ? CARDS[c.code].name : null;
       if (!p) {
-        if (nm && extraKind.has(nm) && cutins < 2) { extraCutIn(extraKind.get(nm), cardImg(c.code, true), n.el); cutins++; }
+        if (nm && landing.has(nm)) { landing.delete(nm); n.el.classList.add('anim-land2'); }
         else if (c && (c.loc === 's' || c.loc === 'f')) { if (nm && activated.has(nm)) activateFx(n.el); else summonFx(n.el, 'set'); }
         else if (n.back) summonFx(n.el, 'set');
         else summonFx(n.el, nm && normal.has(nm) ? 'normal' : 'special');
@@ -607,7 +683,8 @@ function runFx() {
   const lp = [V.players[0].lp, V.players[1].lp];
   if (!first) for (const p of [0, 1]) if (lp[p] !== prevLP[p]) {
     const box = p === V.me ? $('#myLP') : $('#oppLP'); const r = box.getBoundingClientRect(); const diff = lp[p] - prevLP[p];
-    const f = fxEl('dmg ' + (diff < 0 ? 'neg' : 'pos'), (diff > 0 ? '+' : '') + diff, r.left + r.width / 2, r.bottom + 4);
+    const f = diff < 0 ? MD.damageBurst(r, diff, battle) : fxEl('dmg pos', '+' + diff, r.left + r.width / 2, r.bottom + 4);
+    if (diff < 0) hold = Math.max(hold, battle ? 900 : 500);
     countLP(box, prevLP[p], lp[p]);
     if (diff < 0 && p === V.me) { const fl = fxEl('hurt', ''); void fl; }
     if (diff < 0) box.parentElement.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], { duration: 300 });
@@ -617,8 +694,7 @@ function runFx() {
   // nuova attivazione in catena: la carta compare grande al centro
   if (V.chain.length > prevChain && !first) {
     const l = V.chain[V.chain.length - 1];
-    const pop = fxEl('chainpop' + (l.p !== V.me ? ' opp' : ''), `<div class="card" style="background-image:url(${cardImg(l.code, true)})"></div><div class="cn">Catena ${V.chain.length}</div>`);
-    void pop;
+    hold = Math.max(hold, V.chain.length >= 2 ? MD.chainStack(V.chain, V.me) : MD.chainOne(l, V.me));
     const src = document.querySelector(`#board .card[data-uid="${l.uid}"]`); if (src) src.classList.add('anim-activate');
   }
   prevChain = V.chain.length;
@@ -626,9 +702,12 @@ function runFx() {
   const pk = V.turn + ':' + V.phase;
   if (pk !== prevPhaseKey && V.turn > 0) {
     const turnChanged = prevPhaseKey.split(':')[0] !== String(V.turn);
-    const names = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main Phase 1', battle: 'Battle Phase', main2: 'Main Phase 2', end: 'End Phase' };
-    if (turnChanged) fxEl('banner turn' + (V.tp === V.me ? '' : ' opp'), V.tp === V.me ? 'Il tuo turno' : 'Turno di ' + esc(V.players[V.tp].name));
-    else if (['battle', 'main2', 'end'].includes(V.phase)) fxEl('banner', names[V.phase]);
+    const opp = V.tp !== V.me;
+    if (turnChanged) {
+      if (V.turn === 1) { const dl = Math.max(0, coinAt + 2300 - Date.now()); setTimeout(() => { MD.bigText('DUEL', 'duel', 1100); play('duelstart'); }, dl); hold = Math.max(hold, dl + 1000); }
+      else { MD.phaseBanner('', opp, 'TURN CHANGE'); hold = Math.max(hold, 850); }
+      setTimeout(() => MD.phaseBanner(V.phase, opp), hold); hold += 850;
+    } else hold = Math.max(hold, MD.phaseBanner(V.phase, opp));
   }
   prevPhaseKey = pk;
   // attacco
@@ -644,9 +723,22 @@ function runFx() {
     }
   }
   prevAtk = ak;
+  // Final Blow: l'attacco in corso può chiudere il duello
+  let lethal = false;
+  if (V.attack && !V.ended) {
+    const find = u => uidMap.get(u);
+    const a = find(V.attack.a), t = V.attack.t ? find(V.attack.t) : null, def = 1 - V.tp;
+    if (a && a.atk !== undefined) {
+      if (!t) lethal = a.atk >= V.players[def].lp;
+      else if (t.faceup && t.pos !== 'def' && t.atk !== undefined) lethal = a.atk - t.atk >= V.players[def].lp;
+    }
+  }
+  MD.finalBlow(lethal);
+  if (V.ended) MD.finalBlow(false);
+  lastHold = hold;
   // lancio della moneta
   if (V.coin && !coinShown && V.turn === 0) {
-    coinShown = true;
+    coinShown = true; coinAt = Date.now();
     const w = V.players[V.coin.winner].name;
     fxEl('coin', `<div class="disc"><span>TT!</span></div><div class="res">${esc(V.coin.face.toUpperCase())}! Vince ${esc(w)}</div>`);
   } else if (V.turn > 0) coinShown = true;
@@ -687,9 +779,23 @@ function buildSeq() {
 function showStep(i, jump) {
   if (!RP) return;
   RP.i = Math.max(0, Math.min(RP.seq.length - 1, i));
+  stopFrames();
   if (jump) resetFx();
   V = RP.seq[RP.i].v;
   render();
+  updRpPos();
+}
+// avanza di un passo con le scene (come dal vivo)
+function stepAnimated(i) {
+  RP.i = Math.max(0, Math.min(RP.seq.length - 1, i));
+  const it = RP.seq[RP.i];
+  return new Promise(res => {
+    enqueueViews([{ v: it.v, frame: it.frame }]);
+    const chk = () => { if (!pumping) { updRpPos(); res(); } else setTimeout(chk, 60); };
+    chk();
+  });
+}
+function updRpPos() {
   const n = RP.seq.slice(0, RP.i + 1).filter(x => !x.frame).length - 1;
   const tot = RP.seq.filter(x => !x.frame).length - 1;
   $('#rpPos').textContent = 'Turno ' + V.turn + ' · ' + Math.max(0, n) + '/' + tot;
@@ -698,12 +804,14 @@ function rpPlay(on) {
   RP.playing = on; $('#rpPlay').textContent = on ? '❚❚' : '▶';
   clearTimeout(RP.t);
   if (!on) return;
-  const tick = () => {
+  const tick = async () => {
     if (!RP || !RP.playing) return;
     if (RP.i >= RP.seq.length - 1) { rpPlay(false); return; }
-    showStep(RP.i + 1);
+    const me = RP;
+    await stepAnimated(RP.i + 1);
+    if (RP !== me || !RP.playing) return;
     const nx = RP.seq[RP.i + 1];
-    RP.t = setTimeout(tick, (nx && nx.frame ? FRAME_MS : 1100) / RP.speed);
+    RP.t = setTimeout(tick, (nx && nx.frame ? 0 : 700) / RP.speed);
   };
   RP.t = setTimeout(tick, 900 / RP.speed);
 }
