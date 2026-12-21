@@ -696,3 +696,74 @@ body:not([data-screen="game"]) #phaseDisc, body.replay #phaseDisc { display: non
   .pl .av { width: 26px; height: 30px; font-size: 13px; }
   .pl .lp { font-size: 1.05em; }
 }
+
+/* ===================== v2.2: menu e finestre come Master Duel (dalla live) ===================== */
+#prompt { background: linear-gradient(180deg, transparent 40%, #00000066); align-items: flex-end !important; padding-bottom: calc(env(safe-area-inset-bottom) + 58px); }
+.mdpanel { position: relative; width: min(96vw, 760px) !important; max-height: 70vh; overflow: visible !important; padding: 16px 18px 10px !important; border-radius: 4px !important; border: 1px solid #5b6fa855 !important;
+  background: linear-gradient(180deg, #0b1330f2, #060a1cf5) !important; box-shadow: 0 -2px 0 #2d4a9a inset, 0 14px 40px #000c !important; animation: mdIn .2s ease-out; }
+@keyframes mdIn { from { transform: translateY(24px); opacity: 0; } }
+.mdtabs { position: absolute; right: 0; top: -34px; display: flex; gap: 4px; }
+.mdtabs .tab { width: 54px; height: 34px; border: none; background: #070c22f0; color: #6fc6ff; font-size: 22px; font-weight: 900; cursor: pointer; border-radius: 4px 4px 0 0; }
+.mdtabs .tab:hover { color: #fff; }
+.mdtitle { text-align: center; color: #fff; font-size: 15px; margin: 0 6px 10px; line-height: 1.35; }
+.mdtitle .gk { color: #f3c93a; font-weight: 600; }
+.mdtitle .cnt { margin-left: 8px; padding: 1px 8px; border-radius: 9px; background: #1d2a5a; color: #9fc4ff; font-size: 12px; }
+.mdpanel .who { position: absolute; left: 10px; top: 6px; font-size: 11px; color: #8fa0d0; }
+.mdstrip { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-height: 46vh; overflow: auto; padding: 4px; background: linear-gradient(180deg, #16244f, #0f1a3d); border-top: 1px solid #3b5bb0; border-bottom: 1px solid #3b5bb0; }
+.mdgroup { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; padding-left: 0; position: relative; }
+.mdgroup .gname { position: absolute; left: 0; top: -2px; font-size: 9px; color: #9fb4e8; display: none; }
+.mdtile { position: relative; width: clamp(58px, 11vw, 84px); cursor: pointer; padding: 3px; border-radius: 4px; transition: transform .12s; }
+.mdtile .card { width: 100% !important; height: auto !important; aspect-ratio: 59/86; border-radius: 3px; }
+.mdtile:hover { transform: translateY(-3px); }
+.mdtile .loc { position: absolute; left: -2px; top: -2px; z-index: 2; width: 18px; height: 18px; border-radius: 4px; background: #2a62d8; color: #fff; font-size: 11px; display: grid; place-items: center; box-shadow: 0 1px 3px #000; }
+.mdtile .chk { position: absolute; right: 2px; top: 22%; z-index: 2; width: 24px; height: 24px; transform: rotate(45deg); background: #0a1028; border: 2px solid #fff; color: #fff; font-size: 13px; display: none; place-items: center; }
+.mdtile .chk { line-height: 20px; text-align: center; }
+.mdtile.sel .chk { display: block; }
+.mdtile.sel .card { box-shadow: 0 0 0 2px #fff, 0 0 14px #7fd0ff; }
+.mdtile .lvb { position: absolute; right: 4px; top: 4px; z-index: 2; font-size: 11px; font-weight: 800; color: #fff; background: #000a; border-radius: 8px; padding: 0 5px; }
+.mdtile .lbl { display: block; font-size: 10px; color: #cfe0ff; text-align: center; line-height: 1.15; margin-top: 2px; max-height: 3.5em; overflow: hidden; }
+.mdtile.txt { width: auto; padding: 10px 14px; background: #1d2a5a; }
+.mdrow { display: flex; justify-content: center; gap: 18px; margin-top: 12px; flex-wrap: wrap; }
+.mdopts { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.mdbtn { position: relative; min-width: 190px; padding: 8px 22px; border-radius: 6px; background: #05091a; border: 1px solid #c9e23a66; color: #d6ee3a; font-weight: 700; font-size: 14px; cursor: pointer; overflow: hidden; }
+.mdbtn::before { content: ""; position: absolute; left: 0; top: 0; width: 16px; height: 100%; background: linear-gradient(135deg, #d6ee3a 0 45%, transparent 46%); opacity: .9; }
+.mdbtn:hover:not(:disabled) { background: #101a3a; border-color: #d6ee3a; box-shadow: 0 0 12px #d6ee3a55; }
+.mdbtn:disabled { color: #6f7a55; border-color: #3a4030; cursor: default; }
+.mdbtn:disabled::before { opacity: .3; }
+.mdhint { text-align: center; font-size: 10px; color: #6f7cab; margin-top: 6px; }
+#promptPeek { border-radius: 4px 4px 0 0; background: #070c22f0 !important; color: #6fc6ff !important; border: 1px solid #2d4a9a; }
+/* messaggio in alto per scegliere zone */
+#topMsg { position: fixed; z-index: 25; left: 50%; top: calc(env(safe-area-inset-top) + 64px); transform: translateX(-50%); width: min(92vw, 640px); padding: 10px 16px; text-align: center; color: #fff; font-size: 14px; background: linear-gradient(90deg, transparent, #0a1230ee 12%, #0a1230ee 88%, transparent); border-top: 1px solid #3b5bb066; border-bottom: 1px solid #3b5bb066; pointer-events: none; }
+#topMsg .gk { color: #f3c93a; }
+.zone.pick { outline: 3px solid #ffe14a !important; box-shadow: 0 0 14px #ffe14a, inset 0 0 18px #ffe14a55 !important; animation: pickPulse 1s ease-in-out infinite alternate !important; }
+@keyframes pickPulse { to { outline-color: #fff6b0; box-shadow: 0 0 22px #ffe14a, inset 0 0 26px #ffe14a77; } }
+/* pulsanti azione sulla carta: cerchi blu lucidi con l'icona e la scritta sotto */
+#actbar { background: none !important; border: none !important; box-shadow: none !important; gap: 14px !important; padding: 0 !important; }
+.ab { width: 70px !important; }
+.ab .ic { width: 52px !important; height: 52px !important; border-radius: 50% !important; color: #bfe6ff !important; font-size: 22px !important;
+  background: radial-gradient(circle at 50% 35%, #2a5bd8 0%, #0d2a78 55%, #061444 100%) !important; border: 2px solid #5fb8ff !important;
+  box-shadow: 0 0 0 2px #061030, 0 0 14px #3f9bff99, inset 0 -6px 12px #00000066 !important; text-shadow: 0 0 8px #7fd0ff; }
+.ab:hover .ic { transform: scale(1.1); box-shadow: 0 0 0 2px #061030, 0 0 22px #7fd0ff, inset 0 -6px 12px #00000066 !important; }
+.ab .cap { font-size: 12px !important; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 1px 3px #000 !important; margin-top: 2px; }
+.ab-sur .ic { background: radial-gradient(circle at 50% 35%, #e0405a, #7a0f22 70%) !important; border-color: #ff8fa1 !important; }
+.card.selected { box-shadow: 0 0 0 2px #7fd0ff, 0 0 18px #3f9bff !important; }
+/* pannello dettagli in stile Master Duel */
+.detail.md { display: block; }
+.detail.md .dh { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; margin: -2px -2px 6px; background: linear-gradient(90deg, #5a2f8a, #2a1650); border-radius: 4px; font-size: 15px; }
+.detail.md.k-effect .dh { background: linear-gradient(90deg, #b8641f, #5a2a08); } .detail.md.k-normal .dh { background: linear-gradient(90deg, #b8a03a, #5a4a10); }
+.detail.md.k-spell .dh { background: linear-gradient(90deg, #1f8a74, #0b4034); } .detail.md.k-trap .dh { background: linear-gradient(90deg, #a83a74, #4a1034); }
+.detail.md.k-synchro .dh { background: linear-gradient(90deg, #b8b8b8, #4a4a4a); } .detail.md.k-xyz .dh { background: linear-gradient(90deg, #333, #000); }
+.detail.md.k-link .dh { background: linear-gradient(90deg, #1f5fb8, #0b2450); }
+.detail.md .dh b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail.md .attr { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 12px; color: #fff; border: 2px solid #fff8; text-shadow: 0 1px 2px #000; }
+.detail.md .dtop { display: flex; gap: 10px; align-items: center; }
+.detail.md .dtop img { width: 42% !important; max-width: 130px; border-radius: 4px; }
+.detail.md .dstats { display: flex; flex-direction: column; gap: 4px; font-size: 18px; font-weight: 700; }
+.detail.md .dstats .st i { display: inline-block; width: 24px; height: 24px; margin-right: 6px; border-radius: 50%; background: #1b2350; color: #f3c93a; font-style: normal; font-size: 13px; text-align: center; line-height: 24px; }
+.detail.md .dstats .st.sp { font-size: 14px; } .detail.md .dstats .st.sp small { color: #9fb4e8; }
+.detail.md .dtype { margin: 8px -2px 4px; padding: 3px 8px; font-weight: 700; font-size: 13px; background: linear-gradient(90deg, #5a2f8a99, transparent); }
+.detail.md.k-effect .dtype { background: linear-gradient(90deg, #b8641f99, transparent); } .detail.md.k-spell .dtype { background: linear-gradient(90deg, #1f8a7499, transparent); } .detail.md.k-trap .dtype { background: linear-gradient(90deg, #a83a7499, transparent); }
+.detail.md .txt { font-size: 12.5px; line-height: 1.4; }
+.detail.md .txt .meta:empty { display: none; }
+#sheet .detail.md .dtop img { width: 36% !important; max-width: 200px; }
+#sheet { z-index: 40 !important; }

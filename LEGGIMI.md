@@ -3,6 +3,15 @@
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
+## Novità della v2.2 (menu in partita copiati dalla stream di Master Duel)
+- Tocchi una carta: sopra compaiono i pulsanti tondi blu (Evoca, Posiziona, Attiva, Dettagli...).
+- Finestre di risposta in stile Master Duel: carte in fila con l'icona della zona, "Annulla" / "Attiva effetto" (doppio clic attiva subito).
+- Scelta delle carte: griglia divisa per zona, contatore, pulsante "Seleziona"; tieni premuto o tasto destro per i dettagli.
+- Scelta della zona: messaggio in alto con i nomi in oro e zone libere evidenziate in giallo.
+- Scelte tra opzioni (moneta, posizione, effetti) con i pulsanti allungati di Master Duel.
+- Pannello dettagli carta rifatto: barra del nome colorata per tipo, attributo, livello/ATK/DEF con icone, tipo tra parentesi quadre.
+- La freccia ⌄ in alto a destra della finestra la abbassa per guardare il campo.
+
 ## Novità della v2.1 (copiate dalle partite di Master Duel registrate da Federico)
 - Catene: scritta CHAIN con le carte incatenate e numerate; quando si risolvono scritta RESOLVE e ogni anello si illumina prima del suo effetto.
 - Fasi: nastri inclinati (blu i tuoi, rossi dell'avversario) con DRAW PHASE, MAIN PHASE 1, TURN CHANGE…; DUEL all'inizio.

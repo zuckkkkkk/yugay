@@ -378,15 +378,23 @@ function zoneMode(z) {
 function zkey(o) { return o.loc === 'emz' ? 'emz' + o.seq : o.p + 'm' + o.seq; }
 
 // ---------------- pannelli ----------------
+// pannello dettagli come in Master Duel: nome con attributo, carta piccola con statistiche, barra del tipo, testo
+const ATTR_COL = { LUCE: '#f3d35a', 'OSCURITÀ': '#8a4fd0', ACQUA: '#3fa0ff', FUOCO: '#ff5a3a', TERRA: '#a8783a', VENTO: '#4fd07a', DIVINO: '#e0c060' };
 function detailHTML(code) {
   const d = CARDS[code];
-  let meta = '';
+  let stats = '', type = '', kindCls = d.kind;
   if (d.kind === 'monster') {
-    const sub = (d.sub || []).filter(s => s !== 'Effetto');
+    const sub = d.sub || [];
     const isL = sub.includes('Link'), isX = sub.includes('Xyz');
-    meta = `${d.attr || ''} · ${d.race || ''}${sub.length ? ' / ' + sub.join(' / ') : ''} · ${isL ? 'LINK-' + d.level : (isX ? 'Rango ' : 'Livello ') + d.level}<br>ATK ${d.atk}${isL ? '' : ' / DEF ' + d.def}`;
-  } else meta = (d.kind === 'spell' ? 'Magia ' : 'Trappola ') + (d.prop || '');
-  return `<div class="detail"><img src="${cardImg(code, true)}" alt=""><div class="txt"><h4>${esc(d.name)}</h4><div class="meta">${meta}</div>${d.text.map(t => '<p>' + esc(t) + '</p>').join('')}</div></div>`;
+    kindCls = isL ? 'link' : isX ? 'xyz' : sub.includes('Fusione') ? 'fusion' : sub.includes('Synchro') ? 'synchro' : sub.includes('Effetto') ? 'effect' : 'normal';
+    stats = `<div class="st"><i>${isL ? '⬢' : isX ? '✪' : '★'}</i>${isL ? 'LINK-' + d.level : d.level}</div><div class="st"><i>⚔</i>${d.atk}</div>${isL ? '' : `<div class="st"><i>⛉</i>${d.def}</div>`}`;
+    type = `[${esc(d.race || '')}${sub.length ? '/' + sub.map(esc).join('/') : ''}]`;
+  } else {
+    stats = `<div class="st sp">${d.kind === 'spell' ? 'Magia' : 'Trappola'}<br><small>${esc(d.prop || 'normale')}</small></div>`;
+    type = `[${d.kind === 'spell' ? 'Magia' : 'Trappola'}]`;
+  }
+  const at = d.attr ? `<span class="attr" style="background:${ATTR_COL[d.attr] || '#888'}">${esc(d.attr[0])}</span>` : `<span class="attr" style="background:${d.kind === 'spell' ? '#1fa58a' : '#c0407a'}">${d.kind === 'spell' ? 'M' : 'T'}</span>`;
+  return `<div class="detail md k-${kindCls}"><div class="dh"><b>${esc(d.name)}</b>${at}</div><div class="dtop"><img src="${cardImg(code, true)}" alt=""><div class="dstats">${stats}</div></div><div class="dtype">${type}</div><div class="txt"><div class="meta"></div>${d.text.map(t => '<p>' + esc(t) + '</p>').join('')}</div></div>`;
 }
 function openCard(c, acts) {
   const p = $('#sheetPanel'); p.innerHTML = '';
@@ -445,59 +453,97 @@ function renderPhaseDisc(pr) {
   };
 }
 document.addEventListener('click', e => { const pop = $('#phasePop'); if (pop && !pop.contains(e.target)) pop.classList.add('hidden'); });
+// finestre di scelta in stile Master Duel: pannello scuro in basso, carte in fila con l'icona del posto,
+// spunta sulla carta scelta, pulsanti con l'angolo verde-giallo, linguette per vedere il campo
+const LOC_IC = { deck: '▤', hand: '✋', gy: '⚰', ban: '⊘', extra: '✦', m: '◆', emz: '◆', s: '▣', f: '▣', ov: '◎' };
+const goldNames = t => esc(t).replace(/«([^»]+)»/g, '<b class="gk">«$1»</b>').replace(/&quot;([^&]+)&quot;/g, '<b class="gk">"$1"</b>');
+function mdTile(c, label) {
+  const d = el('div', 'mdtile');
+  d.append(el('span', 'loc', LOC_IC[c.loc] || '•'));
+  d.append(cardEl(c));
+  d.append(el('span', 'chk', '✔'));
+  const D = c.code && CARDS[c.code];
+  if (D && D.kind === 'monster' && D.level) d.append(el('span', 'lvb', ((D.sub || []).includes('Link') ? 'L' : (D.sub || []).includes('Xyz') ? '✪' : '★') + D.level));
+  if (label) d.append(el('span', 'lbl', esc(label)));
+  d.oncontextmenu = ev => { ev.preventDefault(); openCard(c); };
+  let lp = null; // pressione lunga sul telefono = dettagli
+  d.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'mouse') lp = setTimeout(() => { lp = 'done'; openCard(c); }, 550); });
+  const clr = () => { if (lp && lp !== 'done') clearTimeout(lp); };
+  d.addEventListener('pointerup', clr); d.addEventListener('pointerleave', clr); d.addEventListener('pointercancel', clr);
+  d.addEventListener('click', ev => { if (lp === 'done') { ev.stopImmediatePropagation(); lp = null; } }, true);
+  return d;
+}
+function mdButton(txt, cls, fn) { const b = el('button', 'mdbtn ' + (cls || ''), esc(txt)); b.onclick = () => { play('button'); fn(); }; return b; }
 function renderPrompt() {
   const pr = V && V.prompt;
   const box = $('#prompt'), p = $('#promptPanel');
   $('#promptPeek').classList.add('hidden');
+  const tm = $('#topMsg');
+  tm.classList.toggle('hidden', !(pr && pr.type === 'zone' && !pumping && !V.ended));
+  if (pr && pr.type === 'zone') tm.innerHTML = goldNames(pr.title || 'Scegli una zona') + '.';
   if (pumping) { box.classList.add('hidden'); return; }
   if (!pr || pr.type === 'idle' || pr.type === 'zone' || V.ended) { box.classList.add('hidden'); return; }
   if (peek) { box.classList.add('hidden'); $('#promptPeek').classList.remove('hidden'); return; }
   p.innerHTML = '';
-  const soloTag = last.solo ? `<div class="small">Sceglie: <b>${esc(V.players[V.me].name)}</b></div>` : '';
+  p.className = 'panel mdpanel';
+  const tabs = el('div', 'mdtabs');
+  const mini = el('button', 'tab', '⌄'); mini.title = 'Guarda il campo';
+  mini.onclick = () => { peek = true; box.classList.add('hidden'); $('#promptPeek').classList.remove('hidden'); };
+  tabs.append(mini); p.append(tabs);
+  if (last.solo) p.append(el('div', 'who', 'Sceglie: <b>' + esc(V.players[V.me].name) + '</b>'));
+  const head = el('div', 'mdtitle', goldNames(pr.title || ''));
+  p.append(head);
+  const row = el('div', 'mdrow');
   if (pr.type === 'chain' || pr.type === 'trigger') {
-    p.innerHTML = soloTag + `<h3>${esc(pr.title)}</h3>`;
-    const list = el('div', 'opts');
+    // carte che possono rispondere: se ne sceglie una, poi "Attiva effetto"
+    const strip = el('div', 'mdstrip');
+    let pick = pr.options.length === 1 && !pr.pass ? pr.options[0].id : null;
+    const go = mdButton('Attiva effetto', 'go', () => { if (pick !== null) answer(pick); });
+    const upd = () => { go.disabled = pick === null; strip.querySelectorAll('.mdtile').forEach(t => t.classList.toggle('sel', +t.dataset.oid === pick)); };
     for (const o of pr.options) {
       const c = o.uid ? (pr.cards || []).find(x => x.uid === o.uid) || uidMap.get(o.uid) : null;
-      const b = el('button', 'opt'); if (c) b.append(cardEl(c));
-      b.append(el('div', '', `<div>${esc(o.label)}</div>${c ? '<div class="info">' + locName(c) + '</div>' : ''}`));
-      b.onclick = () => answer(o.id); list.append(b);
+      const t = c ? mdTile(c, o.label) : el('div', 'mdtile txt', '<span class="lbl">' + esc(o.label) + '</span>');
+      t.dataset.oid = o.id;
+      t.onclick = () => { pick = pick === o.id && pr.pass ? null : o.id; play('cardpick'); upd(); };
+      t.ondblclick = () => answer(o.id);
+      strip.append(t);
     }
-    p.append(list);
-    const row = el('div', 'row');
-    if (pr.pass) { const b = el('button', 'btn', esc(pr.pass)); b.onclick = () => answer(-1); row.append(b); }
-    peekBtn(row); p.append(row);
+    p.append(strip);
+    if (pr.pass) row.append(mdButton(pr.pass === 'Non rispondere' || pr.pass === 'Non attivare' ? 'Annulla' : pr.pass, '', () => answer(-1)));
+    row.append(go); upd();
   } else if (pr.type === 'option') {
-    p.innerHTML = soloTag + `<h3>${esc(pr.title)}</h3>`;
-    if (pr.cards && pr.cards.length) { const g = el('div', 'pick-grid'); for (const c of pr.cards) { const d = el('div', 'pc'); d.append(cardEl(c)); d.onclick = () => openCard(c); g.append(d); } p.append(g); }
-    const list = el('div', 'opts');
-    for (const o of pr.options) { const b = el('button', 'btn' + (o.id === 0 ? ' gold' : ''), esc(o.label)); b.onclick = () => answer(o.id); list.append(b); }
+    if (pr.cards && pr.cards.length) { const strip = el('div', 'mdstrip'); for (const c of pr.cards) { const t = mdTile(c); t.onclick = () => openCard(c); strip.append(t); } p.append(strip); }
+    const list = el('div', 'mdopts');
+    for (const o of pr.options) list.append(mdButton(o.label, o.id === 0 ? 'go' : '', () => answer(o.id)));
     p.append(list);
-    const row = el('div', 'row'); peekBtn(row); p.append(row);
   } else if (pr.type === 'select') {
     const sel = new Set();
-    p.innerHTML = soloTag + `<h3>${esc(pr.title)}</h3><div class="small">${pr.min === pr.max ? 'Scegli ' + pr.min : 'Scegli da ' + pr.min + ' a ' + pr.max} ${pr.max === 1 ? 'carta' : 'carte'}</div>`;
-    const g = el('div', 'pick-grid');
-    const row = el('div', 'row');
-    const ok = el('button', 'btn gold', 'Conferma');
+    head.innerHTML += `<span class="cnt">${pr.min === pr.max ? pr.min : pr.min + '–' + pr.max}</span>`;
+    const strip = el('div', 'mdstrip');
+    const ok = mdButton('Seleziona', 'go', () => answer([...sel]));
     const upd = () => { ok.disabled = sel.size < pr.min || sel.size > pr.max; };
-    for (const c of pr.cards) {
-      const d = el('div', 'pc'); d.append(cardEl(c));
-      d.append(el('span', '', esc(short(CARDS[c.code].name)) + '<br>' + locName(c)));
-      const z = el('span', 'zoom', 'ⓘ dettagli'); z.onclick = ev => { ev.stopPropagation(); openCard(c); }; d.append(z);
-      d.onclick = () => {
-        if (sel.has(c.uid)) sel.delete(c.uid);
-        else { if (pr.max === 1) { sel.clear(); g.querySelectorAll('.pc').forEach(x => x.classList.remove('sel')); } if (sel.size < pr.max) sel.add(c.uid); }
-        d.classList.toggle('sel', sel.has(c.uid)); upd();
-        if (pr.max === 1 && pr.min === 1 && sel.size === 1 && !pr.cancel) answer([...sel]);
-      };
-      g.append(d);
+    // carte raggruppate per posto, come nel gioco
+    const groups = new Map(); for (const c of pr.cards) { const k = c.loc + ':' + c.owner; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
+    for (const [, cs] of groups) {
+      const gr = el('div', 'mdgroup'); gr.append(el('span', 'gname', esc(locName(cs[0]))));
+      for (const c of cs) {
+        const t = mdTile(c);
+        t.onclick = () => {
+          if (sel.has(c.uid)) sel.delete(c.uid);
+          else { if (pr.max === 1) { sel.clear(); strip.querySelectorAll('.mdtile').forEach(x => x.classList.remove('sel')); } if (sel.size < pr.max) sel.add(c.uid); }
+          t.classList.toggle('sel', sel.has(c.uid)); play('cardpick'); upd();
+        };
+        t.ondblclick = () => { if (pr.max === 1) answer([c.uid]); };
+        gr.append(t);
+      }
+      strip.append(gr);
     }
-    p.append(g);
-    if (pr.cancel) { const b = el('button', 'btn', 'Conferma la scelta fatta'); b.onclick = () => answer(null); row.append(b); }
-    ok.onclick = () => answer([...sel]); upd(); row.append(ok);
-    peekBtn(row); p.append(row);
+    p.append(strip);
+    if (pr.cancel) row.append(mdButton('Annulla', '', () => answer(null)));
+    upd(); row.append(ok);
   }
+  p.append(row);
+  p.append(el('div', 'mdhint', 'Tieni premuto o tasto destro su una carta per i dettagli'));
   box.classList.remove('hidden');
 }
 function locName(c) {
@@ -559,7 +605,7 @@ function showDetail(c, force) {
   const d = $('#detail');
   if (!c || !c.code) return;
   if (getComputedStyle(d).getPropertyValue('--wide').trim() !== '1' && !force) return;
-  d.innerHTML = detailHTML(c.code).replace('class="detail"', 'class="detail col"');
+  d.innerHTML = detailHTML(c.code).replace('class="detail md', 'class="detail col md');
   if (c.atk !== undefined && c.faceup) d.querySelector('.meta').innerHTML += `<br><b>Ora: ATK ${c.atk}${c.def !== null && c.def !== undefined ? ' / DEF ' + c.def : ''}</b>${c.neg ? ' · effetti annullati' : ''}`;
   d.classList.remove('hidden');
 }
