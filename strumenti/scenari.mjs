@@ -2,7 +2,7 @@
 import { Duel } from '../public/shared/engine.mjs';
 let fails = 0;
 function setup(seed = 5) {
-  const d = new Duel({ seed, names: ['T', 'O'] });
+  const d = new Duel({ seed, names: ['T', 'O'], rv: 2 });
   return d;
 }
 function toHand(d, p, code) { const c = [...d.P[p].deck, ...d.P[p].extra].find(x => x.code === code); d.removeCard(c); c.loc = 'hand'; d.P[p].hand.push(c); return c; }
@@ -18,6 +18,7 @@ function auto(d, max = 30) { // risponde in automatico a scelte semplici finché
     const pr = d.pending;
     if (pr.type === 'zone') d.answer(pr.player, 0);
     else if (pr.type === 'select') d.answer(pr.player, pr.cards.slice(0, Math.max(pr.min, 1)).map(c => c.uid));
+    else if (pr.type === 'setpick') d.answer(pr.player, pr.sets[0]);
     else if (pr.type === 'option') d.answer(pr.player, 0);
     else d.answer(pr.player, -1);
   }
@@ -26,7 +27,7 @@ function auto(d, max = 30) { // risponde in automatico a scelte semplici finché
 
 // Versione pulita: costruiamo un generatore "Main Phase" su uno stato preparato
 function stage(seed, prep) {
-  const d = new Duel({ seed, names: ['T', 'O'] });
+  const d = new Duel({ seed, names: ['T', 'O'], rv: 2 });
   const T = d.tp, O = 1 - T; clearHand(d, T); clearHand(d, O);
   prep(d, T, O);
   d.turnCount = 3; d.gen = (function* () { try { d.setPhase('main1'); const nx = yield* d.mainPhase(); if (nx === 'battle') { d.setPhase('battle'); yield* d.battlePhase(); } } catch (e) { if (e.constructor.name !== 'GameOver') throw e; } })(); d.advance(undefined);

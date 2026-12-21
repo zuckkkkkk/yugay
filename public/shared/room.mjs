@@ -4,8 +4,9 @@ import { Duel, PromptError } from './engine.mjs';
 import { deckProblems, deckForEngine, cleanDeck, STARTER } from './decks.mjs';
 
 // ricostruisce un duello da seme + risposte (usato anche dal visore dei replay)
-export function replayDuel({ seed, names, decks, chooser, actions }, onStep) {
-  const d = new Duel({ seed, names, decks, chooser });
+export const RULES_V = 2;
+export function replayDuel({ seed, names, decks, chooser, actions, rv }, onStep) {
+  const d = new Duel({ seed, names, decks, chooser, rv });
   if (onStep) onStep(d, -1);
   for (let i = 0; i < actions.length; i++) {
     const [p, a] = actions[i];
@@ -47,14 +48,14 @@ export class RoomCore {
   get names() { return this.d.players.map(p => p.name); }
   get engineDecks() { return this.d.players.map(p => deckForEngine(p.deck || STARTER)); }
   rebuild() {
-    try { this.duel = replayDuel({ seed: this.d.seed, names: this.names, decks: this.engineDecks, chooser: this.d.chooser, actions: this.d.actions }); }
+    try { this.duel = replayDuel({ seed: this.d.seed, names: this.names, decks: this.engineDecks, chooser: this.d.chooser, actions: this.d.actions, rv: this.d.rv }); }
     catch (e) { this.duel = null; this.d.status = 'broken'; this.d.error = String(e && e.message); }
   }
   startDuel(chooser) {
     this.d.seed = (Math.random() * 2 ** 32) >>> 0;
     this.d.chooser = chooser ?? null;
-    this.d.actions = []; this.d.ready = []; this.d.status = 'playing';
-    this.duel = new Duel({ seed: this.d.seed, names: this.names, decks: this.engineDecks, chooser: this.d.chooser });
+    this.d.actions = []; this.d.ready = []; this.d.status = 'playing'; this.d.rv = RULES_V;
+    this.duel = new Duel({ seed: this.d.seed, names: this.names, decks: this.engineDecks, chooser: this.d.chooser, rv: RULES_V });
   }
   startMatch() { this.d.score = [0, 0]; this.startDuel(null); }
   seatsOf(userId) { const s = []; this.d.players.forEach((p, i) => { if (p.id === userId) s.push(i); }); return s; }
@@ -77,7 +78,7 @@ export class RoomCore {
       id: rid(), created: Date.now(), code: this.d.code, format: this.d.format, solo: this.d.solo,
       duelNo: this.d.score[0] + this.d.score[1], score: [...this.d.score],
       players: this.d.players.map(p => ({ id: p.id, name: p.name, deck: p.deck ? p.deck.name : '' })),
-      decks: this.engineDecks, seed: this.d.seed, chooser: this.d.chooser, actions: this.d.actions.map(x => [...x]),
+      decks: this.engineDecks, seed: this.d.seed, chooser: this.d.chooser, rv: this.d.rv, actions: this.d.actions.map(x => [...x]),
       winner: w, reason: this.duel.winReason, turns: this.duel.turnCount,
     });
   }
@@ -99,6 +100,17 @@ export class RoomCore {
       finally { this.duel.onFrame = null; }
       this.d.actions = this.duel.actions;
       if (this.duel.winner !== null) this.duelOver();
+      return true;
+    }
+    // annulla un'azione non ancora completata: si torna al menu rigiocando il duello fino a prima della scelta
+    if (msg.t === 'undo') {
+      if (!this.duel || this.d.status !== 'playing' || !this.duel.canCancel()) return false;
+      const seat = this.duel.pending.player;
+      if (!seats.includes(seat)) throw new Error('Non è il tuo turno di scegliere');
+      this.frames = [];
+      const acts = this.duel.actions.slice(0, this.duel.idleMark.n);
+      this.duel = replayDuel({ seed: this.d.seed, names: this.names, decks: this.engineDecks, chooser: this.d.chooser, actions: acts, rv: this.d.rv });
+      this.d.actions = this.duel.actions;
       return true;
     }
     if (msg.t === 'surrender') {

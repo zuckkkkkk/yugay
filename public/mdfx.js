@@ -39,7 +39,7 @@ export function bigText(text, cls = '', ttl = 1000) {
 // pila di carte inclinate legate da una catena, con il numero di ogni anello
 export function chainStack(links, me) {
   const n = links.length, show = links.slice(-4), base = n - show.length;
-  const html = show.map((l, i) => `<div class="cl${l.p !== me ? ' opp' : ''}" style="--k:${i};--m:${show.length - 1 - i}"><div class="cc" style="background-image:url(${cardImg(l.code, true)})"></div><b>${base + i + 1}</b>${i ? '<s></s>' : ''}</div>`).join('');
+  const html = show.map((l, i) => `<div class="cl${l.p !== me ? ' opp' : ''}" style="--k:${i};--n:${show.length};--m:${show.length - 1 - i}"><div class="cc" style="background-image:url(${cardImg(l.code, true)})"></div><b>${base + i + 1}</b>${i ? '<s></s>' : ''}</div>`).join('');
   fx('chainstack scene', `<div class="stack">${html}</div>`, 1500);
   bigText('CHAIN', 'chain', 1400);
   return 1350;
@@ -77,28 +77,68 @@ export async function artSplash(code, kind) {
     <div class="plate"><div class="lv">${lv}</div><div class="nm">${esc(D.name)}</div><div class="sv">${stat}</div></div>`, 1700);
   await wait(1450);
 }
-const KIND_EN = { fusion: 'FUSION SUMMON', synchro: 'SYNCHRO SUMMON', xyz: 'XYZ SUMMON', link: 'LINK SUMMON' };
-// scena completa dall'Extra Deck: materiali -> portale -> lampo -> carta -> art
+// ---- evocazioni dall'Extra Deck, rifatte sui tempi delle partite registrate (Master Duel) ----
+// Fusione: materiali col bordo viola -> vortice blu/arancio che li risucchia -> lampo -> carta intera
+// Link: materiali col bordo rosso -> anello che diventa il portale ottagonale -> raggi rossi, frecce accese -> portale bianco -> carta -> lampo "circuito" blu
+// Synchro: materiali col bordo verde e i livelli -> linee di velocità, anelli bianchi a giroscopio -> cerchi azzurri -> lampo -> carta
+// Xyz: materiali col bordo oro -> spirale di scintille dorate -> sfera scura -> colonna di luce -> carta con orbite bianche
+const TL = {
+  fusion:  [['p1', 1050], ['p1o', 250], ['p2', 1000], ['p3', 300], ['p4', 500], ['p5', 950]],
+  link:    [['p1', 1000], ['p1o', 200], ['p2', 550], ['p3', 1150], ['p4', 350], ['p5', 400], ['p6', 450], ['p7', 550]],
+  synchro: [['p1', 1000], ['p1o', 200], ['p2', 800], ['p3', 500], ['p4', 600], ['p5', 300], ['p6', 850]],
+  xyz:     [['p1', 1000], ['p1o', 200], ['p2', 750], ['p3', 500], ['p4', 450], ['p5', 950]],
+};
+// vortice della Fusione: bracci a spirale arancio e blu (SVG generato)
+function spiralSvg() {
+  const N = 8, T = Math.PI * 2.1, R = 200; let paths = '';
+  for (let k = 0; k < N; k++) {
+    const ph = k * 2 * Math.PI / N, o = [], q = [];
+    for (let i = 0; i <= 30; i++) {
+      const t = i / 30, th = t * T, r = R * t;
+      o.push([200 + r * Math.cos(ph + th), 200 + r * Math.sin(ph + th)]);
+      q.push([200 + r * Math.cos(ph + th + 0.08 + 0.42 * t), 200 + r * Math.sin(ph + th + 0.08 + 0.42 * t)]);
+    }
+    const d = 'M' + o.map(p => p.map(v => v.toFixed(1)).join(',')).join('L') + 'L' + q.reverse().map(p => p.map(v => v.toFixed(1)).join(',')).join('L') + 'Z';
+    paths += `<path d="${d}" fill="${k % 2 ? '#2a86ff' : '#ff7a22'}" opacity="${k % 4 < 2 ? 1 : .75}"/>`;
+  }
+  return `<svg viewBox="0 0 400 400">${paths}<circle cx="200" cy="200" r="34" fill="url(#vg)"/><defs><radialGradient id="vg"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff0"/></radialGradient></defs></svg>`;
+}
 export async function summonScene(kind, matCodes, code) {
   const D = CARDS[code] || {};
   const mats = matCodes.slice(0, 5);
-  const matsHtml = mats.map((c, i) => `<div class="mat" style="--i:${i};--n:${mats.length};background-image:url(${cardImg(c, true)})"></div>`).join('');
-  let shape = '';
-  if (kind === 'synchro') {
-    const lvs = mats.map(c => (CARDS[c] || {}).level || 0);
-    shape = `<div class="rings">${'<u></u>'.repeat(Math.max(2, Math.min(5, lvs.length + 1)))}</div><em class="l1">${lvs[0] || ''}</em><em class="l2">${D.level || ''}</em>`;
-  } else if (kind === 'link') {
+  const matsHtml = mats.map((c, i) => `<div class="mat" style="--i:${i};--n:${mats.length};background-image:url(${cardImg(c, true)})">${kind === 'synchro' ? `<em>${(CARDS[c] || {}).level || ''}</em>` : ''}</div>`).join('');
+  let st = '';
+  if (kind === 'fusion') st = `<div class="vortex">${spiralSvg()}</div><div class="spin">${mats.slice(0, 3).map((c, i) => `<s style="--i:${i};background-image:url(${cardImg(c, true)})"></s>`).join('')}</div><div class="orb"></div>`;
+  else if (kind === 'link') {
     const arr = D.arrows || [];
-    shape = `<div class="octo">${['TL', 'T', 'TR', 'L', 'R', 'BL', 'B', 'BR'].map(a => `<b class="a-${a}${arr.includes(a) ? ' on' : ''}"></b>`).join('')}</div>`;
-  } else if (kind === 'xyz') shape = '<div class="galaxy"></div>';
-  else shape = '<div class="swirl"><i></i><i></i></div>';
-  const sc = fx(`sumscene scene k-${kind}`, `<div class="bg"></div><div class="mats">${matsHtml}</div><div class="shape">${shape}</div><div class="flash"></div>
-    <div class="newcard" style="background-image:url(${cardImg(code, true)})"></div><div class="kname">${KIND_EN[kind] || ''}</div>`);
-  try {
-    sc.classList.add('p1'); await wait(950);          // materiali al centro
-    sc.classList.add('p2'); await wait(1050);         // i materiali entrano nel portale
-    sc.classList.add('p3'); await wait(380);          // lampo
-    sc.classList.add('p4'); await wait(650);          // la carta compare nel portale
-  } finally { sc.remove(); }
-  await artSplash(code, kind);
+    st = `<div class="gring"></div><div class="gate"><div class="lens"></div>${['TL', 'T', 'TR', 'L', 'R', 'BL', 'B', 'BR'].map(a => `<b class="a-${a}${arr.includes(a) ? ' on' : ''}"></b>`).join('')}</div>
+      <div class="beams">${[0, 1, 2, 3, 4, 5].map(i => `<i style="--i:${i}"></i>`).join('')}</div><div class="comet"></div><div class="circuit"></div>`;
+  } else if (kind === 'synchro') st = `<div class="speed"></div><div class="gear"></div><div class="gyro"><i></i><i></i><i></i></div><div class="hud"><i></i><i></i><i></i></div><div class="dash"></div><div class="core"></div><div class="spark"></div>`;
+  else st = `<div class="glitter"><i></i><i></i></div><div class="dark"></div><div class="pillar"></div><div class="orbits"><i></i><i></i><i></i></div>`;
+  const sc = fx(`sumscene2 scene k-${kind}`, `<div class="bg"></div><div class="mats">${matsHtml}</div><div class="stage">${st}</div><div class="flash"></div>
+    <div class="newcard" style="background-image:url(${cardImg(code, true)})"></div>`);
+  try { for (const [cls, ms] of TL[kind] || TL.fusion) { sc.classList.add(cls); await wait(ms); } }
+  finally { sc.remove(); }
+}
+// mostri grandi evocati dalla mano/Deck: la carta intera compare grande al centro, poi cala sul campo
+export async function cardShow(code) {
+  const sc = fx('cardshow scene', `<div class="bg"></div><div class="newcard" style="background-image:url(${cardImg(code, true)})"></div>`);
+  try { await wait(900); } finally { sc.remove(); }
+}
+// la carta vola dal centro dello schermo alla sua zona, poi esplosione di luce del colore del tipo di evocazione
+export function flyIn(cardEl, code, kind) {
+  const r = cardEl.getBoundingClientRect(); if (!r.width) return 0;
+  const w = Math.min(innerHeight * .3, innerWidth * .34), h = w * 86 / 59;
+  const f = fx('flycard', '', 800); f.style.backgroundImage = `url(${cardImg(code, true)})`;
+  Object.assign(f.style, { left: (innerWidth - w) / 2 + 'px', top: innerHeight * .46 - h / 2 + 'px', width: w + 'px', height: h + 'px' });
+  const dx = r.left + r.width / 2 - innerWidth / 2, dy = r.top + r.height / 2 - innerHeight * .46, sc = Math.max(r.width, r.height * 59 / 86) / w;
+  cardEl.style.visibility = 'hidden';
+  f.animate([{ transform: 'none' }, { transform: `translate(${dx * .15}px, ${dy * .15 - 20}px) rotate(-8deg) scale(1.04)`, offset: .25 }, { transform: `translate(${dx}px, ${dy}px) rotate(0) scale(${sc})` }],
+    { duration: 520, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'forwards' });
+  setTimeout(() => {
+    cardEl.style.visibility = ''; f.remove();
+    const b = fx('landburst k-' + (kind || 'normal'), '<i></i><i></i>', 900);
+    Object.assign(b.style, { left: r.left + r.width / 2 + 'px', top: r.top + r.height / 2 + 'px', width: r.width * 2.6 + 'px', height: r.width * 2.6 + 'px' });
+  }, 520);
+  return 1100;
 }

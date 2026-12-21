@@ -24,8 +24,9 @@ const ARROW = { TL: [-1, -1], T: [-1, 0], TR: [-1, 1], L: [0, -1], R: [0, 1], BL
 const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main Phase 1', battle: 'Battle Phase', main2: 'Main Phase 2', end: 'End Phase' };
 
 export class Duel {
-  constructor({ seed, names, decks, chooser }) {
+  constructor({ seed, names, decks, chooser, rv }) {
     this.chooser = chooser ?? null;
+    this.rv = rv || 1; // versione regole: 2 = scelta materiali libera con conferma (v2.3)
     this.seed = seed >>> 0;
     this.rng = mulberry32(this.seed);
     this.names = names || ['Giocatore 1', 'Giocatore 2'];
@@ -56,7 +57,12 @@ export class Duel {
   }
 
   // ---------- infrastruttura ----------
-  rand(n) { return Math.floor(this.rng() * n); }
+  rand(n) { this.randCount = (this.randCount || 0) + 1; return Math.floor(this.rng() * n); }
+  // un'azione scelta dal menu si può annullare finché non è successo niente di visibile (nessuna riga di registro, nessun caso)
+  canCancel() {
+    const pr = this.pending, m = this.idleMark;
+    return !!(this.rv >= 2 && pr && m && pr.type !== 'idle' && pr.player === m.player && this.logs.length === m.logLen && (this.randCount || 0) === (m.rc || 0) && this.actions.length > m.n);
+  }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = this.rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   newCard(code, owner) {
     const c = { uid: ++this.uidc, code, owner, ctrl: owner, loc: 'deck', seq: -1, faceup: false, pos: 'atk', ov: [], counters: 0, atkBoost: 0, fid: 0 };
@@ -77,12 +83,13 @@ export class Duel {
     if (!pr) throw new PromptError('Nessuna scelta in attesa');
     if (pr.player !== player) throw new PromptError('Non tocca a te');
     const v = pr._v(ans);
+    if (pr.type === 'idle') this.idleMark = { n: this.actions.length, player, logLen: this.logs.length, rc: this.randCount };
     this.actions.push([player, ans]);
     this.pending = null;
     this.advance(v);
   }
-  static replay({ seed, names, decks, actions }) {
-    const d = new Duel({ seed, names, decks });
+  static replay({ seed, names, decks, actions, rv }) {
+    const d = new Duel({ seed, names, decks, rv });
     for (const [p, a] of actions) d.answer(p, a);
     return d;
   }
@@ -728,8 +735,9 @@ export class Duel {
     return out;
   }
   // il giocatore sceglie uno tra i set validi, una carta alla volta
-  *pickSet(p, sets, title) {
+  *pickSet(p, sets, title, opts = {}) {
     if (!sets.length) return null;
+    if (this.rv >= 2 && (sets.length > 1 || opts.always)) return yield* this.setPick(p, sets, title);
     if (sets.length === 1) return sets[0];
     let sel = [];
     for (;;) {
@@ -747,6 +755,21 @@ export class Duel {
       if (c2.length === 1 && c2[0].length === sel.length) return c2[0];
       if (c2.every(s => s.length === sel.length)) return c2[0];
     }
+  }
+  // scelta libera dei materiali: il giocatore spunta/toglie carte finché la combinazione non è valida e conferma
+  *setPick(p, sets, title) {
+    const cards = [...new Set(sets.flat())];
+    const pr = { type: 'setpick', title, cards: cards.map(c => this.info(c, p, true)), sets: sets.map(s => s.map(c => c.uid)) };
+    Object.defineProperty(pr, '_v', {
+      value: a => {
+        if (!Array.isArray(a)) throw new PromptError('Risposta non valida');
+        const u = [...new Set(a)];
+        const found = sets.find(s => s.length === u.length && s.every(c => u.includes(c.uid)));
+        if (!found) throw new PromptError('Combinazione di materiali non valida');
+        return found;
+      },
+    });
+    return yield* this.ask(p, pr);
   }
   synchroLevel(c) { if (c.code === '14') return 1; return this.level(c); }
   isTuner(c) { return this.isType(c, 'Tuner'); }
@@ -783,14 +806,27 @@ export class Duel {
     const nm = { synchro: 'Synchro', xyz: 'Xyz', link: 'Link' }[kind];
     const mats = yield* this.pickSet(p, sets, 'Scegli i materiali ' + nm + ' per ' + this.name(x));
     if (!mats) return;
-    this.log(this.pn(p) + ' evoca tramite ' + nm + ' ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.');
     const matInfo = mats.map(m => ({ code: m.code, tt: this.isTT(m), ext: this.isExtraType(m) }));
+    if (this.rv >= 2) {
+      // come in Master Duel: materiali -> zona -> posizione, e solo dopo l'evocazione vera e propria (fino a qui si può annullare)
+      const z = yield* this.chooseZone(p, this.freeMZones(p, x, mats), 'Scegli la zona per ' + this.name(x), x);
+      if (kind === 'xyz') { this.log(this.pn(p) + ' evoca tramite ' + nm + ' ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.'); yield* this.xyzSummon(p, x, mats, matInfo, z); return; }
+      const pos = kind === 'link' ? 'atk' : yield* this.askPosition(p, x);
+      this.log(this.pn(p) + ' evoca tramite ' + nm + ' ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.');
+      this.useMaterials(mats, p, kind);
+      if (!(yield* this.placeMonster(x, p, { pos, zones: [z] }))) return;
+      return yield* this.finishExtra(p, x, kind, mats, matInfo);
+    }
+    this.log(this.pn(p) + ' evoca tramite ' + nm + ' ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.');
     if (kind !== 'xyz') this.useMaterials(mats, p, kind);
     const zones = this.freeMZones(p, x, kind === 'xyz' ? mats : []);
     if (kind === 'xyz') { yield* this.xyzSummon(p, x, mats, matInfo); return; }
     const pos = kind === 'link' ? 'atk' : yield* this.askPosition(p, x);
     const ok = yield* this.placeMonster(x, p, { pos });
     if (!ok) return;
+    yield* this.finishExtra(p, x, kind, mats, matInfo);
+  }
+  *finishExtra(p, x, kind, mats, matInfo) {
     x.sumType = kind; x.matCount = mats.length; x.matInfo = matInfo; x.sumFrom = 'extra';
     const k = this.turnCount + ':' + p; this.extraCount[k] = (this.extraCount[k] || 0) + 1;
     const b = this.newBatch();
@@ -799,9 +835,9 @@ export class Duel {
     if (x.code === '20' || this.script(x).oncePerTurnSummon) this.onceSummon[p + ':' + x.code] = this.turnCount;
     this.summonHook(p, [x], 'special', ['extra']);
   }
-  *xyzSummon(p, x, mats, matInfo) {
+  *xyzSummon(p, x, mats, matInfo, zone) {
     const zones = this.freeMZones(p, x, mats);
-    const z = yield* this.chooseZone(p, zones, 'Scegli la zona per ' + this.name(x), x);
+    const z = zone || (yield* this.chooseZone(p, zones, 'Scegli la zona per ' + this.name(x), x));
     this.useMaterials(mats, p, 'xyz', x);
     this.removeCard(x); x.ctrl = p; x.faceup = true; x.pos = 'atk'; x.fid = ++this.fieldIdc; x.summonTurn = this.turnCount; x.attacks = []; x.posTurn = -1;
     if (z.loc === 'emz') { x.loc = 'emz'; x.seq = z.seq; this.emz[z.seq] = x; } else { x.loc = 'm'; x.seq = z.seq; this.P[p].m[z.seq] = x; }
@@ -827,9 +863,9 @@ export class Duel {
   }
   *fusionSummon(p, opts, L, shuffleMode) {
     if (!opts.length) { this.log('Nessuna Evocazione Fusione possibile.'); return null; }
-    const xi = opts.length === 1 ? 0 : yield* this.option(p, 'Quale mostro Fusione vuoi evocare?', opts.map(o => this.name(o.x)), { cards: opts.map(o => o.x) });
+    const xi = opts.length === 1 && this.rv < 2 ? 0 : yield* this.option(p, 'Quale mostro Fusione vuoi evocare?', opts.map(o => this.name(o.x)), { cards: opts.map(o => o.x), forceAsk: true });
     const { x, sets } = opts[xi];
-    const mats = yield* this.pickSet(p, sets, 'Scegli i materiali Fusione per ' + this.name(x));
+    const mats = yield* this.pickSet(p, sets, 'Scegli i materiali Fusione per ' + this.name(x), { always: true });
     this.log(this.pn(p) + ' evoca tramite Fusione ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.');
     const matInfo = mats.map(m => ({ code: m.code, tt: this.isTT(m) }));
     if (L) L.data.matLocs = mats.map(m => m.loc);
@@ -903,11 +939,21 @@ export class Duel {
     if (trib) {
       const sets = this.findSets(this.monsters(p), trib, trib, s => this.freeMZones(p, c, s).length > 0);
       tributes = yield* this.pickSet(p, sets, 'Scegli ' + trib + ' mostri da offrire come tributo');
+      if (this.rv >= 2) {
+        // la zona si sceglie prima di offrire i tributi, così fino a qui l'azione si può annullare
+        const z = yield* this.chooseZone(p, this.freeMZones(p, c, tributes), 'Scegli la zona per ' + this.name(c), c);
+        this.newBatch(); for (const m of tributes) this.moveTo(m, 'gy', { reason: 'tribute', rp: p });
+        this.log(this.pn(p) + ' offre come tributo ' + tributes.map(m => this.q(m)).join(', ') + '.');
+        return yield* this.finishNormal(p, c, set, [z]);
+      }
       this.newBatch(); for (const m of tributes) this.moveTo(m, 'gy', { reason: 'tribute', rp: p });
       this.log(this.pn(p) + ' offre come tributo ' + tributes.map(m => this.q(m)).join(', ') + '.');
     }
+    yield* this.finishNormal(p, c, set);
+  }
+  *finishNormal(p, c, set, zones) {
     this.nsUsed = true;
-    const ok = yield* this.placeMonster(c, p, { pos: set ? 'def' : 'atk', faceup: !set });
+    const ok = yield* this.placeMonster(c, p, { pos: set ? 'def' : 'atk', faceup: !set, zones });
     if (!ok) return;
     c.sumType = set ? 'set' : 'normal'; c.setTurn = this.turnCount;
     if (set) { this.log(this.pn(p) + ' posiziona un mostro coperto.'); return; }
@@ -1170,7 +1216,7 @@ export class Duel {
       players: [pl(0), pl(1)], emz: this.emz.map(inf),
       chain: this.chain.map(L => ({ p: L.p, code: L.c.code, uid: L.c.uid, label: L.e.label || (L.isCard ? 'Attivazione' : ''), targets: L.targets.map(t => t.uid) })),
       log: logs, logCount: this.logs.length,
-      prompt, waitingFor: pr ? pr.player : null, coin: this.coin || null,
+      prompt, cancelable: !!(prompt && this.canCancel()), waitingFor: pr ? pr.player : null, coin: this.coin || null,
       reveal: this.lastReveal && this.lastReveal.p !== viewer ? this.lastReveal : null,
       attack: this.attackInfo || null,
       actions: this.actions.length,

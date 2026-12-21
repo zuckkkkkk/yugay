@@ -74,6 +74,7 @@ $('#loginForm').onsubmit = async e => {
 };
 $('#logout').onclick = () => { if (window.confirm('Vuoi uscire dall\'account?')) logout(); };
 $('#backLobby').onclick = () => leaveGame();
+$('#undoBtn').onclick = () => undoAction();
 $('#waitBack').onclick = () => { sendMsg({ t: 'leave' }); goBack(); };
 $('#copyLink').onclick = async () => { const link = location.origin + '/#/r/' + wsCode; try { await navigator.clipboard.writeText(link); $('#copyMsg').textContent = 'Link copiato: ' + link; } catch { $('#copyMsg').textContent = link; } };
 $('#logBtn').onclick = () => { $('#logPanel').classList.toggle('hidden'); renderLog(); };
@@ -125,11 +126,11 @@ const FRAME_MS = 650;
 let viewQ = [], pumping = false, pumpGen = 0;
 const sleep = ms => MD.wait(ms);
 function framesBusy() { return pumping; }
-function stopFrames() { viewQ = []; pumpGen++; pumping = false; MD.skipAll(); }
+function stopFrames() { viewQ = []; pumpGen++; pumping = false; document.body.classList.remove("pumping"); MD.skipAll(); }
 function enqueueViews(list) { viewQ.push(...list); pump(); }
 async function pump() {
   if (pumping) return;
-  pumping = true; const gen = pumpGen;
+  pumping = true; document.body.classList.add("pumping"); const gen = pumpGen;
   try {
     while (viewQ.length && gen === pumpGen) {
       const nx = viewQ.shift(); MD.clearSkip();
@@ -140,7 +141,7 @@ async function pump() {
       const hold = Math.max(fast ? 0 : (lastHold || 0), nx.frame ? FRAME_MS / (fast ? RP.speed : 1) : 0);
       if (hold && (viewQ.length || !fast)) await sleep(hold);
     }
-  } finally { if (gen === pumpGen) { pumping = false; if (V) renderPrompt(); } }
+  } finally { if (gen === pumpGen) { pumping = false; document.body.classList.remove("pumping"); if (V) renderPrompt(); } }
 }
 // scene da mostrare PRIMA che il campo cambi
 const NAME2CODE = new Map(Object.values(CARDS).map(c => [c.name, c.num]));
@@ -166,20 +167,20 @@ async function preFx(nv) {
     if (!m) continue;
     const code = NAME2CODE.get(m[2]); if (!code) continue;
     const mats = [...m[3].matchAll(/«([^»]+)»/g)].map(x => NAME2CODE.get(x[1])).filter(Boolean);
-    landing.add(m[2]);
+    landing.set(m[2], { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]]);
     await MD.summonScene({ Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]], mats, code);
   }
-  // mostri grandi (Livello 7+) evocati normalmente o specialmente: art a tutto schermo
+  // mostri grandi (Livello 7+) evocati normalmente o specialmente: la carta intera al centro, come nel gioco
   for (const l of lines) {
     const m = l.match(/(?:evoca normalmente|evoca specialmente) «([^»]+)»/);
     if (!m) continue;
     const code = NAME2CODE.get(m[1]), D = code && CARDS[code];
-    if (D && D.kind === 'monster' && (D.level || 0) >= 7 && !landing.has(m[1])) { landing.add(m[1]); await MD.artSplash(code, 'normal'); }
+    if (D && D.kind === 'monster' && (D.level || 0) >= 7 && !landing.has(m[1])) { landing.set(m[1], 'normal'); await MD.cardShow(code); }
   }
   // dichiarazione d'attacco diretto
   if (nv.attack && (!V.attack || V.attack.a !== nv.attack.a) && !nv.attack.t) { MD.bigText('DIRECT ATTACK', 'direct', 1000); await sleep(750); }
 }
-let landing = new Set(), lastHold = 0, coinAt = 0;
+let landing = new Map(), lastHold = 0, coinAt = 0;
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.fx.scene')) MD.skipAll(); }, true);
 
 function cardEl(c, opts = {}) {
@@ -235,7 +236,7 @@ function render() {
   for (const c of P[meI].hand) {
     const e = cardEl(c); if (actsBy.has(c.uid)) e.classList.add('act');
     e.onclick = ev => { ev.stopPropagation(); selectCard(c, e, actsBy.get(c.uid)); };
-    e.onmouseenter = () => showDetail(c); mh.append(e);
+    mh.append(e);
   }
 
   // campo
@@ -250,7 +251,6 @@ function render() {
       if (V.attack && V.attack.t === c.uid) e.classList.add('tgt');
       if (V.chain.some(l => l.targets.includes(c.uid))) e.classList.add('tgt');
       e.onclick = ev => { ev.stopPropagation(); if (zoneMode(z)) return; selectCard(c, e, actsBy.get(c.uid)); };
-      if (c.code && (c.faceup || c.owner === V.me)) e.onmouseenter = () => showDetail(c);
       z.append(e);
     }
     z.onclick = () => zoneMode(z);
@@ -311,6 +311,7 @@ function render() {
     d.append(el('span', '', esc(short(CARDS[l.code].name)) + (l.label && l.label !== 'Attivazione' ? '<br><span class="small">' + esc(l.label) + '</span>' : '')));
     cb.append(d);
   });
+  placeDetail();
 
   // barra in basso
   const st = $('#status'), pb = $('#phaseBtns'); pb.innerHTML = '';
@@ -341,6 +342,7 @@ function render() {
     st.innerHTML = `<b>Tocca a te scegliere</b>`;
   }
   renderPhaseDisc(pr);
+  $('#undoBtn').classList.toggle('hidden', !(V.cancelable && !RP && !V.ended));
   renderPrompt();
   renderLog();
   try { runFx(); } catch (e) { console.warn(e); }
@@ -397,6 +399,7 @@ function detailHTML(code) {
   return `<div class="detail md k-${kindCls}"><div class="dh"><b>${esc(d.name)}</b>${at}</div><div class="dtop"><img src="${cardImg(code, true)}" alt=""><div class="dstats">${stats}</div></div><div class="dtype">${type}</div><div class="txt"><div class="meta"></div>${d.text.map(t => '<p>' + esc(t) + '</p>').join('')}</div></div>`;
 }
 function openCard(c, acts) {
+  showDetail(c, true);
   const p = $('#sheetPanel'); p.innerHTML = '';
   if (!c.code) { p.innerHTML = '<p>Carta coperta.</p>'; }
   else {
@@ -431,6 +434,7 @@ function closePrompt() { $('#prompt').classList.add('hidden'); $('#promptPeek').
 function peekBtn(row) { const b = el('button', 'btn ghost', 'Guarda il campo'); b.onclick = () => { peek = true; $('#prompt').classList.add('hidden'); $('#promptPeek').classList.remove('hidden'); }; row.prepend(b); }
 // pulsante rotondo delle fasi (come in Master Duel): mostra turno e fase, toccandolo si cambia fase
 const PH_SHORT = { draw: 'Draw', standby: 'Standby', main1: 'Main 1', battle: 'Battle', main2: 'Main 2', end: 'End' };
+function undoAction() { if (RP || framesBusy()) return; closePrompt(); play('button'); sendMsg({ t: 'undo' }); }
 function renderPhaseDisc(pr) {
   const d = $('#phaseDisc');
   d.querySelector('.t').textContent = 'Turno ' + (V.turn || 0);
@@ -466,6 +470,7 @@ function mdTile(c, label) {
   if (D && D.kind === 'monster' && D.level) d.append(el('span', 'lvb', ((D.sub || []).includes('Link') ? 'L' : (D.sub || []).includes('Xyz') ? '✪' : '★') + D.level));
   if (label) d.append(el('span', 'lbl', esc(label)));
   d.oncontextmenu = ev => { ev.preventDefault(); openCard(c); };
+  d.addEventListener('click', () => showDetail(c, true));
   let lp = null; // pressione lunga sul telefono = dettagli
   d.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'mouse') lp = setTimeout(() => { lp = 'done'; openCard(c); }, 550); });
   const clr = () => { if (lp && lp !== 'done') clearTimeout(lp); };
@@ -541,6 +546,37 @@ function renderPrompt() {
     p.append(strip);
     if (pr.cancel) row.append(mdButton('Annulla', '', () => answer(null)));
     upd(); row.append(ok);
+  } else if (pr.type === 'setpick') {
+    // materiali: si spuntano e si tolgono liberamente, si conferma solo quando la combinazione è valida
+    const sel = new Set();
+    const cnt = el('span', 'cnt', '0'); head.append(cnt);
+    const strip = el('div', 'mdstrip');
+    const ok = mdButton('Conferma', 'go', () => answer([...sel]));
+    const fits = u => pr.sets.some(s => [...sel, u].every(x => s.includes(x)));
+    const done = () => pr.sets.some(s => s.length === sel.size && s.every(x => sel.has(x)));
+    const tiles = new Map();
+    const upd = () => {
+      ok.disabled = !done(); cnt.textContent = sel.size;
+      for (const [u, t] of tiles) { t.classList.toggle('sel', sel.has(u)); t.classList.toggle('dim', !sel.has(u) && !fits(u)); }
+    };
+    const groups = new Map(); for (const c of pr.cards) { const k = c.loc + ':' + c.owner; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
+    for (const [, cs] of groups) {
+      const gr = el('div', 'mdgroup'); gr.append(el('span', 'gname', esc(locName(cs[0]))));
+      for (const c of cs) {
+        const t = mdTile(c); tiles.set(c.uid, t);
+        t.onclick = () => {
+          if (sel.has(c.uid)) sel.delete(c.uid);
+          else if (fits(c.uid)) sel.add(c.uid);
+          else return;
+          play('cardpick'); upd();
+        };
+        gr.append(t);
+      }
+      strip.append(gr);
+    }
+    p.append(strip);
+    const reset = mdButton('Ricomincia', '', () => { sel.clear(); upd(); });
+    row.append(reset); row.append(ok); upd();
   }
   p.append(row);
   p.append(el('div', 'mdhint', 'Tieni premuto o tasto destro su una carta per i dettagli'));
@@ -601,6 +637,12 @@ function placeBar(bar, anchor) {
 }
 function hideBar() { $('#actbar').classList.add('hidden'); if (selEl) { selEl.classList.remove('selected'); selEl = null; } }
 document.addEventListener('click', e => { if (!e.target.closest('#actbar') && !e.target.closest('.card') && !e.target.closest('.mydeck')) hideBar(); });
+// colonna di destra (PC): riepilogo della catena in alto, sotto i dettagli della carta cliccata
+function placeDetail() {
+  const d = $('#detail'), cb = $('#chainBox');
+  if (getComputedStyle(d).getPropertyValue('--wide').trim() !== '1') { d.style.top = ''; return; }
+  d.style.top = V && V.chain.length ? (cb.getBoundingClientRect().bottom + 8) + 'px' : '';
+}
 function showDetail(c, force) {
   const d = $('#detail');
   if (!c || !c.code) return;
@@ -613,7 +655,7 @@ function showDetail(c, force) {
 // ---------------- animazioni ----------------
 let prevLogCount = null, prevPromptKey = '', endPlayed = false;
 let fxRoom = null, prevField = new Map(), prevLP = null, prevChain = 0, prevPhaseKey = '', prevAtk = '', coinShown = false, prevHand = new Set();
-function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevField = new Map(); prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; prevHand = new Set(); resolving = false; landing = new Set(); MD.finalBlow(false); }
+function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevField = new Map(); prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; prevHand = new Set(); resolving = false; landing = new Map(); MD.finalBlow(false); }
 function fxEl(cls, html, x, y) { const e = el('div', 'fx ' + cls, html); if (x !== undefined) { e.style.left = x + 'px'; e.style.top = y + 'px'; } $('#fx').append(e); setTimeout(() => e.remove(), 2200); return e; }
 // suoni presi dal video di Master Duel: per ogni riga nuova del registro, il primo suono che corrisponde
 const ATTR_KEY = { LUCE: 'luce', 'OSCURITÀ': 'oscurita', ACQUA: 'acqua', FUOCO: 'fuoco', TERRA: 'terra', VENTO: 'vento' };
@@ -692,7 +734,7 @@ function runFx() {
       const p = prevField.get(uid);
       const c = uidMap.get(uid), nm = c && c.code ? CARDS[c.code].name : null;
       if (!p) {
-        if (nm && landing.has(nm) && (c.loc === 'm' || c.loc === 'emz')) { landing.delete(nm); n.el.classList.add('anim-land2'); }
+        if (nm && landing.has(nm) && (c.loc === 'm' || c.loc === 'emz')) { const k = landing.get(nm); landing.delete(nm); hold = Math.max(hold, MD.flyIn(n.el, c.code, k)); }
         else if (c && (c.loc === 's' || c.loc === 'f')) { if (nm && activated.has(nm)) activateFx(n.el); else summonFx(n.el, 'set'); }
         else if (n.back) summonFx(n.el, 'set');
         else summonFx(n.el, nm && normal.has(nm) ? 'normal' : 'special');
@@ -817,7 +859,7 @@ async function openReplay(id) {
 function buildSeq() {
   const r = RP.rec, seat = RP.seat, seq = [];
   const snap = (d, frame) => { const v = d.view(seat); v.prompt = null; seq.push({ v, frame }); };
-  replayDuel({ seed: r.seed, names: r.players.map(p => p.name), decks: r.decks, chooser: r.chooser, actions: r.actions }, (d, i) => {
+  replayDuel({ seed: r.seed, names: r.players.map(p => p.name), decks: r.decks, chooser: r.chooser, actions: r.actions, rv: r.rv }, (d, i) => {
     if (i === -1) d.onFrame = () => snap(d, true);
     snap(d, false);
   });
