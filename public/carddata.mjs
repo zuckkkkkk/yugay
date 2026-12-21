@@ -739,11 +739,11 @@ export const CARDS = {
 "atk": 0,
 "def": 1800,
 "text": [
-"Quando viene attivata una carta o un effetto che include uno qualsiasi di questi effetti nel cimitero o terreno del tuo avversario, (Effetto Rapido): puoi scartare questa carta; annulla quell'effetto.",
-"●Aggiungere una carta dal Deck alla mano.",
-"●Evocare Specialmente dal Deck.",
-"●Mandare una carta dal Deck al Cimitero.",
-"Puoi utilizzare questo effetto di \"Fioritura di Cenere & Gioiosa Primavera\" una sola volta per turno."
+"Quando viene attivata una carta o un effetto che include uno qualsiasi di questi effetti nel cimitero o terreno del tuo avversario (Effetto Rapido): puoi scartare questa carta; annulla quell'effetto.",
+"● Aggiungere una carta dal Deck alla mano.",
+"● Evocare Specialmente dal Deck.",
+"● Mandare una carta dal Deck al Cimitero.",
+"Puoi utilizzare questo effetto di \"La Telefonata della Mamma\" una sola volta per turno."
 ],
 "zone": "main",
 "copies": 2,
@@ -850,7 +850,7 @@ export const CARDS = {
 "prop": "rapida",
 "text": [
 "Puoi attivare 1 sola \"Messaggio Eliminato\" per turno.",
-"Se il tuo avversario controlla più mostri di te scegli come bersaglio 1 mostro nel Cimitero del tuo avversario; bandiscilo e, fino alla fine di questo turno, gli effetti attivati dei mostri con quel nome sono annullati (\"Questo messaggio è stato eliminato\". Troppo tardi: qualcuno ha già fatto lo Screenshot!)."
+"Se il tuo avversario controlla più mostri di te, scegli come bersaglio 1 mostro nel Cimitero del tuo avversario; bandiscilo e, fino alla fine di questo turno, gli effetti attivati dei mostri con quel nome sono annullati (\"Questo messaggio è stato eliminato\". Troppo tardi: qualcuno ha già fatto lo Screenshot!)."
 ],
 "zone": "main",
 "copies": 1,
@@ -887,7 +887,7 @@ export const CARDS = {
 "● Pesca 1 carta.",
 "● Prendi il controllo di 1 mostro controllato dal tuo avversario fino alla End Phase; non può attaccare.",
 "● Scegli una carta a caso nella mano del tuo avversario, mescolala nel Deck.",
-"Puoi attivare 1 solo \"Sondaggio della Chat\" per turno."
+"Puoi attivare 1 solo \"Sondaggio nella Chat\" per turno."
 ],
 "zone": "main",
 "copies": 1,
@@ -900,7 +900,7 @@ export const CARDS = {
 "prop": "normale",
 "text": [
 "Bandisci 6 carte coperte a tua scelta dal tuo Extra Deck; rivela 3 carte dalla cima del tuo Deck, aggiungi 1 di esse alla mano e metti le altre in fondo al Deck in qualsiasi ordine.",
-"Puoi attivare \"La colltetta\" una sola volta per turno."
+"Puoi attivare \"La Colletta\" una sola volta per turno."
 ],
 "zone": "main",
 "copies": 1,
@@ -926,7 +926,7 @@ export const CARDS = {
 "kind": "spell",
 "prop": "normale",
 "text": [
-"Puoi avere 2 sola \"Temporale su Bologna\" nel tuo Deck.",
+"Puoi avere solo 2 \"Temporale su Bologna\" nel tuo Deck.",
 "Se non controlli carte e il tuo avversario controlla 3 o più carte: attiva 1 di questi effetti.",
 "● Distruggi tutti i mostri in Posizione di Attacco controllati dal tuo avversario.",
 "● Distruggi tutte le Magie e Trappole controllate dal tuo avversario.",
@@ -934,8 +934,7 @@ export const CARDS = {
 ],
 "zone": "main",
 "copies": 1,
-"set": "staple",
-"limit": 2
+"set": "staple"
 },
 "S14": {
 "num": "S14",
@@ -987,5 +986,24 @@ export const CARDS = {
 "zone": "extra",
 "copies": 1,
 "set": "staple"
+},
+"T01": {
+"num": "T01",
+"name": "Gomitolo Primordiale Token",
+"kind": "monster",
+"attr": "LUCE",
+"race": "Bestia",
+"sub": [
+"Token"
+],
+"level": 11,
+"atk": 0,
+"def": 0,
+"text": [
+"Token evocato da \"Nibiru, l'Essere Primordiale\". Il suo ATK/DEF è pari all'ATK/DEF originali combinati dei mostri offerti come Tributo."
+],
+"zone": "main",
+"copies": 0,
+"set": "token"
 }
 };

@@ -708,3 +708,277 @@ function mondoxSets(g, c, p) {
   return g.findSets(pool, 3, 3, set => g.freeMZones(p, c, set.filter(x => g.inMZone(x))).length > 0, 2000);
 }
 function zuccoImp(g, p) { const P = g.P[p]; return [...P.deck, ...P.gy, ...P.hand, ...P.ban.filter(x => !x.bfd)].filter(x => x.code === '34'); }
+
+// ---------------------------------------------------------------------------
+// Tipi di effetto per "La Telefonata della Mamma" (come Ash Blossom):
+// search = aggiunge dal Deck alla mano, ssdeck = evoca specialmente dal Deck, mill = manda dal Deck al Cimitero
+const TAGS = {
+  '02:m': ['ssdeck'], '03:a': ['search'], '04:a': ['search'], '06:a': ['ssdeck'], '08:t': ['search'],
+  '09:c': ['search', 'ssdeck'], '10:s': ['search'], '12:a': ['search'], '13:a': ['search'], '15:s': ['search'], '15:l': ['ssdeck'],
+  '17:s': ['search'], '19:a': ['mill'], '22:s': ['search'], '23:g': ['mill'], '25:a': ['search'], '33:z': ['ssdeck'],
+  'S11:a': ['search'],
+};
+
+// ---------------------------------------------------------------------------
+// Staple di Teletubbylandia (codici S01..S15)
+const oppTurnMain = (g, p) => g.tp !== p && g.inMain();
+const oppEffMons = (g, p) => g.faceupMonsters(1 - p).filter(m => g.isEffectMon(m));
+const sendSelfCost = function* (g, c, L) { g.newBatch(); g.moveTo(c, 'gy', { reason: 'cost', rp: L.p }); g.log(g.pn(L.p) + ' manda ' + g.q(c) + ' al Cimitero.'); };
+const discardSelfCost = function* (g, c, L) { g.newBatch(); g.moveTo(c, 'gy', { reason: 'discard', rp: L.p }); g.log(g.pn(L.p) + ' scarta ' + g.q(c) + '.'); };
+const origType = (g, c) => g.data(c).kind; // monster | spell | trap
+const STAPLE = {
+  // Nibiru, l'Essere Primordiale
+  'S01': {
+    effects: [{
+      id: 'n', type: 'quick', range: ['hand'], oncePerDuel: true, label: 'Tributa tutto ed evoca Nibiru',
+      cond: (g, c, ctx, p) => g.inMain() && g.ssThisTurn(1 - p) >= 6,
+      resolve: function* (g, c, L) {
+        const p = L.p;
+        const all = g.allMonsters().filter(m => m.faceup && g.affects(L, m));
+        let atk = 0, def = 0;
+        for (const m of all) { atk += g.data(m).atk || m.tokAtk || 0; def += g.isType(m, 'Link') ? 0 : (g.data(m).def || m.tokDef || 0); }
+        if (all.length) { g.newBatch(); for (const m of all) g.moveTo(m, 'gy', { reason: 'tribute', rp: p, link: L }); g.log(g.pn(p) + ' offre come tributo ' + all.map(m => g.q(m)).join(', ') + '.'); }
+        g.skipBP[p] = g.turnCount;
+        if (c.loc !== 'hand' || !g.freeMZones(p, c).length) return;
+        yield* g.specialSummon([c], p, { pos: 'atk', link: L });
+        if (!g.P[1 - p].m.some(x => !x)) { g.log('Nessuna zona libera per il Token.'); return; }
+        const tok = g.newCard('T01', 1 - p); tok.loc = 'gone'; tok.tokAtk = atk; tok.tokDef = def;
+        yield* g.specialSummon([tok], 1 - p, { pos: 'atk', rp: p, link: L, how: '(Gomitolo Primordiale Token: ATK ' + atk + ' / DEF ' + def + ')' });
+      }
+    }]
+  },
+  // La Telefonata della Mamma
+  'S02': {
+    effects: [{
+      id: 'a', type: 'quick', range: ['hand'], opt: 'name', label: 'Scarta: annulla l\'effetto',
+      cond: (g, c, ctx, p) => oppAct(ctx, p) && (ctx.link.tags || []).length > 0 && (ctx.link.isCard || ['gy', 'm', 'emz', 's', 'f'].includes(ctx.link.fromLoc)),
+      cost: discardSelfCost,
+      resolve: function* (g, c, L) { if (L.resp && !L.resp.negated) { L.resp.effNeg = true; g.log('La Telefonata della Mamma annulla l\'effetto di ' + g.q(L.resp.c) + '.'); } }
+    }]
+  },
+  // Scarafaggio del Pub di Zucco
+  'S03': {
+    effects: [{
+      id: 'a', type: 'quick', range: ['hand'], label: 'Manda al Cimitero: peschi quando l\'avversario evoca',
+      cond: (g, c, ctx, p) => oppTurnMain(g, p) && !g.turnEffects.some(t => t.p === p && t.kind === 'maxxc' && t.turn === g.turnCount),
+      cost: sendSelfCost,
+      resolve: function* (g, c, L) { g.turnEffects.push({ kind: 'maxxc', p: L.p, left: 2, turn: g.turnCount, code: c.code }); g.log('Per il resto del turno, ogni volta che ' + g.pn(1 - L.p) + ' evoca specialmente, ' + g.pn(L.p) + ' pesca 1 carta (massimo 2).'); }
+    }]
+  },
+  // Ospite Molesto - Lo Scroccone
+  'S04': {
+    effects: [{
+      id: 'a', type: 'quick', range: ['hand'], opt: 'name', label: 'Scarta: peschi quando l\'avversario evoca dalla mano',
+      cond: (g, c, ctx, p) => g.field(p).length === 0,
+      cost: discardSelfCost,
+      resolve: function* (g, c, L) { g.turnEffects.push({ kind: 'osp04', p: L.p, left: 3, turn: g.turnCount, code: c.code }); g.log('Per questo turno ' + g.pn(L.p) + ' pesca 1 carta ogni volta che l\'avversario evoca dalla mano (massimo 3).'); }
+    }]
+  },
+  // Ospite Molesto - Quello del Divano
+  'S05': {
+    effects: [{
+      id: 'a', type: 'quick', range: ['hand'], opt: 'name', label: 'Scarta: peschi quando l\'avversario evoca dal Deck o dall\'Extra Deck',
+      cond: (g, c, ctx, p) => g.field(p).length === 0,
+      cost: discardSelfCost,
+      resolve: function* (g, c, L) { g.turnEffects.push({ kind: 'osp05', p: L.p, left: 3, turn: g.turnCount, code: c.code }); g.log('Per questo turno ' + g.pn(L.p) + ' pesca 1 carta ogni volta che l\'avversario evoca specialmente dal Deck o dall\'Extra Deck (massimo 3).'); }
+    }]
+  },
+  // Spill di Spritz
+  'S06': {
+    effects: [{
+      id: 'a', type: 'activate', range: ['hand', 'st'],
+      cond: (g, c, ctx, p) => oppEffMons(g, p).length > 0 && [...g.P[p].hand, ...g.field(p)].some(x => x !== c),
+      cost: function* (g, c, L) {
+        const p = L.p, max = Math.min(2, oppEffMons(g, p).length);
+        const pool = [...g.P[p].hand, ...g.field(p)].filter(x => x !== c);
+        const sel = yield* g.select(p, pool, 1, max, 'Manda al Cimitero fino a ' + max + ' carte (500 LP ciascuna)', { forceAsk: true });
+        L.data.n = sel.length; L.data.types = new Set(sel.map(x => origType(g, x)));
+        g.sendToGY(sel, p, L, 'cost');
+        g.payLP(p, 500 * sel.length);
+        L.noResp = (g2, c2) => L.data.types.has(origType(g2, c2));
+        g.log('In risposta, ' + g.pn(1 - p) + ' non può attivare ' + [...L.data.types].map(t => ({ monster: 'Mostri', spell: 'Magie', trap: 'Trappole' }[t])).join(' o ') + '.');
+      },
+      resolve: function* (g, c, L) {
+        const cands = oppEffMons(g, L.p).filter(m => g.affects(L, m)); if (!cands.length) return;
+        const n = Math.min(L.data.n, cands.length);
+        const t = yield* g.select(L.p, cands, n, n, 'Scegli ' + n + ' mostri Effetto avversari: ATK dimezzato ed effetti annullati', { forceAsk: true });
+        for (const m of t) { m.halfTurn = g.turnCount; g.negateMonster(m, L, false); }
+        if (t.length) g.log('ATK dimezzato fino alla fine del turno: ' + t.map(m => g.q(m)).join(', ') + '.');
+      }
+    }]
+  },
+  // Visualizzato e Non Risposto
+  'S07': {
+    effects: [{
+      id: 'a', type: 'activate', range: ['hand', 'st'], opt: 'name',
+      fromHand: (g, c, p) => g.field(p).length === 0,
+      cond: (g, c, ctx, p) => g.targetables(p, oppEffMons(g, p)).length > 0,
+      target: function* (g, c, L) {
+        if (L.fromLoc === 'hand') { g.lock(L.p, 'noTrap'); g.log('Per il resto del turno ' + g.pn(L.p) + ' non può attivare altre Trappole.'); }
+        yield* g.pickTargets(L, L.p, oppEffMons(g, L.p), 1, 1, 'Scegli il mostro Effetto da annullare');
+      },
+      resolve: function* (g, c, L) { const t = L.targets[0]; if (g.stillTarget(L, t) && t.faceup) g.negateMonster(t, L, false); }
+    }]
+  },
+  // Messaggio Eliminato
+  'S08': {
+    effects: [{
+      id: 'a', type: 'activate', range: ['hand', 'st'], opt: 'name',
+      cond: (g, c, ctx, p) => g.monsters(1 - p).length > g.monsters(p).length && g.P[1 - p].gy.some(x => isMon(g, x)),
+      target: function* (g, c, L) { yield* g.pickTargets(L, L.p, g.P[1 - L.p].gy.filter(x => isMon(g, x)), 1, 1, 'Scegli il mostro nel Cimitero avversario da bandire'); },
+      resolve: function* (g, c, L) {
+        const t = L.targets[0]; if (!t || t.loc !== 'gy') return;
+        if (g.banish([t], L.p, L).length) {
+          (g.nameNeg[g.turnCount] = g.nameNeg[g.turnCount] || []).push(t.code);
+          g.log('Fino alla fine del turno gli effetti attivati dei mostri «' + g.name(t) + '» sono annullati.');
+        }
+      }
+    }]
+  },
+  // Spoiler Non Richiesto
+  'S09': {
+    effects: [{
+      id: 'a', type: 'quick', range: ['hand'], opt: 'name', label: 'Manda al Cimitero: annulla un mostro Effetto',
+      cond: (g, c, ctx, p) => oppTurnMain(g, p) && g.ssThisTurn(1 - p) >= 2 && g.targetables(p, oppEffMons(g, p)).length > 0,
+      cost: sendSelfCost,
+      target: function* (g, c, L) { yield* g.pickTargets(L, L.p, oppEffMons(g, L.p), 1, 1, 'Scegli il mostro Effetto da annullare'); },
+      resolve: function* (g, c, L) { const t = L.targets[0]; if (g.stillTarget(L, t) && t.faceup) g.negateMonster(t, L, false); }
+    }]
+  },
+  // Sondaggio nella Chat
+  'S10': {
+    effects: [{
+      id: 'a', type: 'activate', range: ['hand', 'st'], opt: 'name',
+      cond: (g, c, ctx, p) => g.tp === p && !!g.oppMonEff[g.turnCount],
+      target: function* (g, c, L) {
+        const labels = ['Pesca 1 carta'], acts = ['d'];
+        if (g.monsters(1 - L.p).length && g.P[L.p].m.some(x => !x)) { labels.push('Prendi il controllo di 1 mostro avversario fino all\'End Phase'); acts.push('c'); }
+        if (g.P[1 - L.p].hand.length) { labels.push('Rimescola nel Deck 1 carta a caso della mano avversaria'); acts.push('h'); }
+        L.data.act = acts[yield* g.option(L.p, 'Sondaggio nella Chat: quale opzione vince? (vince sempre «boh»)', labels, { forceAsk: true })];
+        g.log('Il sondaggio dice: ' + labels[acts.indexOf(L.data.act)] + '.');
+      },
+      resolve: function* (g, c, L) {
+        const p = L.p;
+        if (L.data.act === 'd') g.draw(p, 1);
+        else if (L.data.act === 'c') {
+          const t = yield* g.selectOne(p, g.monsters(1 - p), 'Scegli il mostro di cui prendi il controllo', { forceAsk: true });
+          if (t && (yield* g.takeControl(t, p, L))) t.noAtkTurn = g.turnCount;
+        } else if (L.data.act === 'h') {
+          const H = g.P[1 - p].hand; if (!H.length) return;
+          g.shuffleIntoDeck([H[g.rand(H.length)]], p, L);
+        }
+      }
+    }]
+  },
+  // La Colletta
+  'S11': {
+    effects: [{
+      id: 'a', type: 'activate', range: ['hand', 'st'], opt: 'name',
+      cond: (g, c, ctx, p) => g.P[p].extra.length >= 6 && g.P[p].deck.length > 0,
+      cost: function* (g, c, L) {
+        const sel = yield* g.select(L.p, g.P[L.p].extra, 6, 6, 'Bandisci coperte 6 carte del tuo Extra Deck', { forceAsk: true });
+        g.banish(sel, L.p, L, { reason: 'cost', facedown: true });
+      },
+      resolve: function* (g, c, L) {
+        const P = g.P[L.p], top = P.deck.slice(-3).reverse();
+        if (!top.length) return;
+        g.revealCards(L.p, top, 'rivelate dalla cima del Deck'); g.log(g.pn(L.p) + ' rivela ' + top.map(x => g.q(x)).join(', ') + '.');
+        const pick = yield* g.selectOne(L.p, top, 'Aggiungi 1 carta alla mano', { forceAsk: true });
+        g.addToHand([pick], L.p, L);
+        let rest = top.filter(x => x !== pick && x.loc === 'deck');
+        if (rest.length === 2) {
+          const first = yield* g.selectOne(L.p, rest, 'Quale carta va più in fondo al Deck?', { forceAsk: true });
+          rest = [first, rest.find(x => x !== first)];
+        }
+        for (const x of rest) { const i = P.deck.indexOf(x); if (i >= 0) { P.deck.splice(i, 1); P.deck.unshift(x); } }
+        if (rest.length) g.log(rest.length + (rest.length === 1 ? ' carta va' : ' carte vanno') + ' in fondo al Deck.');
+      }
+    }]
+  },
+  // Salta la Corrente
+  'S12': {
+    effects: [{
+      id: 'a', type: 'activate', range: ['hand', 'st'],
+      cond: (g) => g.allMonsters().some(m => m.faceup),
+      cost: function* (g, c, L) { L.noResp = (g2, c2, e2) => g2.isMonsterCard(c2) && e2.type !== 'activate'; },
+      resolve: function* (g, c, L) {
+        for (const m of g.allMonsters()) if (m.faceup) g.negateMonster(m, L, false);
+        g.noDmg = { turn: g.turnCount, p: 1 - L.p };
+        g.log('Blackout! Per il resto del turno ' + g.pn(1 - L.p) + ' non subisce danni.');
+      }
+    }]
+  },
+  // Temporale su Bologna
+  'S13': {
+    effects: [{
+      id: 'a', type: 'activate', range: ['hand', 'st'],
+      cond: (g, c, ctx, p) => g.field(p).filter(x => x !== c).length === 0 && g.field(1 - p).length >= 3,
+      target: function* (g, c, L) {
+        L.data.act = yield* g.option(L.p, 'Temporale su Bologna: cosa distruggi?', ['Tutti i mostri in Posizione di Attacco dell\'avversario', 'Tutte le Magie e Trappole dell\'avversario'], { forceAsk: true });
+        g.lock(L.p, 'noDirect');
+      },
+      resolve: function* (g, c, L) {
+        const o = 1 - L.p;
+        const t = L.data.act === 0 ? g.monsters(o).filter(m => m.pos === 'atk') : g.st(o);
+        if (t.length) g.destroy(t, L.p, L);
+        g.log('Per il resto del turno i mostri di ' + g.pn(L.p) + ' non possono attaccare direttamente.');
+      }
+    }]
+  },
+  // L'Imbucato alla Festa
+  'S14': {
+    link: { min: 2, max: 2, filter: (g, m) => !g.isType(m, 'Link') },
+    oncePerTurnSummon: true,
+    effects: [{
+      id: 'q', type: 'quick', label: 'Evoca tramite Link usando anche questa carta',
+      cond: (g, c, ctx, p) => oppTurnMain(g, p) && imbucatoOpts(g, c, p).length > 0,
+      resolve: function* (g, c, L) {
+        const opts = imbucatoOpts(g, c, L.p); if (!opts.length) return;
+        const i = opts.length === 1 ? 0 : yield* g.option(L.p, 'Quale mostro Link evochi?', opts.map(o => g.name(o.x)), { cards: opts.map(o => o.x) });
+        yield* g.extraSummon(L.p, opts[i].x, opts[i].sets);
+      }
+    }]
+  },
+  // Il Cavaliere della Movida
+  'S15': {
+    link: { min: 2, max: 2, filter: (g, m) => g.isEffectMon(m) },
+    effects: [
+      {
+        id: 'b', type: 'trigger', opt: 'name', label: 'Bandisci 1 carta da un Cimitero',
+        event: (g, c, ev) => ev.type === 'spsummon' && ev.cards.includes(c) && c.sumType === 'link' && (c.matInfo || []).some(m => m.ext),
+        cond: (g) => g.P[0].gy.length + g.P[1].gy.length > 0,
+        target: function* (g, c, L) { yield* g.pickTargets(L, L.p, [...g.P[0].gy, ...g.P[1].gy], 1, 1, 'Scegli la carta da bandire da un Cimitero'); },
+        resolve: function* (g, c, L) { const t = L.targets[0]; if (t && t.loc === 'gy') g.banish([t], L.p, L); }
+      },
+      {
+        id: 'q', type: 'quick', opt: 'name', label: 'Bandisci 2 mostri fino all\'End Phase',
+        cond: (g, c, ctx, p) => g.tp !== p && oppAct(ctx, p) && ctx.link.monster && g.targetables(p, g.faceupMonsters(p)).length > 0 && g.targetables(p, g.allMonsters().filter(m => m.faceup)).length >= 2,
+        target: function* (g, c, L) {
+          const mine = yield* g.pickTargets(L, L.p, g.faceupMonsters(L.p), 1, 1, 'Scegli un mostro che controlli');
+          yield* g.pickTargets(L, L.p, g.allMonsters().filter(m => m.faceup && !mine.includes(m)), 1, 1, 'Scegli l\'altro mostro da bandire');
+        },
+        resolve: function* (g, c, L) {
+          const t = L.targets.filter(x => g.stillTarget(L, x));
+          if (t.length) g.banish(t, L.p, L, { temp: 'end' });
+        }
+      }
+    ]
+  },
+};
+function imbucatoOpts(g, c, p) {
+  const out = [];
+  for (const x of g.P[p].extra) {
+    if (!g.isType(x, 'Link') || (g.data(x).level || 0) > 2 || !g.canSS(p, x, { noZoneCheck: true })) continue;
+    const s = g.script(x); if (s.summonCond && !s.summonCond(g, x, p)) continue;
+    if (s.oncePerTurnSummon && g.onceSummon[p + ':' + x.code] === g.turnCount) continue;
+    const sets = g.extraMaterialSets(p, x).filter(set => set.includes(c));
+    if (sets.length) out.push({ x, sets });
+  }
+  return out;
+}
+Object.assign(SCRIPTS, STAPLE);
+for (const [k, tags] of Object.entries(TAGS)) {
+  const [code, id] = k.split(':');
+  const e = (SCRIPTS[code] && SCRIPTS[code].effects || []).find(x => x.id === id);
+  if (e) e.tags = tags; else throw new Error('Tag su effetto inesistente: ' + k);
+}

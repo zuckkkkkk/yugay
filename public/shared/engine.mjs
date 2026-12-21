@@ -38,6 +38,8 @@ export class Duel {
     this.batch = 0; this.linkId = 0; this.fieldIdc = 0;
     this.nsUsed = false; this.extraCount = {}; this.onceSummon = {};
     this.lastReveal = null; this.forlaLast = {};
+    // staple: conteggi del turno ed effetti che durano un turno
+    this.ssCount = {}; this.turnEffects = []; this.nameNeg = {}; this.noDmg = null; this.skipBP = {}; this.noBP = false; this.oppMonEff = {}; this.ospite = {}; this.oncePerDuel = {};
     for (const p of [0, 1]) {
       for (const [code, n] of (decks && decks[p]) || DECK_TELETUBBYLANDIA) {
         for (let i = 0; i < n; i++) {
@@ -108,18 +110,24 @@ export class Duel {
   inMZone(c) { return c.loc === 'm' || c.loc === 'emz'; }
   isNegated(c) { return this.onField(c) && (c.negPerm || c.negTurn === this.turnCount); }
   active(c) { return this.onField(c) && c.faceup && !this.isNegated(c); }
-  baseAtk(c) { return CARDS[c.code].atk || 0; }
+  baseAtk(c) { return c.tokAtk ?? (CARDS[c.code].atk || 0); }
+  baseDef(c) { return c.tokDef ?? (CARDS[c.code].def || 0); }
+  isToken(c) { return CARDS[c.code].set === 'token'; }
+  isEffectMon(c) { return this.isMonsterCard(c) && (CARDS[c.code].sub || []).includes('Effetto'); }
+  inMain() { return this.phase === 'main1' || this.phase === 'main2'; }
+  ssThisTurn(p) { return this.ssCount[this.turnCount + ':' + p] || 0; }
   atk(c) {
     if (!this.inMZone(c)) return this.baseAtk(c);
     let a = this.baseAtk(c) + c.atkBoost;
     if (c.faceup) {
       for (const s of this.allField()) { const f = this.script(s).atkMod; if (f && this.active(s)) a += f(this, s, c) || 0; }
+      if (c.halfTurn === this.turnCount) a = Math.floor(a / 2);
     }
     return Math.max(0, a);
   }
   def(c) {
     if (this.isType(c, 'Link')) return null;
-    let d = CARDS[c.code].def || 0;
+    let d = this.baseDef(c);
     if (this.inMZone(c) && c.faceup) for (const s of this.allField()) { const f = this.script(s).defMod; if (f && this.active(s)) d += f(this, s, c) || 0; }
     return Math.max(0, d);
   }
@@ -200,6 +208,11 @@ export class Duel {
     }
     this.removeCard(c);
     this.resetFieldState(c);
+    if (this.isToken(c)) {
+      c.loc = 'gone';
+      if (wasOnField) this.pushEv({ card: c, from, prevCtrl, wasFaceup, prevPos, reason: opts.reason, rp: opts.rp, link: opts.link, batch: this.batch, type: 'leave' });
+      return c;
+    }
     if (opts.facedown) c.bfd = true; else c.bfd = false;
     let d = dest;
     if ((d === 'deck' || d === 'hand' || d === 'deckTop') && CARDS[c.code].zone === 'extra') d = 'extra';
@@ -298,6 +311,7 @@ export class Duel {
   revealCards(p, cards, why) { if (cards.length) this.lastReveal = { n: (this.lastReveal?.n || 0) + 1, p, codes: cards.map(c => c.code), why }; }
   damage(p, n, why) {
     if (n <= 0) return;
+    if (this.noDmg && this.noDmg.turn === this.turnCount && this.noDmg.p === p) { this.log(this.pn(p) + ' non subisce danni in questo turno.'); return; }
     this.P[p].lp = Math.max(0, this.P[p].lp - n);
     this.log(this.pn(p) + ' subisce ' + n + ' danni' + (why ? ' (' + why + ')' : '') + '. LP: ' + this.P[p].lp + '.');
     if (this.P[p].lp <= 0) this.lose(p, 'LP a zero');
@@ -440,7 +454,14 @@ export class Duel {
       }
     }
     if (this.locked(p, 'onlyTT') && !this.mentionsTT(c)) return false;
+    if (this.isTrap(c) && e.type === 'activate' && this.locked(p, 'noTrap')) return false;
+    if (CARDS[c.code].name.startsWith('Ospite Molesto') && e.type !== 'activate') {
+      const o = this.ospite[this.turnCount + ':' + p];
+      if (o && (o.only04 || o.n >= (o.has05 ? 2 : 99))) return false;
+    }
+    if (ctx.kind === 'chain' && ctx.link && ctx.link.noResp && ctx.link.p !== p && ctx.link.noResp(this, c, e, p)) return false;
     const k = this.optKey(p, c, e); if (k && this.usedOpt(k)) return false;
+    if (e.oncePerDuel && this.oncePerDuel[p + ':' + c.code]) return false;
     if (e.cond && !e.cond(this, c, ctx, p)) return false;
     return true;
   }
@@ -472,8 +493,14 @@ export class Duel {
       } else if (c.loc === 'f' && CARDS[c.code].prop === 'terreno') { /* già sul campo */ }
       c.faceup = true;
     }
-    L.fid = c.fid; L.wasOnField = this.onField(c);
+    L.fid = c.fid; L.wasOnField = this.onField(c); L.tags = e.tags || [];
     const k = this.optKey(p, c, e); if (k) this.setOpt(k);
+    if (e.oncePerDuel) this.oncePerDuel[p + ':' + c.code] = true;
+    if (L.monster && this.tp !== p && this.inMain()) this.oppMonEff[this.turnCount] = true;
+    if (L.monster && CARDS[c.code].name.startsWith('Ospite Molesto')) {
+      const key = this.turnCount + ':' + p, o = this.ospite[key] || (this.ospite[key] = { n: 0 });
+      o.n++; if (c.code === 'S04') o.only04 = true; if (c.code === 'S05') o.has05 = true;
+    }
     this.log(this.pn(p) + ' attiva ' + (L.isCard ? this.q(c) : 'l\'effetto di ' + this.q(c)) + (e.label && !L.isCard ? ': ' + e.label : '') + '.');
     if (c.loc === 'hand' && !L.isCard) this.revealCards(p, [c], 'attivata dalla mano');
     if (e.cost) yield* e.cost(this, c, L);
@@ -528,7 +555,7 @@ export class Duel {
       const L = this.chain[this.chain.length - 1];
       this.resolving = L;
       if (L.negated) { /* attivazione annullata */ }
-      else if (L.effNeg || (L.monster && L.wasOnField && this.onField(L.c) && L.c.fid === L.fid && this.isNegated(L.c))) this.log('L\'effetto di ' + this.q(L.c) + ' è annullato e non si applica.');
+      else if (L.effNeg || (L.monster && L.wasOnField && this.onField(L.c) && L.c.fid === L.fid && this.isNegated(L.c)) || (L.monster && (this.nameNeg[this.turnCount] || []).includes(L.c.code))) this.log('L\'effetto di ' + this.q(L.c) + ' è annullato e non si applica.');
       else {
         this.log('Si risolve ' + this.q(L.c) + (this.chain.length > 1 ? ' (anello ' + this.chain.length + ')' : '') + '.');
         if (L.e.resolve) yield* L.e.resolve(this, L.c, L);
@@ -651,11 +678,27 @@ export class Duel {
       c.sumFrom = from;
       if (from === 'extra') { const k = this.turnCount + ':' + p; this.extraCount[k] = (this.extraCount[k] || 0) + 1; }
       done.push(c);
-      this.pushEv({ type: 'spsummon', card: c, from, rp: p, sumType: c.sumType, batch: b, link: opts.link });
-      this.pushEv({ type: 'summon', card: c, from, rp: p, sumType: c.sumType, batch: b, link: opts.link });
+      this.pushEv({ type: 'spsummon', card: c, from, rp: opts.rp ?? p, sumType: c.sumType, batch: b, link: opts.link });
+      this.pushEv({ type: 'summon', card: c, from, rp: opts.rp ?? p, sumType: c.sumType, batch: b, link: opts.link });
     }
-    if (done.length) this.log(this.pn(p) + ' evoca specialmente ' + done.map(c => this.q(c)).join(', ') + (opts.how ? ' ' + opts.how : '') + '.');
+    if (done.length) this.log(this.pn(opts.rp ?? p) + ' evoca specialmente ' + done.map(c => this.q(c)).join(', ') + (opts.how ? ' ' + opts.how : '') + '.');
+    if (done.length) this.summonHook(opts.rp ?? p, done, 'special', done.map(c => c.sumFrom));
     return done;
+  }
+  // effetti delle staple che reagiscono alle evocazioni (pescate di Scarafaggio e Ospite Molesto)
+  summonHook(p, cards, kind, froms) {
+    if (kind === 'special') { const k = this.turnCount + ':' + p; this.ssCount[k] = (this.ssCount[k] || 0) + cards.length; }
+    for (const te of this.turnEffects) {
+      if (te.turn !== this.turnCount || te.p === p || te.left <= 0) continue;
+      let ok = false;
+      if (te.kind === 'maxxc') ok = kind === 'special';
+      else if (te.kind === 'osp04') ok = froms.includes('hand');
+      else if (te.kind === 'osp05') ok = kind === 'special' && froms.some(f => f === 'deck' || f === 'extra');
+      if (!ok) continue;
+      te.left--;
+      this.log(this.name({ code: te.code }) + ': ' + this.pn(te.p) + ' pesca 1 carta.');
+      this.draw(te.p, 1);
+    }
   }
   // materiali: sposta in GY (o overlay per Xyz) generando eventi
   useMaterials(mats, p, kind, host) {
@@ -741,7 +784,7 @@ export class Duel {
     const mats = yield* this.pickSet(p, sets, 'Scegli i materiali ' + nm + ' per ' + this.name(x));
     if (!mats) return;
     this.log(this.pn(p) + ' evoca tramite ' + nm + ' ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.');
-    const matInfo = mats.map(m => ({ code: m.code, tt: this.isTT(m) }));
+    const matInfo = mats.map(m => ({ code: m.code, tt: this.isTT(m), ext: this.isExtraType(m) }));
     if (kind !== 'xyz') this.useMaterials(mats, p, kind);
     const zones = this.freeMZones(p, x, kind === 'xyz' ? mats : []);
     if (kind === 'xyz') { yield* this.xyzSummon(p, x, mats, matInfo); return; }
@@ -753,7 +796,8 @@ export class Duel {
     const b = this.newBatch();
     this.pushEv({ type: 'spsummon', card: x, from: 'extra', rp: p, sumType: kind, batch: b });
     this.pushEv({ type: 'summon', card: x, from: 'extra', rp: p, sumType: kind, batch: b });
-    if (x.code === '20') this.onceSummon[p + ':20'] = this.turnCount;
+    if (x.code === '20' || this.script(x).oncePerTurnSummon) this.onceSummon[p + ':' + x.code] = this.turnCount;
+    this.summonHook(p, [x], 'special', ['extra']);
   }
   *xyzSummon(p, x, mats, matInfo) {
     const zones = this.freeMZones(p, x, mats);
@@ -766,6 +810,7 @@ export class Duel {
     const b = this.newBatch();
     this.pushEv({ type: 'spsummon', card: x, from: 'extra', rp: p, sumType: 'xyz', batch: b });
     this.pushEv({ type: 'summon', card: x, from: 'extra', rp: p, sumType: 'xyz', batch: b });
+    this.summonHook(p, [x], 'special', ['extra']);
   }
   // Evocazione Fusione generica: candidates = mostri fusione nell'Extra Deck; pool = possibili materiali
   fusionOptions(p, pool, filterFusion, shuffleMode) {
@@ -830,7 +875,7 @@ export class Duel {
       // Synchro / Xyz / Link dal campo
       for (const x of P.extra) {
         if (!this.canSS(p, x, { noZoneCheck: true })) continue;
-        if (x.code === '20' && this.onceSummon[p + ':20'] === this.turnCount) continue;
+        if ((x.code === '20' || this.script(x).oncePerTurnSummon) && this.onceSummon[p + ':' + x.code] === this.turnCount) continue;
         const s = this.script(x); if (s.summonCond && !s.summonCond(this, x, p)) continue;
         if (!(this.isType(x, 'Synchro') || this.isType(x, 'Xyz') || this.isType(x, 'Link'))) continue;
         const sets = this.extraMaterialSets(p, x);
@@ -870,6 +915,7 @@ export class Duel {
     const b = this.newBatch();
     this.pushEv({ type: 'nsummon', card: c, from: 'hand', rp: p, batch: b });
     this.pushEv({ type: 'summon', card: c, from: 'hand', rp: p, batch: b });
+    this.summonHook(p, [c], 'normal', ['hand']);
   }
   *flipSummon(p, c) {
     c.faceup = true; c.pos = 'atk'; c.posTurn = this.turnCount;
@@ -932,6 +978,8 @@ export class Duel {
   setPhase(ph) { this.phase = ph; this.log('[' + PHASE_NAMES[ph] + ']'); }
   *turn() {
     const p = this.tp;
+    this.noBP = this.skipBP[p] !== undefined && this.skipBP[p] < this.turnCount;
+    if (this.noBP) { delete this.skipBP[p]; this.log(this.pn(p) + ' salta la Battle Phase di questo turno (Nibiru).'); }
     this.setPhase('draw');
     if (this.turnCount > 1) this.draw(p, 1);
     yield* this.settle();
@@ -969,7 +1017,7 @@ export class Duel {
     for (;;) {
       yield* this.settle();
       const opts = this.idleOptions(p);
-      if (this.phase === 'main1' && this.turnCount > 1) opts.push({ k: 'phase', label: 'Battle Phase', ph: 'battle' });
+      if (this.phase === 'main1' && this.turnCount > 1 && !this.noBP) opts.push({ k: 'phase', label: 'Battle Phase', ph: 'battle' });
       opts.push({ k: 'phase', label: 'Fine turno', ph: 'end' });
       const ch = yield* this.chooseAction(p, opts, 'idle', PHASE_NAMES[this.phase]);
       if (ch.k === 'phase') {
@@ -989,13 +1037,15 @@ export class Duel {
     if (!c.faceup || c.pos !== 'atk') return false;
     const s = this.script(c);
     if (s.cannotAttack && !this.isNegated(c)) return false;
+    if (c.noAtkTurn === this.turnCount) return false;
     return true;
   }
   attackTargets(c) {
     const p = c.ctrl, opps = this.monsters(1 - p);
     const multi = this.script(c).attackAll && !this.isNegated(c);
-    if (multi) { if (!opps.length) return c.attacks.length ? [] : ['direct']; return opps.filter(o => !c.attacks.includes(o.uid + ':' + o.fid)); }
+    if (multi) { if (!opps.length) return c.attacks.length || this.locked(p, 'noDirect') ? [] : ['direct']; return opps.filter(o => !c.attacks.includes(o.uid + ':' + o.fid)); }
     if (c.attacks.length) return [];
+    if (!opps.length && this.locked(p, 'noDirect')) return [];
     return opps.length ? opps : ['direct'];
   }
   *battlePhase() {
@@ -1067,6 +1117,25 @@ export class Duel {
       this.removeCard(c); c.ctrl = o; c.loc = 'm'; c.seq = zs[0]; this.P[o].m[zs[0]] = c;
       this.log(this.q(c) + ' torna sotto il controllo di ' + this.pn(o) + '.');
     }
+    yield* this.settle();
+    for (const te of this.turnEffects.filter(t => t.turn === this.turnCount)) {
+      const q = te.p, H = this.P[q].hand;
+      if (te.kind === 'maxxc' && H.length) {
+        const d = yield* this.selectOne(q, H, 'Scarafaggio del Pub di Zucco: scarta 1 carta', { forceAsk: true });
+        this.newBatch(); this.moveTo(d, 'gy', { reason: 'discard', rp: q }); this.log(this.pn(q) + ' scarta ' + this.q(d) + ' (Scarafaggio).');
+      }
+      if ((te.kind === 'osp04' || te.kind === 'osp05') && !te.trimmed) {
+        for (const t2 of this.turnEffects) if (t2.p === q && t2.turn === this.turnCount && (t2.kind === 'osp04' || t2.kind === 'osp05')) t2.trimmed = true;
+        const lim = this.field(1 - q).length + 4;
+        if (H.length > lim) {
+          const back = [];
+          while (H.length - back.length > lim) { const pool = H.filter(x => !back.includes(x)); back.push(pool[this.rand(pool.length)]); }
+          this.log('Ospite Molesto: ' + this.pn(q) + ' rimescola ' + (back.length === 1 ? '1 carta casuale' : back.length + ' carte casuali') + ' dalla mano nel Deck.');
+          this.shuffleIntoDeck(back, q, null);
+        }
+      }
+    }
+    this.turnEffects = this.turnEffects.filter(t => t.turn > this.turnCount);
     yield* this.settle();
     const h = this.P[p].hand;
     if (h.length > 6) {

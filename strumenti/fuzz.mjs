@@ -1,5 +1,8 @@
 // Partite casuali per scovare errori del motore. uso: node strumenti/fuzz.mjs [partite] [seme iniziale]
-import { Duel } from '../public/shared/engine.mjs';
+import { Duel, DECK_TELETUBBYLANDIA } from '../public/shared/engine.mjs';
+import { CARDS } from '../public/carddata.mjs';
+// metà delle partite con le staple aggiunte al mazzo (2 copie ciascuna)
+const STAPLE_DECK = [...DECK_TELETUBBYLANDIA, ...Object.values(CARDS).filter(c => c.set === 'staple').map(c => [c.num, 2])];
 const N = +process.argv[2] || 200, S0 = +process.argv[3] || 1;
 let errors = 0, ends = {}, totalActs = 0;
 function rnd(n, r) { return Math.floor(r() * n); }
@@ -7,7 +10,8 @@ for (let s = S0; s < S0 + N; s++) {
   let seed = s * 7919; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   let d, steps = 0, idleCount = 0, lastTurn = 0;
   try {
-    d = new Duel({ seed: s, names: ['A', 'B'] });
+    const decks = s % 2 ? [STAPLE_DECK, STAPLE_DECK] : undefined;
+    d = new Duel({ seed: s, names: ['A', 'B'], decks });
     while (d.pending && steps < 3000 && d.turnCount < 40) {
       steps++;
       const pr = d.pending; let a;
@@ -29,7 +33,7 @@ for (let s = S0; s < S0 + N; s++) {
     const k = d.winner !== null ? 'vittoria' : d.pending ? 'limite' : 'fine?';
     ends[k] = (ends[k] || 0) + 1;
     // verifica replay
-    if (s % 10 === 0) { const d2 = Duel.replay({ seed: s, names: ['A', 'B'], actions: d.actions }); if (JSON.stringify(d2.view(0)) !== JSON.stringify(d.view(0))) { console.log('REPLAY DIVERSO seme', s); errors++; } }
+    if (s % 10 === 0) { const d2 = Duel.replay({ seed: s, names: ['A', 'B'], decks, actions: d.actions }); if (JSON.stringify(d2.view(0)) !== JSON.stringify(d.view(0))) { console.log('REPLAY DIVERSO seme', s); errors++; } }
   } catch (e) {
     errors++; console.log('ERRORE seme', s, 'turno', d && d.turnCount, e.stack.split('\n').slice(0, 6).join('\n'));
     if (d) console.log(d.logs.slice(-8).map(l => l.t).join('\n'));

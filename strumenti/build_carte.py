@@ -17,6 +17,9 @@ for deck, pre in SETS:
         for suf in ['', '-t']:
             s = os.path.join(SRC, 'img', deck, c['num'] + suf + '.webp')
             if os.path.exists(s): shutil.copyfile(s, os.path.join(ROOT, 'public', 'img', code + suf + '.webp'))
+# token (non vanno nei mazzi)
+out['T01'] = {'num': 'T01', 'name': 'Gomitolo Primordiale Token', 'kind': 'monster', 'attr': 'LUCE', 'race': 'Bestia', 'sub': ['Token'], 'level': 11, 'atk': 0, 'def': 0,
+              'text': ["Token evocato da \"Nibiru, l'Essere Primordiale\". Il suo ATK/DEF è pari all'ATK/DEF originali combinati dei mostri offerti come Tributo."], 'zone': 'main', 'copies': 0, 'set': 'token'}
 with open(os.path.join(ROOT, 'public', 'carddata.mjs'), 'w', encoding='utf-8') as f:
     f.write('// Generato da strumenti/build_carte.py a partire dall\'Archivio carte (Database carte/data)\n')
     f.write('export const CARDS = ' + json.dumps(out, ensure_ascii=False, indent=0) + ';\n')

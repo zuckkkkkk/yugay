@@ -149,6 +149,7 @@ function renderPool() {
   const pool = $('#bPool'); pool.innerHTML = '';
   const codes = Object.keys(CARDS).filter(k => {
     const d = CARDS[k];
+    if (d.set === 'token') return false;
     if (f === 'monster' || f === 'spell' || f === 'trap') { if (d.kind !== f || d.zone === 'extra') return false; }
     else if (f === 'extra') { if (d.zone !== 'extra') return false; }
     else if (f && d.set !== f) return false;

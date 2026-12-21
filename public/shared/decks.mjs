@@ -13,7 +13,7 @@ export const STARTER = (() => {
 
 // copie massime consentite di una carta
 export function maxCopies(code) {
-  const c = CARDS[code]; if (!c) return 0;
+  const c = CARDS[code]; if (!c || c.set === 'token') return 0;
   if (BANLIST.proibite.includes(code)) return 0;
   let n = 3;
   if (c.limit) n = Math.min(n, c.limit);
