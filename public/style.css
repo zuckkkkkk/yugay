@@ -990,3 +990,39 @@ body.pumping #topMsg, body.pumping #undoBtn { display: none !important; }
 .pick-grid .pc.own .card { box-shadow: 0 0 0 2px #3f7bff; } .pick-grid .pc.foe .card { box-shadow: 0 0 0 2px #ff4a5e; }
 .roombtns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .btn.danger { color: #ff9aa8; border-color: #d8324a88; }
+/* v2.4: le animazioni d'entrata non devono ereditare durata/ripetizione infinita da .act (bug carta che "salta" all'infinito) */
+body.d3 .card.anim-ns { animation-duration: .5s; animation-timing-function: cubic-bezier(.25, .9, .3, 1.2); animation-iteration-count: 1; }
+body.d3 .card.anim-ss { animation-duration: .7s; animation-timing-function: cubic-bezier(.2, .9, .3, 1.1); animation-iteration-count: 1; }
+body.d3 .card.anim-set { animation-duration: .38s; animation-timing-function: ease-out; animation-iteration-count: 1; }
+body.d3 .card.anim-land { animation-duration: .45s; animation-timing-function: cubic-bezier(.2, .9, .3, 1.2); animation-iteration-count: 1; }
+body .card.anim-flip.anim-flip { animation: flipIn .45s ease-out; }
+body .card.anim-draw.anim-draw { animation: drawIn .45s ease-out; }
+body .card.anim-activate.anim-activate { animation: activ .8s ease-out; }
+/* v2.4: menu delle pile (Extra Deck ecc.) con pulsanti per carta e dettagli dentro al menu */
+.pilewrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 300px); gap: 12px; align-items: start; }
+.pilegrid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); max-height: 62vh; overflow: auto; padding: 4px; }
+.pilegrid .pc { padding: 4px 2px; border-radius: 8px; }
+.pilegrid .pc.sel { background: #ffffff14; outline: 1px solid #ffffff40; }
+.pbtns { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 0 2px; }
+.btn.mini { padding: 3px 4px; font-size: 10.5px; min-height: 0; line-height: 1.2; border-radius: 6px; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.piledet { max-height: 62vh; overflow: auto; background: #0008; border: 1px solid #ffffff22; border-radius: 10px; padding: 8px; }
+.piledet .detail { font-size: 12px; }
+.piledet .dtop img { max-width: 110px; }
+@media (max-width: 760px) {
+  .pilewrap { grid-template-columns: 1fr; }
+  .pilegrid { max-height: 42vh; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+  .piledet { max-height: 34vh; }
+}
+/* v2.4: bersagli più chiari (mirino sulla carta, frecce dalla carta che attiva, nome del bersaglio nella catena) */
+.card .reticle { position: absolute; left: 50%; top: 42%; width: 64%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; z-index: 3; animation: retiPulse 1s ease-in-out infinite alternate; filter: drop-shadow(0 0 4px #ff2a40); }
+.card .reticle svg { width: 100%; height: 100%; fill: none; stroke: #ff4a5e; stroke-width: 2.2; }
+.card .reticle b { position: absolute; right: -14%; top: -14%; background: #ff2a40; color: #fff; font: 800 10px/1 system-ui; padding: 2px 4px; border-radius: 8px; font-style: normal; }
+@keyframes retiPulse { from { opacity: .7; transform: translate(-50%, -50%) scale(.9) rotate(0); } to { opacity: 1; transform: translate(-50%, -50%) scale(1.05) rotate(45deg); } }
+.card.tgt { box-shadow: 0 0 0 3px #ff2a40, 0 0 22px #ff2a40 !important; }
+#tgtArrows { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 30; }
+#tgtArrows .tgtpath { fill: none; stroke-width: 3.5; stroke-dasharray: 10 7; stroke-linecap: round; animation: tgtDash .6s linear infinite; }
+#tgtArrows .tgtpath.foe { stroke: #ff4a5e; filter: drop-shadow(0 0 4px #ff2a40); }
+#tgtArrows .tgtpath.own { stroke: #4aa8ff; filter: drop-shadow(0 0 4px #2a7bff); }
+@keyframes tgtDash { to { stroke-dashoffset: -17; } }
+#chainBox .tgtline { color: #ff8a96; font-size: 10.5px; font-weight: 700; }
+body.pumping #tgtArrows { display: none; }

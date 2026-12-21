@@ -37,7 +37,7 @@ window.__answer = a => { if (framesBusy()) return false; answer(a); return true;
 
 // ---------------- schermate ----------------
 const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'game'];
-function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); } }
+function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
 function logout() { S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
 function closeWs() { if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
 let backTo = '#/duel';
@@ -99,7 +99,8 @@ function leaveGame() {
 
 // ---------------- stato partita ----------------
 async function onState(m) {
-  if (last && m.n !== undefined && last.n !== undefined && m.n < last.n) resetFx();
+  // azione annullata (CANCEL): si torna indietro senza rifare banner DUEL/fase né animazioni
+  if (last && m.n !== undefined && last.n !== undefined && m.n < last.n) { if ((m.undo || 0) !== (last.undo || 0)) quietSync = true; else resetFx(); }
   last = m;
   const seated = m.seats && m.seats.length > 0;
   if (!seated) {
@@ -152,7 +153,7 @@ function logDiff(v) {
   return n ? v.log.slice(-n) : [];
 }
 async function preFx(nv) {
-  if (!V || !nv || prevLogCount === null) return;
+  if (!V || !nv || prevLogCount === null || quietSync) return;
   const lines = logDiff(nv);
   // anelli della catena che si risolvono
   if (V.chain.length && nv.chain.length < V.chain.length) {
@@ -182,6 +183,9 @@ async function preFx(nv) {
 }
 let landing = new Map(), lastHold = 0, coinAt = 0;
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.fx.scene')) MD.skipAll(); }, true);
+// finita l'animazione d'entrata si toglie la classe, così la carta torna al suo stato normale (es. bagliore 'usabile')
+const ANIM_CLS = ['anim-ns', 'anim-ss', 'anim-set', 'anim-land', 'anim-flip', 'anim-draw', 'anim-activate'];
+document.addEventListener('animationend', e => { const t = e.target; if (t && t.classList && t.classList.contains('card')) t.classList.remove(...ANIM_CLS); }, true);
 
 function cardEl(c, opts = {}) {
   const e = el('div', 'card');
@@ -249,7 +253,8 @@ function render() {
       if (actsBy.has(c.uid)) e.classList.add('act');
       if (V.attack && V.attack.a === c.uid) e.classList.add('atkr');
       if (V.attack && V.attack.t === c.uid) e.classList.add('tgt');
-      if (V.chain.some(l => l.targets.includes(c.uid))) e.classList.add('tgt');
+      const tl = V.chain.map((l, i) => l.targets.includes(c.uid) ? i + 1 : 0).filter(Boolean);
+      if (tl.length) { e.classList.add('tgt'); const rt = el('i', 'reticle', '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/></svg><b>' + tl.join(',') + '</b>'); e.append(rt); }
       e.onclick = ev => { ev.stopPropagation(); if (zoneMode(z)) return; selectCard(c, e, actsBy.get(c.uid)); };
       z.append(e);
     }
@@ -288,7 +293,7 @@ function render() {
   const ex = P[meI].extra;
   const exz = pile('Extra', ex, ex.length, 'Il tuo Extra Deck', [], meI + 'extra');
   if (ex.some(c => actsBy.has(c.uid))) exz.querySelector('.card')?.classList.add('act');
-  exz.onclick = () => openPile('Il tuo Extra Deck', ex, actsBy);
+  exz.onclick = ev => { ev.stopPropagation(); extraMenu(exz, ex, actsBy); };
   cell(4, 0, exz);
   for (let j = 0; j < 5; j++) cell(4, j + 1, zone(P[meI].s[j], '', meI + 's' + j));
   const dkz = pile('Deck', null, P[meI].deck, 'Deck', null, meI + 'deck'); dkz.classList.add('mydeck');
@@ -308,10 +313,12 @@ function render() {
   V.chain.forEach((l, i) => {
     const d = el('div', 'link' + (l.p !== meI ? ' opp' : ''));
     d.append(el('span', 'n', i + 1)); d.append(cardEl({ code: l.code, faceup: true }));
-    d.append(el('span', '', esc(short(CARDS[l.code].name)) + (l.label && l.label !== 'Attivazione' ? '<br><span class="small">' + esc(l.label) + '</span>' : '')));
+    const tn = l.targets.map(u => uidMap.get(u)).filter(c => c && c.code).map(c => esc(short(CARDS[c.code].name)));
+    d.append(el('span', '', esc(short(CARDS[l.code].name)) + (l.label && l.label !== 'Attivazione' ? '<br><span class="small">' + esc(l.label) + '</span>' : '') + (l.targets.length ? '<br><span class="tgtline">🎯 ' + (tn.length ? tn.join(', ') : l.targets.length + ' bersagli') + '</span>' : '')));
     cb.append(d);
   });
   placeDetail();
+  requestAnimationFrame(drawTargetArrows);
 
   // barra in basso
   const st = $('#status'), pb = $('#phaseBtns'); pb.innerHTML = '';
@@ -377,7 +384,7 @@ function zoneMode(z) {
   if (opt) { answer(opt.id); return true; }
   return false;
 }
-function zkey(o) { return o.loc === 'emz' ? 'emz' + o.seq : o.p + 'm' + o.seq; }
+function zkey(o) { return o.loc === 'emz' ? 'emz' + o.seq : o.p + (o.loc === 's' ? 's' : 'm') + o.seq; }
 
 // ---------------- pannelli ----------------
 // pannello dettagli come in Master Duel: nome con attributo, carta piccola con statistiche, barra del tipo, testo
@@ -416,20 +423,80 @@ function openCard(c, acts) {
   const row = el('div', 'row'); const x = el('button', 'btn ghost', 'Chiudi'); x.onclick = () => $('#sheet').classList.add('hidden'); row.append(x); p.append(row);
   $('#sheet').classList.remove('hidden');
 }
-function openPile(title, arr, actsBy) {
-  const p = $('#sheetPanel'); p.innerHTML = `<h3>${esc(title)} (${arr.length})</h3>`;
-  const grid = el('div', 'pick-grid');
-  for (const c of arr) {
+function openPile(title, arr, actsBy, onlyActs) {
+  // menu di una pila (Extra Deck, Cimitero...): ogni carta ha i suoi pulsanti (Evoca/Attiva + Dettagli) e il menu resta aperto
+  const list = onlyActs ? arr.filter(c => actsBy && actsBy.has(c.uid)) : arr;
+  const p = $('#sheetPanel'); p.innerHTML = `<h3>${esc(title)} (${list.length})</h3>`;
+  const wrap = el('div', 'pilewrap'), grid = el('div', 'pick-grid pilegrid'), det = el('div', 'piledet');
+  det.innerHTML = '<p class="small">Tocca una carta o "Dettagli" per leggerla qui.</p>';
+  let selD = null;
+  const showIn = (c, d) => {
+    if (selD) selD.classList.remove('sel'); selD = d; d.classList.add('sel');
+    det.innerHTML = detailHTML(c.code); showDetail(c, false);
+    if (c.atk !== undefined && c.faceup && c.loc !== 'extra') det.querySelector('.meta').innerHTML += `<br>Ora: ATK ${c.atk}`;
+    det.scrollTop = 0; if (getComputedStyle(det).position !== 'static' || innerWidth < 760) det.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  for (const c of list) {
     const d = el('div', 'pc ' + (isMine(c) ? 'own' : 'foe')); const ce = cardEl(c.fd && !c.code ? null : c);
-    if (actsBy && actsBy.has(c.uid)) ce.classList.add('act');
+    const acts = (actsBy && actsBy.get(c.uid)) || [];
+    if (acts.length) ce.classList.add('act');
     d.append(ce); d.append(el('span', '', c.code ? esc(short(CARDS[c.code].name)) : 'coperta'));
-    d.onclick = () => { if (!c.code) return; const acts = actsBy && actsBy.get(c.uid); if (acts && acts.length) { $('#sheet').classList.add('hidden'); selectCard(c, null, acts); } else openCard(c); };
+    if (c.code) {
+      const br = el('div', 'pbtns');
+      for (const o of acts) {
+        const cap = o.k === 'xs' ? o.label.replace('Evoca tramite ', '').replace('Evoca ', '') : o.k === 'act' ? 'Attiva' : (KIND[o.k] || ['', o.label])[1];
+        const b = el('button', 'btn gold mini', esc(o.k === 'xs' ? 'Evoca ' + cap : cap)); b.title = o.label;
+        b.onclick = e => { e.stopPropagation(); play('button'); $('#sheet').classList.add('hidden'); answer(o.id); };
+        br.append(b);
+      }
+      const ib = el('button', 'btn ghost mini', 'Dettagli'); ib.onclick = e => { e.stopPropagation(); play('cardpick'); showIn(c, d); }; br.append(ib);
+      d.append(br);
+      d.onclick = () => { play('cardpick'); showIn(c, d); };
+    }
     grid.append(d);
   }
-  p.append(grid);
+  wrap.append(grid, det); p.append(wrap);
   const row = el('div', 'row'); const x = el('button', 'btn ghost', 'Chiudi'); x.onclick = () => $('#sheet').classList.add('hidden'); row.append(x); p.append(row);
   $('#sheet').classList.remove('hidden');
 }
+// Extra Deck: due pulsanti come in Master Duel, "Evoca" (solo i mostri che puoi evocare ora) e "Guarda" (tutto l'Extra Deck)
+function extraMenu(anchor, ex, actsBy) {
+  play('cardpick');
+  const can = ex.filter(c => actsBy.has(c.uid));
+  const bar = $('#actbar'); bar.innerHTML = '';
+  if (can.length) {
+    const b = el('button', 'ab ab-xs', `<span class="ic">✦</span><span class="cap">Evoca (${can.length})</span>`);
+    b.onclick = e => { e.stopPropagation(); play('button'); hideBar(); openPile('Evoca dall\'Extra Deck', ex, actsBy, true); };
+    bar.append(b);
+  }
+  const g = el('button', 'ab ab-info', '<span class="ic">👁</span><span class="cap">Guarda</span>');
+  g.onclick = e => { e.stopPropagation(); play('button'); hideBar(); openPile('Il tuo Extra Deck', ex, actsBy); };
+  bar.append(g);
+  placeBar(bar, anchor);
+}
+// frecce dei bersagli: dalla carta che ha attivato l'effetto a ogni suo bersaglio (finché la catena non si risolve)
+function drawTargetArrows() {
+  let svg = document.getElementById('tgtArrows');
+  if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = 'tgtArrows'; svg.innerHTML = '<defs><marker id="tgtHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ff4a5e"/></marker><marker id="tgtHeadB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4aa8ff"/></marker></defs><g></g>'; document.body.append(svg); }
+  const g = svg.querySelector('g'); g.innerHTML = '';
+  if (!V || !V.chain || !V.chain.length || $('#game').classList.contains('hidden')) return;
+  const ctr = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  V.chain.forEach((l, i) => {
+    if (!l.targets.length) return;
+    const src = document.querySelector(`#board .card[data-uid="${l.uid}"]`) || document.querySelectorAll('#chainBox .link')[i];
+    if (!src) return;
+    const [x1, y1] = ctr(src); const mine = l.p === V.me;
+    for (const t of l.targets) {
+      const te = document.querySelector(`#board .card[data-uid="${t}"]`); if (!te || te === src) continue;
+      const [x2, y2] = ctr(te); const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - Math.min(120, Math.hypot(x2 - x1, y2 - y1) * .25);
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', `M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}`);
+      path.setAttribute('class', 'tgtpath ' + (mine ? 'own' : 'foe')); path.setAttribute('marker-end', mine ? 'url(#tgtHeadB)' : 'url(#tgtHead)');
+      g.append(path);
+    }
+  });
+}
+addEventListener('resize', () => requestAnimationFrame(drawTargetArrows));
 function closePrompt() { $('#prompt').classList.add('hidden'); $('#promptPeek').classList.add('hidden'); $('#sheet').classList.add('hidden'); }
 function peekBtn(row) { const b = el('button', 'btn ghost', 'Guarda il campo'); b.onclick = () => { peek = true; $('#prompt').classList.add('hidden'); $('#promptPeek').classList.remove('hidden'); }; row.prepend(b); }
 // pulsante rotondo delle fasi (come in Master Duel): mostra turno e fase, toccandolo si cambia fase
@@ -499,7 +566,7 @@ function renderPrompt() {
   $('#promptPeek').classList.add('hidden');
   const tm = $('#topMsg');
   tm.classList.toggle('hidden', !(pr && pr.type === 'zone' && !pumping && !V.ended));
-  if (pr && pr.type === 'zone') tm.innerHTML = goldNames(pr.title || 'Scegli una zona') + '.';
+  if (pr && pr.type === 'zone') tm.innerHTML = goldNames(pr.title || 'Scegli una zona') + (/[.?!]$/.test(pr.title || '') ? '' : '.');
   if (pumping) { box.classList.add('hidden'); return; }
   if (!pr || pr.type === 'idle' || pr.type === 'zone' || V.ended) { box.classList.add('hidden'); return; }
   if (peek) { box.classList.add('hidden'); $('#promptPeek').classList.remove('hidden'); return; }
@@ -668,6 +735,7 @@ function showDetail(c, force) {
 
 // ---------------- animazioni ----------------
 let prevLogCount = null, prevPromptKey = '', endPlayed = false;
+let quietSync = false;
 let fxRoom = null, prevField = new Map(), prevLP = null, prevChain = 0, prevPhaseKey = '', prevAtk = '', coinShown = false, prevHand = new Set();
 function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevField = new Map(); prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; prevHand = new Set(); resolving = false; landing = new Map(); MD.finalBlow(false); }
 function fxEl(cls, html, x, y) { const e = el('div', 'fx ' + cls, html); if (x !== undefined) { e.style.left = x + 'px'; e.style.top = y + 'px'; } $('#fx').append(e); setTimeout(() => e.remove(), 2200); return e; }
@@ -721,6 +789,7 @@ function soundsFromLog(lines) {
   out.slice(0, 4).forEach((x, i) => play(x, i * 0.14));
 }
 function runFx() {
+  if (quietSync) { quietSync = false; resetFx(); prevPhaseKey = V.turn + ':' + V.phase; coinShown = true; endPlayed = !!V.ended; }
   const first = prevLP === null;
   let hold = 0, battle = false;
   const lines = newLogLines();

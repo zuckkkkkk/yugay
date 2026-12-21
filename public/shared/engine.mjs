@@ -203,7 +203,7 @@ export class Duel {
     }
   }
   resetFieldState(c) {
-    c.ctrl = c.owner; c.faceup = false; c.pos = 'atk'; c.counters = 0; c.atkBoost = 0; c.negPerm = false; c.negTurn = -1;
+    c.ctrl = c.owner; c.faceup = false; c.pos = 'atk'; c.counters = 0; c.atkBoost = 0; c.negPerm = false; c.negTurn = -1; c.ppTurn = -1;
     c.attacks = []; c.posTurn = -1; c.summonTurn = -1; c.sumType = null; c.mats = null; c.matCount = 0; c.ctrlUntilEnd = false;
     c.asSpell = false; c.setTurn = -1; c.fid = 0; c.forlaUsed = undefined; c.tempReturn = null; c.prevCtrl = null; c.extraBoost = 0;
   }
@@ -251,11 +251,14 @@ export class Duel {
     for (const s of this.allField()) { const f = this.script(s).cannotTarget; if (f && this.active(s) && f(this, s, c, byP)) return false; }
     return true;
   }
+  // Parola Proibita: fino a fine turno non attacca, non si distrugge, niente Tributo né materiale
+  ppLocked(c) { return c.ppTurn === this.turnCount && this.onField(c); }
   indestructibleByEffect(c) {
+    if (this.ppLocked(c)) return true;
     for (const s of this.allField()) { const f = this.script(s).protectEffect; if (f && this.active(s) && f(this, s, c)) return true; }
     return false;
   }
-  indestructibleByBattle(c) { const s = this.script(c); return !!(s.battleIndestructible && c.faceup && !this.isNegated(c)); }
+  indestructibleByBattle(c) { if (this.ppLocked(c)) return true; const s = this.script(c); return !!(s.battleIndestructible && c.faceup && !this.isNegated(c)); }
 
   // ---------- operazioni (usate dagli script) ----------
   // rp = giocatore che causa; L = anello di catena (o null)
@@ -485,7 +488,15 @@ export class Duel {
     if (e.type === 'activate') return 'Attiva ' + this.name(c);
     return (e.label ? e.label : 'Attiva effetto') + ' (' + this.name(c) + ')';
   }
+  // rv2: il giocatore sceglie la zona Magie/Trappole (prima di qualunque riga di registro, così si può ancora annullare)
+  *pickSZone(p, c, title) {
+    const fz = this.freeSZones(p);
+    if (this.rv < 2 || fz.length < 2) return fz[0];
+    return (yield* this.chooseZone(p, fz.map(i => ({ p, loc: 's', seq: i })), title, c)).seq;
+  }
   *activate(p, c, e, ctx) {
+    let preZ;
+    if (e.type === 'activate' && c.loc === 'hand' && CARDS[c.code].prop !== 'terreno') preZ = yield* this.pickSZone(p, c, 'Scegli la zona dove attivare ' + this.name(c));
     const L = { id: ++this.linkId, p, c, e, resp: ctx.link || null, targets: [], data: {}, fromLoc: c.loc, isCard: e.type === 'activate', ev: ctx.ev, negated: false, effNeg: false, spell: this.isSpell(c), trap: this.isTrap(c), monster: this.isMonsterCard(c) && e.type !== 'activate' };
     if (L.isCard) {
       if (c.loc === 'hand') {
@@ -494,7 +505,8 @@ export class Duel {
           const old = this.P[p].f; if (old) this.sendToGY([old], p, null, 'rule');
           c.loc = 'f'; c.seq = 0; c.ctrl = p; this.P[p].f = c;
         } else {
-          const z = this.freeSZones(p)[0]; c.loc = 's'; c.seq = z; c.ctrl = p; this.P[p].s[z] = c;
+          const z = preZ;
+          c.loc = 's'; c.seq = z; c.ctrl = p; this.P[p].s[z] = c;
         }
         c.fid = ++this.fieldIdc;
       } else if (c.loc === 'f' && CARDS[c.code].prop === 'terreno') { /* già sul campo */ }
@@ -737,7 +749,7 @@ export class Duel {
   // il giocatore sceglie uno tra i set validi, una carta alla volta
   *pickSet(p, sets, title, opts = {}) {
     if (!sets.length) return null;
-    if (this.rv >= 2 && (sets.length > 1 || opts.always)) return yield* this.setPick(p, sets, title);
+    if (this.rv >= 2 && sets.length) return yield* this.setPick(p, sets, title);
     if (sets.length === 1) return sets[0];
     let sel = [];
     for (;;) {
@@ -776,7 +788,7 @@ export class Duel {
   // set di materiali per evocazioni dal Extra Deck dal campo
   extraMaterialSets(p, x) {
     const s = this.script(x), d = CARDS[x.code];
-    const field = this.monsters(p).filter(c => c.faceup);
+    const field = this.monsters(p).filter(c => c.faceup && !this.ppLocked(c));
     let sets = [];
     if (this.isType(x, 'Synchro') && s.synchro) {
       sets = this.findSets(field, 2, 5, set => {
@@ -855,7 +867,7 @@ export class Duel {
       if (!this.isType(x, 'Fusione') || !filterFusion(x)) continue;
       if (!this.canSS(p, x, { noZoneCheck: true })) continue;
       const s = this.script(x); if (!s.fusion) continue;
-      const sets = this.findSets(pool, s.fusion.n, s.fusion.n, set => s.fusion.check(this, set, p), 300)
+      const sets = this.findSets(pool.filter(m => !this.ppLocked(m)), s.fusion.n, s.fusion.n, set => s.fusion.check(this, set, p), 300)
         .filter(set => this.freeMZones(p, x, set.filter(m => this.inMZone(m) && m.ctrl === p)).length > 0);
       if (sets.length) out.push({ x, sets });
     }
@@ -889,7 +901,7 @@ export class Duel {
           if (!this.isMonsterCard(c)) continue;
           if (this.script(c).noNormal) continue;
           const lv = this.level(c) || 0; const trib = lv >= 7 ? 2 : lv >= 5 ? 1 : 0;
-          const mons = this.monsters(p);
+          const mons = this.monsters(p).filter(m => !this.ppLocked(m));
           if (mons.length < trib) continue;
           if (trib === 0 && !this.freeMZones(p, c).length) continue;
           if (!(c.code === '09' && this.locked(p, 'noAsche'))) opts.push({ c, k: 'ns', label: 'Evoca normalmente' + (trib ? ' (' + trib + ' tributi)' : ''), run: () => this.normalSummon(p, c, trib, false) });
@@ -937,7 +949,7 @@ export class Duel {
   *normalSummon(p, c, trib, set) {
     let tributes = [];
     if (trib) {
-      const sets = this.findSets(this.monsters(p), trib, trib, s => this.freeMZones(p, c, s).length > 0);
+      const sets = this.findSets(this.monsters(p).filter(m => !this.ppLocked(m)), trib, trib, s => this.freeMZones(p, c, s).length > 0);
       tributes = yield* this.pickSet(p, sets, 'Scegli ' + trib + ' mostri da offrire come tributo');
       if (this.rv >= 2) {
         // la zona si sceglie prima di offrire i tributi, così fino a qui l'azione si può annullare
@@ -971,9 +983,10 @@ export class Duel {
     this.pushEv({ type: 'summon', card: c, rp: p, batch: b });
   }
   *setST(p, c) {
+    const z = CARDS[c.code].prop === 'terreno' ? 0 : yield* this.pickSZone(p, c, 'Scegli la zona dove posizionare ' + this.name(c));
     this.removeCard(c);
     if (CARDS[c.code].prop === 'terreno') { const old = this.P[p].f; if (old) this.sendToGY([old], p, null, 'rule'); c.loc = 'f'; c.seq = 0; this.P[p].f = c; }
-    else { const z = this.freeSZones(p)[0]; c.loc = 's'; c.seq = z; this.P[p].s[z] = c; }
+    else { c.loc = 's'; c.seq = z; this.P[p].s[z] = c; }
     c.ctrl = p; c.faceup = false; c.setTurn = this.turnCount; c.fid = ++this.fieldIdc;
     this.log(this.pn(p) + ' posiziona una carta coperta.');
   }
@@ -1083,7 +1096,7 @@ export class Duel {
     if (!c.faceup || c.pos !== 'atk') return false;
     const s = this.script(c);
     if (s.cannotAttack && !this.isNegated(c)) return false;
-    if (c.noAtkTurn === this.turnCount) return false;
+    if (c.noAtkTurn === this.turnCount || this.ppLocked(c)) return false;
     return true;
   }
   attackTargets(c) {

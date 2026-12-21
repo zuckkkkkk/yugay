@@ -1,7 +1,16 @@
-# Duelli Teletubbylandia (v2.1)
+# Duelli Teletubbylandia (v2.4)
 
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
+
+## Novità della v2.4
+- Corretto il bug della carta che continuava a "saltare" sul campo (succedeva a un mostro appena evocato che aveva un effetto attivabile).
+- CANCEL non rimostra più la scritta DUEL e il banner della fase.
+- Magie e Trappole: scegli tu la zona dove attivarle o posizionarle.
+- Extra Deck: toccandolo compaiono due pulsanti, "Evoca" (solo i mostri che puoi evocare adesso) e "Guarda" (tutto l'Extra Deck). Nel menu ogni carta ha "Evoca" e "Dettagli": i dettagli si leggono dentro al menu, senza chiuderlo.
+- Materiali e tributi: li scegli sempre tu, anche quando c'è una sola possibilità.
+- Bersagli più chiari: mirino rosso sulla carta bersagliata col numero dell'anello di catena, freccia dalla carta che attiva al bersaglio (blu le tue, rosse dell'avversario) e nome del bersaglio nel riepilogo della catena.
+- Nuova staple: "Parola Proibita".
 
 ## Novità della v2.3
 - Fusione: scegli sempre tu il mostro e poi i materiali (spunti e togli finché non premi "Conferma"). Lo stesso vale per i materiali Synchro/Xyz/Link e per i tributi quando ci sono più scelte.

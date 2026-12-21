@@ -1,5 +1,5 @@
 // Prove di regole su situazioni preparate a mano. uso: node strumenti/scenari.mjs
-import { Duel } from '../public/shared/engine.mjs';
+import { Duel, DECK_TELETUBBYLANDIA } from '../public/shared/engine.mjs';
 let fails = 0;
 function setup(seed = 5) {
   const d = new Duel({ seed, names: ['T', 'O'], rv: 2 });
@@ -7,7 +7,7 @@ function setup(seed = 5) {
 }
 function toHand(d, p, code) { const c = [...d.P[p].deck, ...d.P[p].extra].find(x => x.code === code); d.removeCard(c); c.loc = 'hand'; d.P[p].hand.push(c); return c; }
 function clearHand(d, p) { for (const c of [...d.P[p].hand]) { d.removeCard(c); c.loc = 'deck'; d.P[p].deck.unshift(c); } }
-function pick(d, re, p) { const pr = d.pending; if (!pr) throw new Error('nessun prompt'); let o = pr.options.findIndex(o => re.test(o.label) && !/Posiziona/.test(o.label)); if (o < 0) o = pr.options.findIndex(o => o.uid && re.test(d.name(d.cards[o.uid])) && !/Posiziona|Evoca normalmente/.test(o.label)); if (o < 0) throw new Error('opzione non trovata ' + re + ' in ' + JSON.stringify(pr.options.map(o => o.label + (o.uid ? '/' + d.name(d.cards[o.uid]) : '')))); d.answer(pr.player, o); }
+function pick(d, re, p) { const pr = d.pending; if (!pr) throw new Error('nessun prompt'); let o = pr.options.findIndex(o => re.test(o.label) && !/Posiziona/.test(o.label)); if (o < 0) o = pr.options.findIndex(o => o.uid && re.test(d.name(d.cards[o.uid])) && !/Posiziona|Evoca normalmente/.test(o.label)); if (o < 0) throw new Error('opzione non trovata ' + re + ' in ' + JSON.stringify(pr.options.map(o => o.label + (o.uid ? '/' + d.name(d.cards[o.uid]) : '')))); d.answer(pr.player, o); while (d.pending && d.pending.type === "zone" && d.pending.zones[0].loc === "s") d.answer(d.pending.player, 0); }
 function pickCard(d, re) { const pr = d.pending; const c = pr.cards.find(c => re.test(d.name(d.cards[c.uid]))); if (!c) throw new Error('carta non trovata ' + re + ' tra ' + pr.cards.map(c => d.name(d.cards[c.uid]))); d.answer(pr.player, [c.uid]); }
 function pass(d) { d.answer(d.pending.player, -1); }
 function check(name, ok, d) { console.log((ok ? 'OK  ' : 'NO  ') + name); if (!ok) { fails++; console.log(d.logs.slice(-14).map(l => '   | ' + l.t).join('\n')); } }
@@ -26,8 +26,9 @@ function auto(d, max = 30) { // risponde in automatico a scelte semplici finché
 
 
 // Versione pulita: costruiamo un generatore "Main Phase" su uno stato preparato
-function stage(seed, prep) {
-  const d = new Duel({ seed, names: ['T', 'O'], rv: 2 });
+function stage(seed, prep, decks) {
+  const d = new Duel({ seed, names: ['T', 'O'], rv: 2, decks });
+  while (d.pending && d.pending.type === 'option') d.answer(d.pending.player, 0);
   const T = d.tp, O = 1 - T; clearHand(d, T); clearHand(d, O);
   prep(d, T, O);
   d.turnCount = 3; d.gen = (function* () { try { d.setPhase('main1'); const nx = yield* d.mainPhase(); if (nx === 'battle') { d.setPhase('battle'); yield* d.battlePhase(); } } catch (e) { if (e.constructor.name !== 'GameOver') throw e; } })(); d.advance(undefined);
@@ -141,4 +142,15 @@ try {
   check('L: Screenshot! chiede il bersaglio', sawTarget, d);
   check('L: Lombu ha gli effetti annullati', lombu && d.isNegated(lombu), d);
 } catch (e) { fails++; console.log('ERR L', e.message); }
+
+// M) Parola Proibita: annulla, blocca l'attacco e protegge il bersaglio; nessun effetto di mostro in risposta
+try {
+  const DK = [...DECK_TELETUBBYLANDIA, ['S16', 1]];
+  let mon;
+  const { d, T, O } = stage(31, (d, T, O) => { toHand(d, T, 'S16'); mon = fieldMon(d, O, '27'); toHand(d, O, '13'); }, [DK, DK]);
+  pick(d, /Parola Proibita/);
+  let sawT = false; for (let i = 0; i < 6 && d.pending.type !== 'idle'; i++) { const pr = d.pending; if (pr.type === 'select' && /Parola Proibita/.test(pr.title)) { sawT = true; d.answer(pr.player, [mon.uid]); } else if (pr.type === 'chain') { check('M: in risposta niente effetti di mostri', !pr.options.some(o => o.uid && d.isMonsterCard(d.cards[o.uid])), d); d.answer(pr.player, -1); } else auto(d, 1); }
+  check('M: Parola Proibita sceglie il bersaglio', sawT, d);
+  check('M: effetti annullati e mostro bloccato', d.isNegated(mon) && d.ppLocked(mon) && !d.canAttack(mon) && d.indestructibleByEffect(mon), d);
+} catch (e) { fails++; console.log('ERR M', e.message); }
 console.log(fails ? fails + ' PROVE FALLITE' : 'Tutte le prove passate');

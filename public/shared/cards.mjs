@@ -745,7 +745,7 @@ const STAPLE = {
       cond: (g, c, ctx, p) => g.inMain() && g.ssThisTurn(1 - p) >= 6,
       resolve: function* (g, c, L) {
         const p = L.p;
-        const all = g.allMonsters().filter(m => m.faceup && g.affects(L, m));
+        const all = g.allMonsters().filter(m => m.faceup && g.affects(L, m) && !g.ppLocked(m));
         let atk = 0, def = 0;
         for (const m of all) { atk += g.data(m).atk || m.tokAtk || 0; def += g.isType(m, 'Link') ? 0 : (g.data(m).def || m.tokDef || 0); }
         if (all.length) { g.newBatch(); for (const m of all) g.moveTo(m, 'gy', { reason: 'tribute', rp: p, link: L }); g.log(g.pn(p) + ' offre come tributo ' + all.map(m => g.q(m)).join(', ') + '.'); }
@@ -974,6 +974,24 @@ const STAPLE = {
         }
       }
     ]
+  },
+  // Parola Proibita (Magia Rapida): blocca 1 mostro scoperto fino a fine turno
+  'S16': {
+    effects: [{
+      id: 'a', type: 'activate', range: ['hand', 'st'], opt: 'name',
+      cond: (g, c, ctx, p) => g.inMain() && g.targetables(p, g.allMonsters().filter(m => m.faceup)).length > 0,
+      target: function* (g, c, L) {
+        yield* g.pickTargets(L, L.p, g.allMonsters().filter(m => m.faceup), 1, 1, 'Parola Proibita: scegli come bersaglio 1 mostro scoperto');
+        L.noResp = (g2, c2) => g2.isMonsterCard(c2) && !(c2.loc === 's' || c2.loc === 'f');
+        g.log('In risposta non si possono attivare effetti di mostri.');
+      },
+      resolve: function* (g, c, L) {
+        const t = L.targets[0]; if (!t || !g.stillTarget(L, t) || !t.faceup || !g.affects(L, t)) return;
+        g.negateMonster(t, L, false);
+        t.ppTurn = g.turnCount;
+        g.log('Fino alla fine del turno ' + g.q(t) + ' non può attaccare, non può essere distrutto né usato come Tributo o materiale.');
+      }
+    }]
   },
 };
 function imbucatoOpts(g, c, p) {

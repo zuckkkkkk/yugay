@@ -987,6 +987,24 @@ export const CARDS = {
 "copies": 1,
 "set": "staple"
 },
+"S16": {
+"num": "S16",
+"name": "Parola Proibita",
+"kind": "spell",
+"prop": "rapida",
+"text": [
+"Puoi usare l'effetto di \"Parola Proibita\" una sola volta per turno.",
+"Durante la Main Phase: scegli come bersaglio 1 mostro scoperto sul Terreno; applica a quel mostro questi effetti fino alla fine di questo turno.",
+"●Annulla i suoi effetti.",
+"●Non può attaccare.",
+"●Non può essere distrutto in battaglia o dagli effetti delle carte.",
+"●Non può essere offerto come Tributo né usato come materiale per un'Evocazione tramite Fusione, Synchro, Xyz o Link.",
+"Gli effetti dei mostri non possono essere attivati in risposta all'attivazione di questa carta (Sghino ha trovato la parola proibita nel regolamento: \"Non funziona così questo gioco!\")."
+],
+"zone": "main",
+"copies": 1,
+"set": "staple"
+},
 "T01": {
 "num": "T01",
 "name": "Gomitolo Primordiale Token",
