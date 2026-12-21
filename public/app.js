@@ -3,6 +3,7 @@ import { play, toggleMute, isMuted } from './sound.js';
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
 import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck, loadDecks, shareReplay } from './menus.js';
 import { replayDuel } from './shared/room.mjs';
+import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, extraCutIn, activateFx, screenShake } from './fx.js';
 
 const PH = [['draw', 'DP'], ['standby', 'SP'], ['main1', 'M1'], ['battle', 'BP'], ['main2', 'M2'], ['end', 'EP']];
 let ws = null, wsCode = null, retry = 0, pingT = null;
@@ -31,6 +32,7 @@ function connect(code) {
 }
 function sendMsg(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else toast('Non connesso'); }
 function answer(a) { if (RP || framesBusy()) return; closePrompt(); sendMsg({ t: 'answer', a, n: last ? last.n : undefined }); }
+window.__answer = a => { if (framesBusy()) return false; answer(a); return true; };
 
 // ---------------- schermate ----------------
 const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'game'];
@@ -145,7 +147,7 @@ function cardEl(c, opts = {}) {
   if (c && c.ov && c.ov.length) e.append(el('div', 'badge', 'M' + c.ov.length));
   else if (c && c.counters) e.append(el('div', 'badge', '◆' + c.counters));
   if (c && c.neg) e.append(el('div', 'neg', 'ANNULLATO'));
-  if (c && c.uid) e.dataset.uid = c.uid;
+  if (c && c.uid) { e.dataset.uid = c.uid; if (c.owner !== undefined) e.dataset.owner = c.owner; }
   return e;
 }
 
@@ -155,6 +157,7 @@ function render() {
   const meI = V.me, op = 1 - meI, P = V.players;
   uidMap = new Map();
   const reg = c => { if (c && c.uid) uidMap.set(c.uid, c); };
+  P.forEach((pl, i) => { if (Array.isArray(pl.hand)) for (const h of pl.hand) if (!h.loc) { h.loc = 'hand'; h.owner = i; } for (const b of pl.ban) if (!b.loc) { b.loc = 'ban'; b.owner = i; } });
   for (const pl of P) { [...pl.m, ...pl.s, pl.f, ...pl.gy, ...pl.ban, ...(Array.isArray(pl.hand) ? pl.hand : []), ...(Array.isArray(pl.extra) ? pl.extra : [])].forEach(reg); }
   V.emz.forEach(reg);
   if (V.prompt && V.prompt.cards) V.prompt.cards.forEach(c => { if (!uidMap.has(c.uid)) reg(c); });
@@ -199,8 +202,8 @@ function render() {
     z.onclick = () => zoneMode(z);
     return z;
   };
-  const pile = (label, arr, count, title, faceArr) => {
-    const z = el('div', 'zone pile'); z.append(el('span', 'lbl', label));
+  const pile = (label, arr, count, title, faceArr, key) => {
+    const z = el('div', 'zone pile'); z.append(el('span', 'lbl', label)); if (key) z.dataset.pile = key;
     const n = count !== undefined ? count : arr.length;
     if (n) {
       const top = faceArr && faceArr.length ? faceArr[faceArr.length - 1] : null;
@@ -212,29 +215,29 @@ function render() {
   };
   const fz = (pl, key) => zone(P[pl].f, 'fz', key);
   // riga 0: avversario Deck | S/T | Extra
-  cell(0, 0, pile('Deck', null, P[op].deck, 'Deck avversario'));
+  cell(0, 0, pile('Deck', null, P[op].deck, 'Deck avversario', null, op + 'deck'));
   for (let j = 0; j < 5; j++) cell(0, 5 - j, zone(P[op].s[j], 'oppz', op + 's' + j));
-  cell(0, 6, pile('Extra', null, typeof P[op].extra === 'number' ? P[op].extra : P[op].extra.length, 'Extra'));
+  cell(0, 6, pile('Extra', null, typeof P[op].extra === 'number' ? P[op].extra : P[op].extra.length, 'Extra', null, op + 'extra'));
   // riga 1: avversario Cimitero | mostri | Terreno
-  cell(1, 0, pile('Cimitero', P[op].gy, undefined, 'Cimitero di ' + P[op].name, P[op].gy));
+  cell(1, 0, pile('Cimitero', P[op].gy, undefined, 'Cimitero di ' + P[op].name, P[op].gy, op + 'gy'));
   for (let j = 0; j < 5; j++) cell(1, 5 - j, zone(P[op].m[j], 'oppz mz', op + 'm' + j));
   cell(1, 6, fz(op, op + 'f'));
   // riga 2: bandite avv | EMZ | mie bandite
-  cell(2, 0, pile('Bandite', P[op].ban, undefined, 'Carte bandite di ' + P[op].name, P[op].ban.filter(c => !c.fd)));
+  cell(2, 0, pile('Bandite', P[op].ban, undefined, 'Carte bandite di ' + P[op].name, P[op].ban.filter(c => !c.fd), op + 'ban'));
   for (const k of [0, 1]) { const gcol = k ? 3 : 1; const dcol = meI === 0 ? gcol : 4 - gcol; cell(2, dcol + 1, zone(V.emz[k], 'emz', 'emz' + k)); }
-  cell(2, 6, pile('Bandite', P[meI].ban, undefined, 'Le tue carte bandite', P[meI].ban.filter(c => !c.fd)));
+  cell(2, 6, pile('Bandite', P[meI].ban, undefined, 'Le tue carte bandite', P[meI].ban.filter(c => !c.fd), meI + 'ban'));
   // riga 3: mio Terreno | mostri | Cimitero
   cell(3, 0, fz(meI, meI + 'f'));
   for (let j = 0; j < 5; j++) cell(3, j + 1, zone(P[meI].m[j], 'mz', meI + 'm' + j));
-  cell(3, 6, pile('Cimitero', P[meI].gy, undefined, 'Il tuo Cimitero', P[meI].gy));
+  cell(3, 6, pile('Cimitero', P[meI].gy, undefined, 'Il tuo Cimitero', P[meI].gy, meI + 'gy'));
   // riga 4: mio Extra | S/T | Deck
   const ex = P[meI].extra;
-  const exz = pile('Extra', ex, ex.length, 'Il tuo Extra Deck', []);
+  const exz = pile('Extra', ex, ex.length, 'Il tuo Extra Deck', [], meI + 'extra');
   if (ex.some(c => actsBy.has(c.uid))) exz.querySelector('.card')?.classList.add('act');
   exz.onclick = () => openPile('Il tuo Extra Deck', ex, actsBy);
   cell(4, 0, exz);
   for (let j = 0; j < 5; j++) cell(4, j + 1, zone(P[meI].s[j], '', meI + 's' + j));
-  const dkz = pile('Deck', null, P[meI].deck, 'Deck'); dkz.classList.add('mydeck');
+  const dkz = pile('Deck', null, P[meI].deck, 'Deck', null, meI + 'deck'); dkz.classList.add('mydeck');
   dkz.onclick = ev => { ev.stopPropagation(); deckMenu(dkz); };
   cell(4, 6, dkz);
   // pile con azioni (Cimitero, bandite)
@@ -518,11 +521,13 @@ const SOUND_RULES = [
   [/Rimescolate|rimescol/, 'shuffle'], [/rivela/, 'target'], [/Il mostro coperto è|cambia posizione/, 'summondef'],
   [/scarta /, 'discard'], [/Al Cimitero:|Staccato il materiale/, 'carddrop'],
 ];
-function soundsFromLog() {
+function newLogLines() {
   const total = V.logCount;
-  if (prevLogCount === null) { prevLogCount = total; return; }
+  if (prevLogCount === null) { prevLogCount = total; return []; }
   const n = Math.min(V.log.length, Math.max(0, total - prevLogCount)); prevLogCount = total;
-  const lines = n ? V.log.slice(-n) : [];
+  return n ? V.log.slice(-n) : [];
+}
+function soundsFromLog(lines) {
   const out = [], st = {};
   for (const l of lines) for (const [re, s] of SOUND_RULES) if (re.test(l)) {
     const r = typeof s === 'function' ? s(l, st) : s;
@@ -536,7 +541,8 @@ function soundsFromLog() {
 }
 function runFx() {
   const first = prevLP === null;
-  soundsFromLog();
+  const lines = newLogLines();
+  soundsFromLog(lines);
   const pk2 = V.prompt ? V.actions + ':' + V.prompt.type : '';
   if (pk2 && pk2 !== prevPromptKey && V.prompt.type !== 'idle' && V.prompt.type !== 'zone') play('question', 0.2);
   prevPromptKey = pk2;
@@ -548,22 +554,50 @@ function runFx() {
     now.set(uid, { r, z, img: e.style.backgroundImage, back: e.classList.contains('back'), el: e });
   }
   if (!first) {
+    // cosa dice il registro di questo aggiornamento
+    const names = re => { const out = new Set(); for (const l of lines) if (re.test(l)) for (const m of l.matchAll(/«([^»]+)»/g)) out.add(m[1]); return out; };
+    const destroyed = names(/^Distrutte: /);
+    const extraKind = new Map();
+    for (const l of lines) { const m = l.match(/evoca tramite (Xyz|Fusione|Synchro|Link) «([^»]+)»/); if (m) extraKind.set(m[2], { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]]); }
+    const normal = names(/evoca normalmente|evoca per scoperta/);
+    const activated = names(/ attiva «/);
+    let cutins = 0, battle = lines.some(l => l.startsWith('Calcolo danni'));
     for (const [uid, n] of now) {
       const p = prevField.get(uid);
-      if (!p) n.el.classList.add('anim-in');
+      const c = uidMap.get(uid), nm = c && c.code ? CARDS[c.code].name : null;
+      if (!p) {
+        if (nm && extraKind.has(nm) && cutins < 2) { extraCutIn(extraKind.get(nm), cardImg(c.code, true), n.el); cutins++; }
+        else if (c && (c.loc === 's' || c.loc === 'f')) { if (nm && activated.has(nm)) activateFx(n.el); else summonFx(n.el, 'set'); }
+        else if (n.back) summonFx(n.el, 'set');
+        else summonFx(n.el, nm && normal.has(nm) ? 'normal' : 'special');
+      }
       else if (p.z !== n.z) n.el.animate([{ transform: `translate(${p.r.left - n.r.left}px, ${p.r.top - n.r.top}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
-      else if (p.back && !n.back) n.el.classList.add('anim-flip');
+      else if (p.back && !n.back) { if (nm && activated.has(nm)) activateFx(n.el); else n.el.classList.add('anim-flip'); }
     }
+    // carte che lasciano il campo: dove sono andate?
+    const pileRect = key => { const z = document.querySelector(`[data-pile="${key}"]`); return z ? z.getBoundingClientRect() : null; };
+    const handRect = o => (o === V.me ? $('#myHand') : $('#oppHand')).getBoundingClientRect();
+    let anyDestroy = false;
     for (const [uid, p] of prevField) {
       if (now.has(uid)) continue;
-      const g = fxEl('ghost', '', p.r.left, p.r.top);
-      g.style.width = p.r.width + 'px'; g.style.height = p.r.height + 'px';
-      if (p.back) g.classList.add('back'); else g.style.backgroundImage = p.img;
+      const c = uidMap.get(uid), o = c ? c.owner : p.owner;
+      const nm = c && c.code ? CARDS[c.code].name : null;
+      const loc = c ? c.loc : null;
+      if (loc === 'gy') {
+        if (nm && destroyed.has(nm)) { destroyFx(p.r, p.img, p.back, pileRect(o + 'gy')); anyDestroy = true; }
+        else toGraveFx(p.r, p.img, p.back, pileRect(o + 'gy'));
+      } else if (loc === 'ban') banishFx(p.r, p.img, p.back, pileRect(o + 'ban'));
+      else if (loc === 'hand') flyFx(p.r, p.img, p.back, handRect(o));
+      else if (loc === 'extra' || loc === 'deck') flyFx(p.r, p.img, p.back, pileRect(o + loc));
+      else if (loc === 'ov') flyFx(p.r, p.img, p.back, null);
+      else if (destroyed.size && nm === null && !p.back) { destroyFx(p.r, p.img, p.back, null); anyDestroy = true; }
+      else flyFx(p.r, p.img, p.back, o !== undefined ? pileRect(o + 'deck') : null);
     }
+    if (anyDestroy && battle) screenShake(true);
     // carte nuove in mano
     for (const e of document.querySelectorAll('#myHand .card[data-uid]')) if (!prevHand.has(+e.dataset.uid)) e.classList.add('anim-draw');
   }
-  prevField = new Map([...now].map(([k, v]) => [k, { r: v.r, z: v.z, img: v.img, back: v.back }]));
+  prevField = new Map([...now].map(([k, v]) => [k, { r: v.r, z: v.z, img: v.img, back: v.back, owner: v.el.dataset.owner !== undefined ? +v.el.dataset.owner : undefined }]));
   prevHand = new Set([...document.querySelectorAll('#myHand .card[data-uid]')].map(e => +e.dataset.uid));
   // punti vita
   const lp = [V.players[0].lp, V.players[1].lp];
