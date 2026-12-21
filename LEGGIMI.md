@@ -1,9 +1,20 @@
-# Duelli Teletubbylandia (v1)
+# Duelli Teletubbylandia (v2)
 
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
-## Cosa c'è nella v1
+## Novità della v2
+- Menu principale stile Master Duel (profilo con livello, DUEL, DECK). Sfondo: Mondello Furioso.
+- DUEL: Ranked (coming soon), Partita singola (al meglio di 1), Casual Match (al meglio di 3), Replay, Event Duel (coming soon). Nella pagina delle stanze scegli con quale mazzo giocare.
+- DECK: crea, guarda, salva, cancella mazzi. Costruttore con ricerca e filtri, Main 40-60, Extra max 15, max 3 copie (meno se la carta lo dice o se è nella lista proibite/limitate/semi-limitate in `public/banlist.mjs`, per ora vuota). Il mazzo base Teletubbylandia c'è sempre.
+- Le 15 staple di Teletubbylandia sono nel costruttore con gli effetti automatici.
+- Resa: tocca il TUO mazzo durante il duello → "Arrenditi" (su tutti i dispositivi).
+- Replay: ogni duello finito viene salvato. Sezione Replay dal menu DUEL: guarda (avanti/indietro, velocità, lato), ★ preferito (resta finché non lo cancelli), condividi link, cancella. I non preferiti si cancellano dopo 3 giorni.
+- Stanze: a duello finito (non a metà di un match al meglio dei 3), quando tutti sono usciti con "Esci" la stanza si cancella.
+- Catene: ogni anello si risolve con una pausa, come in Master Duel.
+- Animazioni: distruzione (esplosione e frammenti verso il Cimitero), mandare al Cimitero, bandire (vortice viola), evocazione Normale/Speciale/posizionare, scene speciali per Fusione/Synchro/Xyz/Link, attivazioni, attacchi, danni.
+
+## Cosa c'era già nella v1
 - Login all'ingresso. Niente registrazione: gli account li crei tu (vedi sotto).
 - Lobby: "Crea duello singolo" o "Crea match al meglio dei 3" (nel match chi perde un duello sceglie chi inizia il successivo) dà un codice di 4 lettere e un link da mandare all'amico; l'elenco mostra le partite aperte e quelle in cui puoi rientrare.
 - "Prova da solo": controlli entrambi i giocatori, utile per provare combo e regole.
@@ -32,6 +43,8 @@ Serve una volta sola, dal PC:
 
 Per aggiornare l'app dopo una modifica: `npm run deploy`.
 
+Aggiornare dalla v1.x alla v2: estrai lo zip sopra la cartella (Sostituisci tutto), poi `npm run deploy`. La vecchia cartella `shared/` (nella cartella principale, non quella dentro `public`) non serve più: puoi cancellarli. Le stanze aperte con la versione vecchia vanno ricreate.
+
 ## Account
 - Aggiungi: `node strumenti/utenti.mjs aggiungi lombu passwordsegreta Lombu` (username, password, nome che si vede in partita)
 - Togli: `node strumenti/utenti.mjs rimuovi lombu`
@@ -43,9 +56,9 @@ Le password non sono salvate in chiaro: utenti.json contiene solo un'impronta ci
 `npm run locale` e apri http://localhost:8787 (stessi account di utenti.json). Funziona anche come server alternativo con un tunnel (Cloudflare Tunnel / Tailscale Funnel).
 
 ## Per chi sviluppa
-- `shared/engine.mjs` motore delle regole (autoritativo, gira sul server; il client riceve solo ciò che può vedere).
-- `shared/cards.mjs` effetti delle carte. Un mazzo nuovo = nuove voci qui + dati in `public/carddata.mjs` + immagini in `public/img/`.
-- `shared/room.mjs` stanza di gioco; `worker/index.mjs` server Cloudflare (Durable Objects); `local/server.mjs` server Node senza dipendenze.
+- `public/shared/engine.mjs` motore delle regole (autoritativo, gira sul server; il client riceve solo ciò che può vedere).
+- `public/shared/cards.mjs` effetti (staple: codici S01-S15) delle carte. Un mazzo nuovo = nuove voci qui + dati in `public/carddata.mjs` (rigenerato da `strumenti/build_carte.py` dall'Archivio carte) + immagini in `public/img/`.
+- `public/shared/room.mjs` stanza di gioco e replay; `public/shared/decks.mjs` regole dei mazzi; `server/store.mjs` mazzi e replay salvati; `worker/index.mjs` server Cloudflare (Durable Objects); `local/server.mjs` server Node senza dipendenze.
 - `public/` interfaccia (HTML/CSS/JS senza framework).
 - Test: `npm test` (prove di regole su situazioni preparate + 200 partite casuali).
 
