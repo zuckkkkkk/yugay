@@ -38,6 +38,14 @@ export default {
         const rooms = all.filter(x => ((x.status === 'waiting' && !x.solo) || x.members.includes(me.id)) && !(x.left || []).includes(me.id));
         return json({ rooms });
       }
+      const dm = p.match(/^\/api\/rooms\/([A-Z]{4})\/delete$/);
+      if (dm && req.method === 'POST') {
+        const stub = env.ROOM.get(env.ROOM.idFromName(dm[1]));
+        const r = await stub.fetch(new Request('https://room/delete', { method: 'POST', headers: { 'x-user': JSON.stringify(me) } }));
+        if (r.status === 404) await lobbyCall(env, '/remove', { code: dm[1] }); // stanza già sparita: tolgo solo la voce dall'elenco
+        else if (r.status !== 200) return json({ error: await r.text() }, 400);
+        return json({ ok: true });
+      }
       if (p === '/api/rooms' && req.method === 'POST') {
         for (let i = 0; i < 6; i++) {
           const code = newCode();
@@ -100,6 +108,14 @@ export class Room {
       const { code, host, solo, format, deck } = await req.json();
       try { this.core = RoomCore.create(code, host, solo, format, deck); }
       catch (e) { return new Response(e.message, { status: 400 }); }
+      await this.save();
+      return new Response('ok');
+    }
+    if (url.pathname === '/delete') {
+      const user = JSON.parse(req.headers.get('x-user'));
+      const core = await this.load();
+      if (!core) return new Response('Stanza inesistente', { status: 404 });
+      try { core.handle(user, { t: 'delete' }); } catch (e) { return new Response(e.message, { status: 400 }); }
       await this.save();
       return new Response('ok');
     }

@@ -3,6 +3,17 @@
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
+## Novità della v2.3
+- Fusione: scegli sempre tu il mostro e poi i materiali (spunti e togli finché non premi "Conferma"). Lo stesso vale per i materiali Synchro/Xyz/Link e per i tributi quando ci sono più scelte.
+- Evocazioni dall'Extra Deck rifatte sui tempi di Master Duel (vortice Fusione, portale Link, anelli Synchro, scintille Xyz), con la carta intera che poi vola nella sua zona.
+- Pulsante tondo CANCEL: annulla un'azione non ancora completata (scelta della zona, dei materiali, dei tributi, dei bersagli).
+- Clic su una carta: i dettagli compaiono a destra.
+- Catena: animazione al centro e riepilogo fisso a destra finché non si risolve.
+- Selezioni: carte tue in blu, dell'avversario in rosso; simboli dei posti (lapide = Cimitero, lapide barrata = carte bandite, mano, campo, Deck, Extra Deck).
+- Screenshot! ora sceglie come bersaglio il mostro (le partite e i replay vecchi restano con le regole di prima).
+- Le partite da solo si possono cancellare dall'elenco delle stanze (pulsante "Cancella").
+- Corretto: carte in cima al Cimitero che "saltavano"; finestre di gioco rimaste aperte tornando ai menu.
+
 ## Novità della v2.2 (menu in partita copiati dalla stream di Master Duel)
 - Tocchi una carta: sopra compaiono i pulsanti tondi blu (Evoca, Posiziona, Attiva, Dettagli...).
 - Finestre di risposta in stile Master Duel: carte in fila con l'icona della zona, "Annulla" / "Attiva effetto" (doppio clic attiva subito).

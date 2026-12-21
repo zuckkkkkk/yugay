@@ -77,6 +77,14 @@ const server = http.createServer(async (req, res) => {
           .filter(x => ((x.status === 'waiting' && !x.solo) || x.members.includes(me.id)) && !x.left.includes(me.id)).sort((a, b) => b.created - a.created);
         return send(res, 200, { rooms: list });
       }
+      const dm = p.match(/^\/api\/rooms\/([A-Z]{4})\/delete$/);
+      if (dm && req.method === 'POST') {
+        const room = rooms.get(dm[1]);
+        if (!room) return send(res, 200, { ok: true });
+        try { room.handle(me, { t: 'delete' }); } catch (e) { return send(res, 400, { error: e.message }); }
+        await afterHandle(dm[1]);
+        return send(res, 200, { ok: true });
+      }
       if (p === '/api/rooms' && req.method === 'POST') {
         const b = await readBody(req);
         let code; do code = newCode(); while (rooms.has(code));

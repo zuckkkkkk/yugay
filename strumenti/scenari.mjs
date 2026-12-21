@@ -126,4 +126,19 @@ try {
   check('I: non propone di evocare Asche, solo di aggiungerla', !offered.some(l => /Evoca Asche/.test(l)) && offered.some(l => /Aggiungi Asche/.test(l)), d);
   check('I: Asche in mano', d.P[T].hand.some(c => c.code === '09'), d);
 } catch (e) { fails++; console.log('ERR I', e.message); }
+// L) Screenshot! (v2.3) sceglie come bersaglio il mostro evocato dall'avversario
+try {
+  const { d, T, O } = stage(31, (d, T, O) => { toHand(d, T, '23'); fieldST(d, O, '05', true); fieldMon(d, O, '15'); });
+  pick(d, /Evoca normalmente/);
+  let sawTarget = false;
+  for (let i = 0; i < 20 && d.pending && d.pending.type !== 'idle'; i++) {
+    const pr = d.pending;
+    if ((pr.type === 'trigger' || pr.type === 'chain') && pr.player === O) { const k = pr.options.findIndex(o => o.uid && d.cards[o.uid].code === '05'); d.answer(O, k >= 0 ? pr.options[k].id : -1); }
+    else if (pr.type === 'select' && pr.player === O && /bersaglio/.test(pr.title)) { sawTarget = true; d.answer(O, [pr.cards[0].uid]); }
+    else auto(d, 1);
+  }
+  const lombu = d.P[T].m.find(c => c && c.code === '23');
+  check('L: Screenshot! chiede il bersaglio', sawTarget, d);
+  check('L: Lombu ha gli effetti annullati', lombu && d.isNegated(lombu), d);
+} catch (e) { fails++; console.log('ERR L', e.message); }
 console.log(fails ? fails + ' PROVE FALLITE' : 'Tutte le prove passate');

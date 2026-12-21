@@ -37,7 +37,7 @@ window.__answer = a => { if (framesBusy()) return false; answer(a); return true;
 
 // ---------------- schermate ----------------
 const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'game'];
-function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; }
+function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); } }
 function logout() { S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
 function closeWs() { if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
 let backTo = '#/duel';
@@ -420,7 +420,7 @@ function openPile(title, arr, actsBy) {
   const p = $('#sheetPanel'); p.innerHTML = `<h3>${esc(title)} (${arr.length})</h3>`;
   const grid = el('div', 'pick-grid');
   for (const c of arr) {
-    const d = el('div', 'pc'); const ce = cardEl(c.fd && !c.code ? null : c);
+    const d = el('div', 'pc ' + (isMine(c) ? 'own' : 'foe')); const ce = cardEl(c.fd && !c.code ? null : c);
     if (actsBy && actsBy.has(c.uid)) ce.classList.add('act');
     d.append(ce); d.append(el('span', '', c.code ? esc(short(CARDS[c.code].name)) : 'coperta'));
     d.onclick = () => { if (!c.code) return; const acts = actsBy && actsBy.get(c.uid); if (acts && acts.length) { $('#sheet').classList.add('hidden'); selectCard(c, null, acts); } else openCard(c); };
@@ -459,11 +459,25 @@ function renderPhaseDisc(pr) {
 document.addEventListener('click', e => { const pop = $('#phasePop'); if (pop && !pop.contains(e.target)) pop.classList.add('hidden'); });
 // finestre di scelta in stile Master Duel: pannello scuro in basso, carte in fila con l'icona del posto,
 // spunta sulla carta scelta, pulsanti con l'angolo verde-giallo, linguette per vedere il campo
-const LOC_IC = { deck: '▤', hand: '✋', gy: '⚰', ban: '⊘', extra: '✦', m: '◆', emz: '◆', s: '▣', f: '▣', ov: '◎' };
+// simboli dei posti delle carte nelle selezioni: lapide = Cimitero, lapide barrata = carte bandite, mano, campo...
+const SV = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+const TOMB = '<path d="M6.5 20V10.5a5.5 5.5 0 0 1 11 0V20z" fill="currentColor"/><path d="M12 9.5v6.5M9.3 12h5.4" stroke="#0009" stroke-width="1.8" stroke-linecap="round"/><rect x="4.5" y="19" width="15" height="3" rx="1" fill="currentColor"/>';
+const FIELD = '<rect x="2.5" y="5" width="5.5" height="6.5" rx="1" fill="currentColor"/><rect x="9.25" y="5" width="5.5" height="6.5" rx="1" fill="currentColor"/><rect x="16" y="5" width="5.5" height="6.5" rx="1" fill="currentColor"/><rect x="2.5" y="13" width="5.5" height="6.5" rx="1" fill="currentColor" opacity=".6"/><rect x="9.25" y="13" width="5.5" height="6.5" rx="1" fill="currentColor" opacity=".6"/><rect x="16" y="13" width="5.5" height="6.5" rx="1" fill="currentColor" opacity=".6"/>';
+const STACK = '<rect x="7" y="2.5" width="12" height="16" rx="1.5" fill="currentColor" opacity=".45"/><rect x="5" y="5.5" width="12" height="16" rx="1.5" fill="currentColor"/>';
+const LOC_IC = {
+  gy: SV(TOMB),
+  ban: SV(TOMB + '<path d="M4 4l16 17M20 4L4 21" stroke="#000" stroke-width="4.6" stroke-linecap="round"/><path d="M4 4l16 17M20 4L4 21" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>'),
+  hand: SV('<path d="M7.2 12.5V6.6a1.3 1.3 0 0 1 2.6 0v4.9M9.8 11.5V4.9a1.3 1.3 0 0 1 2.6 0v6.6M12.4 11.5V5.7a1.3 1.3 0 0 1 2.6 0v6.3M15 12V8.4a1.3 1.3 0 0 1 2.6 0v6.3c0 4.1-2.6 7-6.4 7-2.6 0-4.1-1.2-5.5-3.4l-2.1-3.6a1.4 1.4 0 0 1 2.3-1.6l1.3 1.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'),
+  m: SV(FIELD), emz: SV(FIELD), s: SV(FIELD), f: SV(FIELD),
+  deck: SV(STACK),
+  extra: SV(STACK + '<path d="M11 9.2l1.2 2.5 2.7.3-2 1.9.6 2.7-2.5-1.4-2.4 1.4.5-2.7-2-1.9 2.7-.3z" fill="#0008"/>'),
+  ov: SV('<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="currentColor"/>'),
+};
+const isMine = c => c.owner === undefined || !V || c.owner === V.me;
 const goldNames = t => esc(t).replace(/«([^»]+)»/g, '<b class="gk">«$1»</b>').replace(/&quot;([^&]+)&quot;/g, '<b class="gk">"$1"</b>');
 function mdTile(c, label) {
-  const d = el('div', 'mdtile');
-  d.append(el('span', 'loc', LOC_IC[c.loc] || '•'));
+  const d = el('div', 'mdtile ' + (isMine(c) ? 'own' : 'foe'));
+  const lc = el('span', 'loc', LOC_IC[c.loc] || '•'); lc.title = locName(c); d.append(lc);
   d.append(cardEl(c));
   d.append(el('span', 'chk', '✔'));
   const D = c.code && CARDS[c.code];
@@ -530,7 +544,7 @@ function renderPrompt() {
     // carte raggruppate per posto, come nel gioco
     const groups = new Map(); for (const c of pr.cards) { const k = c.loc + ':' + c.owner; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
     for (const [, cs] of groups) {
-      const gr = el('div', 'mdgroup'); gr.append(el('span', 'gname', esc(locName(cs[0]))));
+      const gr = el('div', 'mdgroup ' + (isMine(cs[0]) ? 'own' : 'foe')); gr.append(el('span', 'gname', (LOC_IC[cs[0].loc] || '') + esc(locName(cs[0]))));
       for (const c of cs) {
         const t = mdTile(c);
         t.onclick = () => {
@@ -561,7 +575,7 @@ function renderPrompt() {
     };
     const groups = new Map(); for (const c of pr.cards) { const k = c.loc + ':' + c.owner; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
     for (const [, cs] of groups) {
-      const gr = el('div', 'mdgroup'); gr.append(el('span', 'gname', esc(locName(cs[0]))));
+      const gr = el('div', 'mdgroup ' + (isMine(cs[0]) ? 'own' : 'foe')); gr.append(el('span', 'gname', (LOC_IC[cs[0].loc] || '') + esc(locName(cs[0]))));
       for (const c of cs) {
         const t = mdTile(c); tiles.set(c.uid, t);
         t.onclick = () => {

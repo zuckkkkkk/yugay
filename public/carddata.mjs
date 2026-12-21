@@ -73,7 +73,7 @@ export const CARDS = {
 "kind": "trap",
 "prop": "continua",
 "text": [
-"Una volta per turno, quando l'avversario Evoca uno o più mostri mentre controlli una carta scoperta Teletubbylandia!: annulla gli effetti di uno di quei mostri fino alla fine di questo turno. Le prove restano."
+"Una volta per turno, quando l'avversario Evoca uno o più mostri mentre controlli una carta scoperta Teletubbylandia!: scegli come bersaglio 1 di quei mostri; annulla i suoi effetti fino alla fine di questo turno. Le prove restano."
 ],
 "zone": "main",
 "copies": 1,

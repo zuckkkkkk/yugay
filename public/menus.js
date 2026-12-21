@@ -46,7 +46,18 @@ export async function showRooms(format) {
       const d = el('div', 'room', `<div><b>${esc(r.code)}</b> · ${esc(r.players.join(' vs '))}<div class="small">${r.format === 'bo3' ? 'Al meglio dei 3' + (r.score ? ' (' + r.score.join('-') + ')' : '') : 'Al meglio di 1'} · ${st}${r.solo ? ' (da solo)' : ''}</div></div>`);
       const b = el('button', 'btn', mine(r) ? 'Rientra' : 'Sfida');
       b.onclick = () => { location.hash = '#/r/' + r.code; };
-      d.append(b); box.append(d);
+      const btns = el('div', 'roombtns'); btns.append(b);
+      if (r.solo && mine(r)) {
+        const del = el('button', 'btn ghost danger', '🗑 Cancella'); del.title = 'Cancella questa partita da solo';
+        del.onclick = async () => {
+          if (!window.confirm('Cancellare la partita da solo ' + r.code + '?')) return;
+          del.disabled = true;
+          try { await api('/api/rooms/' + r.code + '/delete', {}); d.remove(); }
+          catch (e) { del.disabled = false; window.alert(e.message); }
+        };
+        btns.append(del);
+      }
+      d.append(btns); box.append(d);
     }
   } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
 }

@@ -974,3 +974,19 @@ body.pumping #topMsg, body.pumping #undoBtn { display: none !important; }
   #chainBox .link > span:last-child { display: none; }
   #chainBox .link .card { width: 24px; height: 35px; }
 }
+/* colori dei giocatori nelle selezioni (blu = tuo, rosso = avversario) e simboli dei posti */
+.mdtile .loc { width: 22px; height: 22px; border-radius: 5px; padding: 2px; border: 1px solid #fff8; }
+.mdtile .loc svg, .mdgroup .gname svg { width: 100%; height: 100%; display: block; color: #fff; }
+.mdtile.own .loc { background: linear-gradient(180deg, #3f7bff, #1c46b8); }
+.mdtile.foe .loc { background: linear-gradient(180deg, #ff5468, #b51d36); }
+.mdtile.own .card { box-shadow: 0 0 0 2px #3f7bff; }
+.mdtile.foe .card { box-shadow: 0 0 0 2px #ff4a5e; }
+.mdtile.sel.own .card, .mdtile.sel.foe .card { box-shadow: 0 0 0 3px #fff, 0 0 16px #ffe14a; }
+.mdgroup { padding: 2px 4px 4px; border-radius: 6px; }
+.mdgroup.own { background: #2a62d81f; } .mdgroup.foe { background: #d8324a24; }
+.mdgroup .gname { display: flex; position: static; flex-basis: 100%; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; height: 18px; }
+.mdgroup .gname svg { width: 16px; height: 16px; flex: none; }
+.mdgroup.own .gname { color: #9cc0ff; } .mdgroup.foe .gname { color: #ff9aa8; }
+.pick-grid .pc.own .card { box-shadow: 0 0 0 2px #3f7bff; } .pick-grid .pc.foe .card { box-shadow: 0 0 0 2px #ff4a5e; }
+.roombtns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.btn.danger { color: #ff9aa8; border-color: #d8324a88; }

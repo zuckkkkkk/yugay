@@ -134,6 +134,11 @@ export class RoomCore {
     }
     // uscita con il tasto per tornare alla lobby: a partita finita (o mai iniziata) la stanza
     // si cancella appena tutti i giocatori sono usciti
+    // le partite da solo si possono cancellare a mano dall'elenco delle stanze (anche a metà)
+    if (msg.t === 'delete') {
+      if (!this.d.solo) throw new Error('Si possono cancellare solo le partite da solo');
+      this.deleteMe = true; return true;
+    }
     if (msg.t === 'leave') {
       const st = this.d.status;
       if (st === 'waiting' || st === 'new') { this.deleteMe = true; return true; }

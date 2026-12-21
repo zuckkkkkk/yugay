@@ -111,8 +111,19 @@ export const SCRIPTS = {
       {
         id: 't', type: 'trigger', range: ['st'], opt: 'card', label: 'Annulla gli effetti di un mostro evocato',
         event: (g, c, ev, p) => ev.type === 'summon' && ev.rp !== p,
-        cond: (g, c, ctx, p) => g.controlsFaceupTT(p, c) && ctx.ev.cards.some(m => g.inMZone(m) && m.faceup && m.ctrl !== p),
+        // dalla v2.3 (rv 2) Screenshot! sceglie il mostro come bersaglio all'attivazione; i vecchi replay usano il testo di prima
+        cond: (g, c, ctx, p) => g.controlsFaceupTT(p, c) && ctx.ev.cards.some(m => g.inMZone(m) && m.faceup && m.ctrl !== p && (g.rv < 2 || g.canTarget(m, p))),
+        target: function* (g, c, L) {
+          if (g.rv < 2) return;
+          const ms = L.ev.cards.filter(m => g.inMZone(m) && m.faceup && m.ctrl !== L.p && g.canTarget(m, L.p));
+          yield* g.pickTargets(L, L.p, ms, 1, 1, 'Screenshot!: scegli come bersaglio 1 dei mostri evocati');
+        },
         resolve: function* (g, c, L) {
+          if (g.rv >= 2) {
+            const [m] = L.targets;
+            if (!m || !g.stillTarget(L, m) || !m.faceup) { g.log('Screenshot! non trova più il bersaglio.'); return; }
+            g.negateMonster(m, L, false); return;
+          }
           const ms = L.ev.cards.filter(m => g.inMZone(m) && m.faceup && m.ctrl !== L.p);
           const m = yield* g.selectOne(L.p, ms, 'Di quale mostro annulli gli effetti?');
           if (m) g.negateMonster(m, L, false);
