@@ -4,9 +4,15 @@
 // Ogni scena restituisce (o attende) la sua durata, così il campo si aggiorna solo quando la scena è finita.
 import { el, esc, cardImg } from './util.js';
 import { CARDS } from './carddata.mjs';
+import { applyRar } from './rarity.js';
 
 const layer = () => document.getElementById('fx');
 function fx(cls, html, ttl) { const e = el('div', 'fx ' + cls, html); if (!(skipping && / scene/.test(' ' + cls))) layer().append(e); if (ttl) setTimeout(() => e.remove(), ttl); return e; }
+
+// rarità delle carte nelle scene: la funzione (codice, giocatore) -> rarità la dà app.js, che conosce i mazzi
+let rarOf = null;
+export const setRarOf = f => { rarOf = f; };
+const foil = (node, code, p) => { const r = rarOf && node && rarOf(code, p); if (r) applyRar(node, code, r, true); };
 
 // attese che si possono saltare toccando lo schermo (come in Master Duel)
 let skipFns = new Set(), skipping = false;
@@ -40,17 +46,18 @@ export function bigText(text, cls = '', ttl = 1000) {
 export function chainStack(links, me) {
   const n = links.length, show = links.slice(-4), base = n - show.length;
   const html = show.map((l, i) => `<div class="cl${l.p !== me ? ' opp' : ''}" style="--k:${i};--n:${show.length};--m:${show.length - 1 - i}"><div class="cc" style="background-image:url(${cardImg(l.code, true)})"></div><b>${base + i + 1}</b>${i ? '<s></s>' : ''}</div>`).join('');
-  fx('chainstack scene', `<div class="stack">${html}</div>`, 1500);
+  const sc = fx('chainstack scene', `<div class="stack">${html}</div>`, 1500);
+  sc.querySelectorAll('.cc').forEach((x, i) => foil(x, show[i].code, show[i].p));
   bigText('CHAIN', 'chain', 1400);
   return 1350;
 }
 export function chainOne(l, me) {
-  fx('chainone scene' + (l.p !== me ? ' opp' : ''), `<div class="cc" style="background-image:url(${cardImg(l.code, true)})"></div>`, 1000);
+  foil(fx('chainone scene' + (l.p !== me ? ' opp' : ''), `<div class="cc" style="background-image:url(${cardImg(l.code, true)})"></div>`, 1000).firstElementChild, l.code, l.p);
   return 800;
 }
 // un anello che si risolve: la carta si illumina col suo numero e sparisce
 export function resolveLink(l, num, me) {
-  fx('resolvelink scene' + (l.p !== me ? ' opp' : ''), `<div class="cc" style="background-image:url(${cardImg(l.code, true)})"></div><b>${num}</b>`, 800);
+  foil(fx('resolvelink scene' + (l.p !== me ? ' opp' : ''), `<div class="cc" style="background-image:url(${cardImg(l.code, true)})"></div><b>${num}</b>`, 800).firstElementChild, l.code, l.p);
   return 620;
 }
 
@@ -103,7 +110,7 @@ function spiralSvg() {
   }
   return `<svg viewBox="0 0 400 400">${paths}<circle cx="200" cy="200" r="34" fill="url(#vg)"/><defs><radialGradient id="vg"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff0"/></radialGradient></defs></svg>`;
 }
-export async function summonScene(kind, matCodes, code) {
+export async function summonScene(kind, matCodes, code, p) {
   const D = CARDS[code] || {};
   const mats = matCodes.slice(0, 5);
   const matsHtml = mats.map((c, i) => `<div class="mat" style="--i:${i};--n:${mats.length};background-image:url(${cardImg(c, true)})">${kind === 'synchro' ? `<em>${(CARDS[c] || {}).level || ''}</em>` : ''}</div>`).join('');
@@ -117,19 +124,21 @@ export async function summonScene(kind, matCodes, code) {
   else st = `<div class="glitter"><i></i><i></i></div><div class="dark"></div><div class="pillar"></div><div class="orbits"><i></i><i></i><i></i></div>`;
   const sc = fx(`sumscene2 scene k-${kind}`, `<div class="bg"></div><div class="mats">${matsHtml}</div><div class="stage">${st}</div><div class="flash"></div>
     <div class="newcard" style="background-image:url(${cardImg(code, true)})"></div>`);
+  foil(sc.querySelector('.newcard'), code, p);
   try { for (const [cls, ms] of TL[kind] || TL.fusion) { sc.classList.add(cls); await wait(ms); } }
   finally { sc.remove(); }
 }
 // mostri grandi evocati dalla mano/Deck: la carta intera compare grande al centro, poi cala sul campo
-export async function cardShow(code) {
+export async function cardShow(code, p) {
   const sc = fx('cardshow scene', `<div class="bg"></div><div class="newcard" style="background-image:url(${cardImg(code, true)})"></div>`);
+  foil(sc.querySelector('.newcard'), code, p);
   try { await wait(900); } finally { sc.remove(); }
 }
 // la carta vola dal centro dello schermo alla sua zona, poi esplosione di luce del colore del tipo di evocazione
 export function flyIn(cardEl, code, kind) {
   const r = cardEl.getBoundingClientRect(); if (!r.width) return 0;
   const w = Math.min(innerHeight * .3, innerWidth * .34), h = w * 86 / 59;
-  const f = fx('flycard', '', 800); f.style.backgroundImage = `url(${cardImg(code, true)})`;
+  const f = fx('flycard', '', 800); f.style.backgroundImage = `url(${cardImg(code, true)})`; foil(f, code, +cardEl.dataset.owner);
   Object.assign(f.style, { left: (innerWidth - w) / 2 + 'px', top: innerHeight * .46 - h / 2 + 'px', width: w + 'px', height: h + 'px' });
   const dx = r.left + r.width / 2 - innerWidth / 2, dy = r.top + r.height / 2 - innerHeight * .46, sc = Math.max(r.width, r.height * 59 / 86) / w;
   cardEl.style.visibility = 'hidden';

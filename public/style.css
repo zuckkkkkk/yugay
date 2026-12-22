@@ -1090,81 +1090,10 @@ body.tut #undoBtn { z-index: 19; }
   .tut-nodes { grid-template-columns: 1fr 1fr; }
 }
 
-/* ---------- RARITÀ (effetti ricreati da zero) ---------- */
-.rfx { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; --d: 0s; }
-.rfx i { position: absolute; display: none; }
-.rfx .fa { left: 12%; top: 18.3%; width: 76%; height: 52%; }
-.rfx .ff, .rfx .fr { inset: 0; }
-.rfx .fr { -webkit-mask: linear-gradient(#000 0 0) 0 0 / 100% 100% no-repeat, linear-gradient(#000 0 0) 50% 38.1% / 76% 52% no-repeat, linear-gradient(#000 0 0) 50% 94.2% / 87% 23% no-repeat; -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) 0 0 / 100% 100% no-repeat exclude, linear-gradient(#000 0 0) 50% 38.1% / 76% 52% no-repeat exclude, linear-gradient(#000 0 0) 50% 94.2% / 87% 23% no-repeat; }
-@keyframes rfxSweep { 0% { background-position: 120% 0, 0 0; } 100% { background-position: -120% 0, 0 0; } }
-@keyframes rfxHue { to { filter: hue-rotate(360deg); } }
-@keyframes rfxTwinkle { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
-/* riflesso arcobaleno che scorre (Super, Ultra e base di altre) */
-.rar-sr .rfx .fa, .rar-ur .rfx .fa {
-  display: block; mix-blend-mode: color-dodge; opacity: .8;
-  background: linear-gradient(110deg, transparent 25%, rgba(255, 90, 210, .55) 38%, rgba(90, 235, 255, .6) 46%, rgba(255, 250, 140, .6) 54%, rgba(130, 255, 150, .5) 62%, transparent 75%) 0 0 / 260% 100%,
-    linear-gradient(160deg, rgba(255, 255, 255, .12), rgba(160, 200, 255, .10) 50%, rgba(255, 180, 240, .12));
-  animation: rfxSweep 4.5s ease-in-out infinite; animation-delay: var(--d);
-}
-/* Segreta: righe diagonali arcobaleno sull'immagine */
-.rar-scr .rfx .fa {
-  display: block; mix-blend-mode: color-dodge; opacity: .45;
-  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%) 0 0 / 260% 100%,
-    repeating-linear-gradient(135deg, rgba(255, 110, 110, .45) 0 2px, rgba(255, 220, 90, .45) 2px 4px, rgba(110, 255, 150, .45) 4px 6px, rgba(110, 210, 255, .45) 6px 8px, rgba(200, 120, 255, .45) 8px 10px);
-  animation: rfxSweep 5s ease-in-out infinite; animation-delay: var(--d);
-}
-/* Prismatica: prismi a scacchi */
-.rar-pr .rfx .fa {
-  display: block; mix-blend-mode: color-dodge; opacity: .4;
-  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, .5) 50%, transparent 75%) 0 0 / 260% 100%,
-    repeating-conic-gradient(from 45deg, rgba(255, 120, 220, .5) 0 25%, rgba(120, 255, 235, .5) 0 50%) 0 0 / 8px 8px;
-  animation: rfxSweep 5s ease-in-out infinite, rfxHue 8s linear infinite; animation-delay: var(--d);
-}
-/* Shatterfoil: schegge di vetro colorate su tutta la carta */
-.rar-shr .rfx .ff {
-  display: block; mix-blend-mode: color-dodge; opacity: .6;
-  background: linear-gradient(28deg, transparent 38%, rgba(255, 120, 220, .6) 38% 46%, transparent 46%),
-    linear-gradient(112deg, transparent 22%, rgba(120, 220, 255, .55) 22% 31%, transparent 31% 63%, rgba(255, 240, 120, .55) 63% 70%, transparent 70%),
-    linear-gradient(160deg, transparent 52%, rgba(150, 255, 160, .5) 52% 60%, transparent 60%),
-    linear-gradient(64deg, transparent 70%, rgba(200, 140, 255, .55) 70% 79%, transparent 79%),
-    linear-gradient(-20deg, transparent 12%, rgba(255, 170, 110, .5) 12% 19%, transparent 19%);
-  background-size: 47% 31%, 61% 43%, 39% 53%, 71% 37%, 53% 61%;
-  animation: rfxHue 6s linear infinite; animation-delay: var(--d);
-}
-/* Starfoil: stelline che brillano */
-.rar-stf .rfx .ff, .rar-stf .rfx .fr { display: block; mix-blend-mode: screen; -webkit-mask: none; mask: none; }
-.rar-stf .rfx .ff { background: radial-gradient(circle, #fff 0 .8px, rgba(255, 200, 255, .7) 1.3px, transparent 2.6px) 0 0 / 29px 37px, radial-gradient(circle, #fff 0 .6px, rgba(180, 230, 255, .7) 1.1px, transparent 2.2px) 11px 7px / 43px 31px; animation: rfxTwinkle 1.8s ease-in-out infinite; animation-delay: var(--d); }
-.rar-stf .rfx .fr { background: radial-gradient(circle, #fff 0 1px, rgba(255, 245, 170, .8) 1.6px, transparent 3px) 5px 15px / 41px 47px, radial-gradient(circle, #fff 0 .7px, rgba(255, 180, 230, .8) 1.2px, transparent 2.4px) 19px 3px / 29px 53px; animation: rfxTwinkle 2.3s ease-in-out infinite reverse; animation-delay: var(--d); }
-/* Ultimate: immagine in rilievo */
-.rar-ult .rfx .fa {
-  display: block; background: var(--img) 50% 38.1% / 131.6% 192.3% no-repeat;
-  filter: grayscale(1) contrast(1.7) brightness(1.1); mix-blend-mode: soft-light; opacity: .85;
-}
-.rar-ult .rfx .ff { display: block; background: linear-gradient(110deg, transparent 35%, rgba(255, 230, 160, .45) 50%, transparent 65%) 0 0 / 260% 100%; mix-blend-mode: soft-light; animation: rfxSweep 5s ease-in-out infinite; animation-delay: var(--d); }
-/* Gold e Platinum: cornice metallica */
-.rar-gr .rfx .fr, .rar-pl .rfx .fr { display: block; background-size: 260% 100%; animation: rfxSweep 5s ease-in-out infinite; animation-delay: var(--d); }
-.rar-gr .rfx .fr { background-image: linear-gradient(110deg, #c99a1e 20%, #fff3b0 45%, #e3b33a 55%, #a87a10 80%); mix-blend-mode: color; opacity: .95; }
-.rar-pl .rfx .fr { background-image: linear-gradient(110deg, #9aa3ae 20%, #ffffff 45%, #cfd5dd 55%, #7d8692 80%); mix-blend-mode: color; opacity: .95; }
-.rar-gr .rfx .ff, .rar-pl .rfx .ff { display: block; background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, .5) 50%, transparent 65%) 0 0 / 260% 100%; mix-blend-mode: soft-light; animation: rfxSweep 5s ease-in-out infinite; animation-delay: var(--d); }
-/* Ghost: immagine pallida e olografica */
-.rar-gh .rfx .fa { display: block; background: var(--img) 50% 38.1% / 131.6% 192.3% no-repeat; filter: grayscale(1) brightness(1.75) contrast(.55); opacity: .88; }
-.rar-gh .rfx .ff { display: block; left: 12%; top: 18.3%; width: 76%; height: 52%; right: auto; bottom: auto; background: linear-gradient(110deg, rgba(200, 170, 255, .35), rgba(150, 230, 255, .35), rgba(255, 190, 240, .35)) 0 0 / 260% 100%; mix-blend-mode: color; animation: rfxSweep 6s ease-in-out infinite; animation-delay: var(--d); }
-/* Anniversary: righe sottili arcobaleno su tutta la carta */
-.rar-an .rfx .ff {
-  display: block; mix-blend-mode: color-dodge; opacity: .45;
-  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .6) 50%, transparent 70%) 0 0 / 260% 100%,
-    repeating-linear-gradient(90deg, rgba(255, 120, 120, .5) 0 1px, rgba(255, 230, 120, .5) 1px 2px, rgba(120, 255, 170, .5) 2px 3px, rgba(120, 200, 255, .5) 3px 4px, rgba(210, 130, 255, .5) 4px 5px);
-  animation: rfxSweep 5s ease-in-out infinite; animation-delay: var(--d);
-}
-/* Collector's: cornice arcobaleno e griglia olografica sull'immagine */
-.rar-cr .rfx .fr { display: block; background: conic-gradient(from 0deg, #ff6b6b, #ffd93d, #6bff95, #6bd9ff, #c56bff, #ff6b6b); mix-blend-mode: hard-light; opacity: .8; animation: rfxHue 5s linear infinite; animation-delay: var(--d); }
-.rar-cr .rfx .fa {
-  display: block; mix-blend-mode: color-dodge; opacity: .7;
-  background: linear-gradient(110deg, transparent 25%, rgba(255, 140, 230, .6) 40%, rgba(120, 240, 255, .6) 50%, rgba(255, 250, 150, .6) 60%, transparent 75%) 0 0 / 260% 100%,
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, .35) 0 1px, transparent 1px 14%), repeating-linear-gradient(90deg, rgba(255, 255, 255, .35) 0 1px, transparent 1px 14%);
-  animation: rfxSweep 4.5s ease-in-out infinite; animation-delay: var(--d);
-}
-@media (prefers-reduced-motion: reduce) { .rfx i { animation: none !important; } }
+/* ---------- RARITÀ: foglio trasparente sopra la carta, l'effetto animato lo disegna rarityfx.js ---------- */
+.rfx { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+/* senza WebGL resta un riflesso fermo */
+.rfx.nogl { background: linear-gradient(115deg, #ff8ad640, #8ad6ff40 38%, #fff6a040 66%, #b48cff40); }
 /* scelta della rarità nel costruttore */
 .bi-card { width: 100%; aspect-ratio: 900 / 1312; border-radius: 6px; background: #222 center / 100% 100% no-repeat; box-shadow: 0 4px 14px #000a; position: relative; }
 .bi-rar { background: #ffffff0d; border-radius: 6px; padding: 6px 8px; }

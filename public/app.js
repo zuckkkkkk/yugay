@@ -160,6 +160,12 @@ function logDiff(v) {
   const n = Math.min(v.log.length, Math.max(0, v.logCount - prevLogCount));
   return n ? v.log.slice(-n) : [];
 }
+// di chi è il mostro appena arrivato sul campo (per mostrarne la rarità nella scena)
+function newOwner(nv, code) {
+  const all = v => [...v.emz, ...v.players.flatMap(p => p.m)].filter(c => c && c.code === code), old = new Set(all(V).map(c => c.uid)), L = all(nv), c = L.find(x => !old.has(x.uid)) || L[0];
+  return c && c.owner !== undefined ? c.owner : V.me;
+}
+MD.setRarOf((code, p) => last && last.rar ? (last.rar[p] || {})[code] : null);
 async function preFx(nv) {
   if (!V || !nv || prevLogCount === null || quietSync) return;
   const lines = logDiff(nv);
@@ -177,14 +183,14 @@ async function preFx(nv) {
     const code = NAME2CODE.get(m[2]); if (!code) continue;
     const mats = [...m[3].matchAll(/«([^»]+)»/g)].map(x => NAME2CODE.get(x[1])).filter(Boolean);
     landing.set(m[2], { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]]);
-    await MD.summonScene({ Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]], mats, code);
+    await MD.summonScene({ Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]], mats, code, newOwner(nv, code));
   }
   // mostri grandi (Livello 7+) evocati normalmente o specialmente: la carta intera al centro, come nel gioco
   for (const l of lines) {
     const m = l.match(/(?:evoca normalmente|evoca specialmente) «([^»]+)»/);
     if (!m) continue;
     const code = NAME2CODE.get(m[1]), D = code && CARDS[code];
-    if (D && D.kind === 'monster' && (D.level || 0) >= 7 && !landing.has(m[1])) { landing.set(m[1], 'normal'); await MD.cardShow(code); }
+    if (D && D.kind === 'monster' && (D.level || 0) >= 7 && !landing.has(m[1])) { landing.set(m[1], 'normal'); await MD.cardShow(code, newOwner(nv, code)); }
   }
   // dichiarazione d'attacco diretto
   if (nv.attack && (!V.attack || V.attack.a !== nv.attack.a) && !nv.attack.t) { MD.bigText('DIRECT ATTACK', 'direct', 1000); await sleep(750); }

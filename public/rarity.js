@@ -149,7 +149,7 @@ export function applyRar(el, code, r, big, target) {
   el.querySelectorAll(':scope > .rfx').forEach(x => x.remove());
   for (const c of [...el.classList]) if (c.startsWith('rar-')) el.classList.remove(c);
   if (!r || r === 'c' || !RAR[r]) return el;
-  el.classList.add('rar', 'rar-' + r); el.append(rarCanvas(r));
+  el.classList.add('rar', 'rar-' + r); el.prepend(rarCanvas(r));
   if (r === 'sr') return el; // la Super cambia solo l'effetto
   const t = target || el, set = u => { if (!u) return; if (t.tagName === 'IMG') t.src = u; else t.style.backgroundImage = `url(${u})`; }, u = cache.get(baseKey(code, r, big));
   if (u) set(u); else baseFor(code, r, big).then(set);

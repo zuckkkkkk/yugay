@@ -12,7 +12,7 @@ export const LOOP = {
 // tratti del ciclo in cui l'effetto è fermo: si disegna una volta sola
 const STILL = {
   r: [[12, 42]], sr: [[12.6, 40], [55.6, 75]], ur: [[12.6, 40], [55.6, 75]], gr: [[12.6, 40], [55.6, 75]],
-  scr: [[0, 7], [68, 75]], pr: [[0, 7], [43, 44.5], [72, 75]], ult: [[0, 8.5], [60.2, 75]],
+  scr: [[0, 7], [68, 75]], pr: [[0, 7], [43, 44.5], [73.5, 75]], ult: [[0, 8.5], [60.2, 75]],
 };
 // fotogramma "in posa" per chi ha chiesto meno animazioni
 const POSE = { r: 5, sr: 47, ur: 47, shr: 20, stf: 0, scr: 22, pr: 20, ult: 33, gr: 47, gh: 60, an: 17, pl: 17, cr: 60 };
@@ -20,7 +20,7 @@ const POSE = { r: 5, sr: 47, ur: 47, shr: 20, stf: 0, scr: 22, pr: 20, ult: 33, 
 const COMMON = `
 precision highp float;
 varying vec2 v;
-uniform float uPx, f, N;
+uniform float uPx, f;
 uniform sampler2D uTex;
 const vec2 SZ = vec2(421., 613.7);
 const vec4 FR = vec4(14.7, 13.8, 406., 598.3);
@@ -66,14 +66,14 @@ float rope(vec2 p, float pitch, float k) {
 }
 float lod(float pitch, float px) { return max(pitch, px * uPx); }
 // quando una riga occupa pochi pixel il contrasto cala, così la trama resta un velo fine e non "sgrana"
-float crisp(float pitch) { return mix(.60, 1., smoothstep(2.5, 5.6, pitch / uPx)); }
+float crisp(float pitch) { return mix(.28, 1., smoothstep(2.4, 5., pitch / uPx)); }
 // puntini luminosi: x = forza, y = caso
 vec2 specks(vec2 p, float cell, float prob, float rmin, float rmax) {
   vec2 g = floor(p / cell), o = vec2(0.); float best = 0.;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 c = g + vec2(float(i), float(j)), h = h2(c + 13.7); float k = h1(c * 1.7 + 5.1); if (k > prob) continue;
     float r = mix(rmin, rmax, h1(c + 91.3) * h1(c + 41.7)); float d = length(p - (c + .15 + .7 * h) * cell);
-    float a = 1. - smoothstep(max(0., r - .85 * uPx), r + .95 * uPx, d); if (a > best) { best = a; o = vec2(a, h.x); }
+    float a = (1. - smoothstep(max(0., r - .85 * uPx), r + .95 * uPx, d)) * min(1., 1.3 * r / uPx); if (a > best) { best = a; o = vec2(a, h.x); }
   }
   return o;
 }
@@ -149,7 +149,7 @@ float ev(float s, float L, float W) { float d = (L - s) / W; if (d > 1. || d < -
 vec4 fx(vec2 p) {
   float m = bx(p, AI); if (m <= 0.) return vec4(0.);
   float s = p.x + p.y, e = max(ev(s, 38. * f - 142., 760.), ev(s, 34. * (f - 42.) + 385., 459.)); if (e <= 0.) return vec4(0.);
-  float pt = lod(4.6, 2.7), t = mix(.62, rope(p, pt, .50), crisp(pt)); vec2 k = specks(p, max(9.5, 4.2 * uPx), .55, .7, 2.7);
+  float pt = lod(4.6, 2.7), t = mix(.55, rope(p, pt, .50), crisp(pt)); vec2 k = specks(p, max(9.5, 4.2 * uPx), .55, .7, 2.7);
   vec3 c = mix(pal(p.x / 635. - f / 75. + .15), vec3(1.), .80 * k.x);
   return pm(c, .94 * e * m * max(.16 + .82 * t, k.x));
 }`;
@@ -178,8 +178,8 @@ vec4 fx(vec2 p) {
   else { float la = 45. + 36. * (f - 46.), lb = 200. + 42. * (f - 50.);
     A = w1((la - p.x) / 36., 15.) * edge(la - p.x); B = w1((lb - p.y) / 42., 14.6) * sat((lb - p.y) / 9. + .5); u = p.x / 842. - f * .0189 + .664; }
   if (A + B <= 0.) return vec4(0.);
-  float pt = lod(8., 3.6), t = pills(p, pt); t = mix(.5, t, crisp(pt * .62));
-  float a = .98 * max(A * t, B * (1. - t));
+  float pt = lod(8., 3.6), t = pills(p, pt), k = crisp(pt * .62);
+  float a = .98 * mix((A + B) * .5, max(A * t, B * (1. - t)), k);
   a *= mix(1., .60, bx(p, vec4(27., 27., 394., 69.))) * mix(1., .30, bx(p, TO + vec4(3.9, 3.9, -3.9, -3.9)));
   return pm(pal(u), a * m);
 }`;
@@ -290,7 +290,7 @@ vec4 film(float w, float k) { vec3 c = silk(w); float l = max(c.r, max(c.g, c.b)
 vec4 fx(vec2 p) {
   float b = mBorder(p), ai = bx(p, AI), ar = mArtRing(p), tr = mTextRing(p), at = mAttr(p), sr = bx(p, TO + vec4(3.9, 3.9, -3.9, -3.9)) * star4(p);
   if (b + ai + ar + tr + at + sr <= 0.) return vec4(0.);
-  float T = 6.2832 * f / 75., pt = lod(5.05, 2.7), t = mix(.6, net(p, pt), crisp(pt)); vec2 mv = vec2(cos(T), sin(T)); vec4 o = vec4(0.);
+  float T = 6.2832 * f / 75., pt = lod(5.05, 2.7), th = net(p, pt), cr = crisp(pt), t = mix(.6, th, cr); vec2 mv = vec2(cos(T), sin(T)); vec4 o = vec4(0.);
   vec2 k = specks(p, max(9., 3.8 * uPx), .62, .5, 1.75); float tw = .5 + .5 * sin(T * 3. + k.y * 40.);
   vec3 kc = k.y > .85 ? vec3(1., .45, .95) : k.y < .10 ? vec3(.5, 1., 1.) : vec3(1.);
   if (ai > 0.) {
@@ -299,12 +299,12 @@ vec4 fx(vec2 p) {
       A = max(w1((la - x) / 31., 31.) * edge(la - x), w1((30.5 * f + 8. - x) / 30.5, 34.) * od); B = max(w1((lb - p.y) / 48., 29.) * sat((lb - p.y) / 16. + .5), w1((47. * f - 180. - p.y) / 47., 33.) * step(lb, p.y)); }
     float an = -.80 + .42 * sin(T + .6); vec2 d = p - vec2(210.4, 271.8);
     float w = .30 - dot(d, vec2(cos(an), sin(an))) / 385. + dot(d, d) * .0000042 + .22 * (fb(p * .0052 + mv * .35 + 2.) - .5) + 2. * f / 75.;
-    o = film(w, max(A * t, B * (.52 + .40 * (1. - t))) * .80 * ai); o = ov(o, pm(kc, k.x * (.40 + .6 * tw) * ai));
+    o = film(w, mix(.6 * max(A, .52 * B) + .37 * B, max(A * th, B * (.52 + .40 * (1. - th))), cr) * .80 * ai); o = ov(o, pm(kc, k.x * (.40 + .6 * tw) * ai));
   }
   if (b > 0. || ar > 0. || tr > 0.) {
     // cornice e listelli d'argento con riflessi pastello
     float w = p.y / 330. - p.x / 300. + 4. * f / 75. + .55 * (fb(p * .008 + mv * .3 + 11.) - .5); vec3 c = silk(w);
-    c = mix(b > 0. ? vec3(.52, .50, .62) : vec3(.70, .71, .80), c, b > 0. ? .80 : .50); c *= mix(.68, 1.05, t);
+    c = mix(b > 0. ? vec3(.40, .39, .50) : vec3(.68, .69, .79), c, b > 0. ? .74 : .50); c *= mix(.66, 1.04, t) * (b > 0. ? .90 : 1.);
     float m = max(b, max(ar, tr)); o = ov(o, pm(min(c, 1.), m)); if (b > 0.) o = ov(o, pm(kc, k.x * (.4 + .6 * tw) * b));
   }
   if (at > 0.) { o = ov(o, film(4. * f / 75. + (p.y - p.x) / 160., at * .72 * (.45 + .55 * t))); o = ov(o, pm(vec3(1.), k.x * tw * at)); }
@@ -337,11 +337,11 @@ vec4 fx(vec2 p) {
     float h = an / 6.2832 - f / 125. + .55 * (n - .5) + .18 * r; vec3 wc = mix(tone(h), vec3(.95), smoothstep(.55, .80, ns(p * .008 - mv * .6 + 50.)) * .8);
     o = pm(wc, ai * rr * (.24 + .42 * n));
     // griglia: righe con alone, accese a zone
-    float gp = 33.6; vec2 q = abs(fract((p - vec2(50.5 + 24.9, 112.3 + 25.)) / gp + .5) - .5) * gp; float gx = max(1.75, .70 * uPx);
+    float gp = 33.6; vec2 q = abs(fract((p - vec2(50.5 + 24.9, 112.3 + 25.)) / gp + .5) - .5) * gp; float gx = max(1.75, .62 * uPx);
     vec2 l = exp(-pow(q / gx, vec2(2.4))); float g = max(l.x, l.y), hl = exp(-min(q.x, q.y) / 4.5) * .22;
     float z = ns(p * .0085 - mv * .75 + 17.), li = sat(rr * 1.3 - .10) * smoothstep(.12, .62, z + .20 * sin(an * 2. + 3. * T));
     vec3 gc = liq(-an / 6.2832 * 2. + 2. * f / 125. + z * 1.3); gc = sat(mix(gc, gc / max(max(gc.r, max(gc.g, gc.b)), .4), .75) + .06);
-    o = ov(o, pm(gc, ai * max(g, hl * li) * (.12 * rr + .88 * li)));
+    o = ov(o, pm(gc, ai * max(g, hl * li) * (.12 * rr + .88 * li) * mix(1., .55, smoothstep(1.6, 4.5, uPx))));
   }
   if (b > 0.) { vec2 q = min(p, SZ - p) / vec2(14.8, 14.5); float e = min(q.x, q.y); vec3 c = marble(p, 1.); c *= 1. - .38 * smoothstep(.86, 1., e); o = ov(o, pm(c, b)); }
   float m = max(ar, tr); if (m > 0.) o = ov(o, pm(min(marble(p + 140., 1.25) * .88 + .15, 1.), m));
@@ -391,13 +391,14 @@ function shardMap(W, H) {
 }
 
 // ---------- WebGL ----------
-let GL = null, glc = null, dead = false; const progs = new Map();
+let GL = null, glc = null, par = null, dead = false; const progs = new Map();
 function initGL() {
   if (GL || dead) return GL;
   try {
     glc = document.createElement('canvas'); glc.width = glc.height = 512;
-    GL = glc.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true, powerPreference: 'low-power' });
+    GL = glc.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, powerPreference: 'low-power' });
     if (!GL) { dead = true; return null; }
+    par = GL.getExtension('KHR_parallel_shader_compile');
     const b = GL.createBuffer(); GL.bindBuffer(GL.ARRAY_BUFFER, b); GL.bufferData(GL.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), GL.STATIC_DRAW);
     GL.enableVertexAttribArray(0); GL.vertexAttribPointer(0, 2, GL.FLOAT, false, 0, 0); GL.disable(GL.BLEND); GL.enable(GL.SCISSOR_TEST);
     glc.addEventListener('webglcontextlost', e => { e.preventDefault(); GL = null; progs.clear(); shard = null; }, { once: true });
@@ -405,12 +406,19 @@ function initGL() {
   return GL;
 }
 let shard = null;
-function program(r) {
-  if (progs.has(r)) return progs.get(r);
-  const g = GL, mk = (type, src) => { const s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); if (!g.getShaderParameter(s, g.COMPILE_STATUS)) console.error('rarità', r, g.getShaderInfoLog(s)); return s; };
-  const p = g.createProgram(); g.attachShader(p, mk(g.VERTEX_SHADER, VERT)); g.attachShader(p, mk(g.FRAGMENT_SHADER, COMMON + SH[r] + MAIN)); g.bindAttribLocation(p, 0, 'a'); g.linkProgram(p);
-  const o = g.getProgramParameter(p, g.LINK_STATUS) ? { p, px: g.getUniformLocation(p, 'uPx'), f: g.getUniformLocation(p, 'f'), N: g.getUniformLocation(p, 'N') } : null;
-  progs.set(r, o); return o;
+// Gli effetti si preparano in sottofondo (il browser li compila in parallelo): finché uno non è pronto torna null
+// e la carta resta normale per un attimo, senza bloccare il gioco. now = lo voglio subito, anche aspettando.
+function program(r, now) {
+  const g = GL; let o = progs.get(r);
+  if (!o) {
+    const mk = (type, src) => { const s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); return s; }, p = g.createProgram();
+    o = { p, sh: [mk(g.VERTEX_SHADER, VERT), mk(g.FRAGMENT_SHADER, COMMON + SH[r] + MAIN)], ok: false, bad: false }; progs.set(r, o);
+    for (const s of o.sh) g.attachShader(p, s); g.bindAttribLocation(p, 0, 'a'); g.linkProgram(p); if (!now && par) return null;
+  }
+  if (o.ok) return o; if (o.bad) return null;
+  if (!now && par && !g.getProgramParameter(o.p, par.COMPLETION_STATUS_KHR)) return null;
+  if (!g.getProgramParameter(o.p, g.LINK_STATUS)) { o.bad = true; console.error('rarità', r, g.getProgramInfoLog(o.p), g.getShaderInfoLog(o.sh[1])); return null; }
+  o.px = g.getUniformLocation(o.p, 'uPx'); o.f = g.getUniformLocation(o.p, 'f'); o.ok = true; return o;
 }
 function shardTex() {
   if (shard) return shard; const g = GL, W = 632, H = 921; shard = g.createTexture(); g.bindTexture(g.TEXTURE_2D, shard);
@@ -435,12 +443,13 @@ const clock = () => globalThis.__rarT !== undefined ? globalThis.__rarT : perfor
 export const frameOf = (r, ms) => { const [n, d] = LOOP[r]; return (ms / d) % n; };
 const isStill = (r, f) => (STILL[r] || []).some(([a, b]) => f >= a && f < b);
 
+let prev = 0;
 function tick(now) {
-  raf = live.size ? requestAnimationFrame(tick) : 0;
+  raf = live.size ? requestAnimationFrame(tick) : 0; const gap = prev && now - prev < 400 ? now - prev : 0; prev = now;
   const due = now - last >= step; if (!due && !fresh) return;
   const t0 = performance.now(), ms = clock(), jobs = new Map(); let area = 0;
   for (const c of live) {
-    if (!c.isConnected) { if (!c._new || now - (c._born = c._born || now) > 4000) drop(c); continue; }
+    if (!c.isConnected) { if (now - (c._off = c._off || now) > 3000) drop(c); continue; } c._off = 0;
     if (!due && !c._new) continue; if (!c._vis && !c._new) continue;
     const cw = c._cw || (c._cw = c.clientWidth); if (!cw) continue;
     const r = c._r, f = still ? POSE[r] : frameOf(r, ms), idle = still || isStill(r, f);
@@ -451,11 +460,12 @@ function tick(now) {
   if (due) { last = now; fresh = false; } else fresh = false;
   if (!jobs.size) return;
   if (initGL()) paint([...jobs.values()], area);
+  else { for (const c of live) { c.classList.add('nogl'); drop(c); } return; }
   // computer lento: meno fotogrammi al secondo, mai scatti nel gioco
-  if (due) { const dt = performance.now() - t0; slow = slow * .9 + dt * .1; step = slow > 14 ? 1000 / 10 : slow > 7 ? 1000 / 15 : 1000 / 24; }
+  if (due) { const dt = Math.max(performance.now() - t0, (gap - 24) / 2); slow = slow * .9 + dt * .1; step = slow > 14 ? 1000 / 10 : slow > 7 ? 1000 / 15 : 1000 / 24; }
 }
 
-function paint(jobs, area) {
+function paint(jobs, area, now) {
   const g = GL; jobs.sort((a, b) => b.h - a.h);
   // tutte le figure in un foglio solo, a scaffali
   const W = Math.min(4096, Math.max(512, jobs[0].w, 2 ** Math.ceil(Math.log2(Math.sqrt(area * 1.25))))); let x = 0, y = 0, sh = 0;
@@ -463,11 +473,12 @@ function paint(jobs, area) {
   const H = Math.min(4096, 2 ** Math.ceil(Math.log2(y + sh)));
   if (glc.width < W || glc.height < H) { glc.width = Math.max(glc.width, W); glc.height = Math.max(glc.height, H); }
   for (const j of jobs) {
-    const o = program(j.r); if (!o) continue; const vy = glc.height - j.y - j.h; if (vy < 0) continue;
-    g.viewport(j.x, vy, j.w, j.h); g.scissor(j.x, vy, j.w, j.h); g.useProgram(o.p); g.uniform1f(o.px, 421 / j.w); g.uniform1f(o.f, j.f); g.uniform1f(o.N, LOOP[j.r][0]);
+    const o = program(j.r, now), vy = glc.height - j.y - j.h; j.ok = !!o && vy >= 0; if (!j.ok) continue;
+    g.viewport(j.x, vy, j.w, j.h); g.scissor(j.x, vy, j.w, j.h); g.useProgram(o.p); g.uniform1f(o.px, 421 / j.w); g.uniform1f(o.f, j.f);
     if (j.r === 'shr') g.bindTexture(g.TEXTURE_2D, shardTex()); g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
   }
   for (const j of jobs) for (const c of j.to) {
+    if (!j.ok) { c._idle = false; continue; }
     if (c.width !== j.w || c.height !== j.h) { c.width = j.w; c.height = j.h; c._x = null; }
     const k = c._x || (c._x = c.getContext('2d')); if (!k) continue; k.globalCompositeOperation = 'copy'; k.drawImage(glc, j.x, j.y, j.w, j.h, 0, 0, j.w, j.h); c._new = false;
   }
@@ -475,5 +486,5 @@ function paint(jobs, area) {
 
 // disegna una rarità a un fotogramma preciso (anteprime e prove)
 export function drawFrame(r, f, w) {
-  if (!initGL()) return null; const h = Math.round(w * 1312 / 900), c = document.createElement('canvas'); c._r = r; paint([{ r, w, h, f, to: [c] }], w * h); return c;
+  if (!initGL()) return null; const h = Math.round(w * 1312 / 900), c = document.createElement('canvas'); c._r = r; paint([{ r, w, h, f, to: [c] }], w * h, true); return c;
 }

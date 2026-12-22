@@ -152,13 +152,18 @@ export class RoomCore {
     }
     return false;
   }
+  // rarità delle carte: le proprie tutte, dell'avversario solo quelle già viste (se no si capirebbe cosa ha nel mazzo)
+  rarFor(seats, seen = '') {
+    return this.d.players.map((p, i) => { const r = (p.deck && p.deck.rar) || {}; return seats.includes(i) ? r : Object.fromEntries(Object.entries(r).filter(([k]) => seen.includes(`"code":"${k}"`))); });
+  }
   viewsFor(userId, withFrames) {
     const seats = this.seatsOf(userId);
-    const base = { t: 'state', code: this.d.code, solo: this.d.solo, format: this.d.format, score: this.d.score, status: this.d.status, players: this.names, decks: this.d.players.map(p => p.deck ? p.deck.name : ''), rar: this.d.players.map(p => (p.deck && p.deck.rar) || {}), error: this.d.error, ready: this.d.ready, left: this.d.left, undo: this.d.undoSeq || 0 };
+    const base = { t: 'state', code: this.d.code, solo: this.d.solo, format: this.d.format, score: this.d.score, status: this.d.status, players: this.names, decks: this.d.players.map(p => p.deck ? p.deck.name : ''), rar: this.rarFor(seats), error: this.d.error, ready: this.d.ready, left: this.d.left, undo: this.d.undoSeq || 0 };
     if (!this.duel || this.d.status === 'waiting' || this.d.status === 'new') return { ...base, seats, views: null };
     const views = seats.map(s => this.duel.view(s));
     const out = { ...base, seats, views, n: this.duel.actions.length };
     if (withFrames && this.frames.length) out.frames = seats.map(s => this.frames.map(f => f[s]));
+    out.rar = this.rarFor(seats, JSON.stringify([out.views, out.frames]));
     return out;
   }
   summary() { return { code: this.d.code, status: this.d.status, solo: this.d.solo, format: this.d.format, score: this.d.score, players: this.names, host: this.d.players[0] && this.d.players[0].id, created: this.d.created, members: this.members(), left: this.d.left }; }
