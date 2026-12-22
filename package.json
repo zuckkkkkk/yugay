@@ -1,0 +1,25 @@
+{
+  "name": "yugay",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Duelli Teletubbylandia: duelli online con effetti automatici per i mazzi custom",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "node server.mjs --dev",
+    "build": "next build",
+    "start": "NODE_ENV=production node server.mjs",
+    "utenti": "node strumenti/utenti.mjs",
+    "test": "npm run test:regole && npm run test:server",
+    "test:regole": "node test/scenari.mjs && node test/tutorial-test.mjs && node test/stanze.mjs && node test/fuzz.mjs 200",
+    "test:server": "node --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ws": "^8.23.4"
+  }
+}

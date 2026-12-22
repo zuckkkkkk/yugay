@@ -1,0 +1,6 @@
+node_modules/
+.next/
+data/
+utenti.json
+.env*
+!.env.example

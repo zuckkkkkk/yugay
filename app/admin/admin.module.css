@@ -1,0 +1,28 @@
+.page { min-height: 100dvh; background: #0d1330; color: #e8ecff; font: 16px/1.45 system-ui, sans-serif; padding: max(20px, env(safe-area-inset-top)) 16px 48px; box-sizing: border-box; }
+body:has(.page) { margin: 0; background: #0d1330; }
+.page *, .page *::before { box-sizing: border-box; }
+.wrap { max-width: 760px; margin: 0 auto; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.head h1 { font-size: 26px; margin: 0; }
+.head a { color: #ffd76a; }
+.card { background: #172050; border: 1px solid #2c3a80; border-radius: 10px; padding: 16px; margin-top: 20px; }
+.card h2 { font-size: 18px; margin: 0 0 12px; }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: end; }
+.form label { display: grid; gap: 4px; font-size: 14px; color: #b9c3f2; }
+.form input:not([type=checkbox]) { width: 100%; font: inherit; color: #fff; background: #0d1330; border: 1px solid #4457b0; border-radius: 6px; padding: 9px 10px; }
+.check { display: flex !important; align-items: center; gap: 8px !important; min-height: 42px; }
+.btn { font: inherit; color: #e8ecff; background: #26337a; border: 1px solid #4457b0; border-radius: 6px; padding: 9px 14px; cursor: pointer; min-height: 42px; }
+.btn:hover { background: #32429a; }
+.btn:disabled { opacity: .5; cursor: default; }
+.gold { background: #ffd76a; border-color: #ffd76a; color: #1c1500; font-weight: 600; }
+.gold:hover { background: #ffe08c; }
+.danger { color: #ffb3b3; }
+.page :focus-visible { outline: 2px solid #ffd76a; outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; border-top: 1px solid #2c3a80; }
+.row:first-of-type { border-top: 0; }
+.who { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.who small { display: block; color: #b9c3f2; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.msg { margin: 12px 0 0; }
+.err { color: #ffb3b3; }
+.share { margin-top: 14px; padding: 12px; background: #0d1330; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.5 ui-monospace, monospace; }

@@ -1,0 +1,2 @@
+{ "name": "Duelli Teletubbylandia", "short_name": "Duelli TT", "start_url": "/", "display": "standalone", "orientation": "portrait", "background_color": "#0d1330", "theme_color": "#0d1330",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }] }
