@@ -345,7 +345,7 @@ vec4 fx(vec2 p) {
   }
   if (b > 0.) { vec2 q = min(p, SZ - p) / vec2(14.8, 14.5); float e = min(q.x, q.y); vec3 c = marble(p, 1.); c *= 1. - .38 * smoothstep(.86, 1., e); o = ov(o, pm(c, b)); }
   float m = max(ar, tr); if (m > 0.) o = ov(o, pm(min(marble(p + 140., 1.25) * .88 + .15, 1.), m));
-  if (at > 0.) { vec3 c = liq(4. * f / 125. + (p.y - p.x) / 170.); float l = dot(c, vec3(.34)); o = ov(o, pm(c, at * (.10 + .42 * l * l))); }
+  if (at > 0.) { vec3 c = liq(4. * f / 125. + (p.y - p.x) / 170.); float l = dot(c, vec3(.34)); o = ov(o, pm(c, at * (.06 + .30 * l * l))); }
   return o;
 }`;
 
