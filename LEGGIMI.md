@@ -3,6 +3,11 @@
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
+## Novità in arrivo (dopo la v2.4)
+- **Tutorial**: nuova voce TUTORIAL nella home. 21 lezioni in 3 livelli (Base, Intermedio, Avanzato) + Rituale "coming soon". Ogni lezione è una partita guidata contro il Fantoccio (mosse fisse), con spiegazioni e obiettivi a schermo; le lezioni completate hanno la spunta (salvata nel browser) e si possono rifare. Tutto gira nel browser, il server non serve. Lezioni in `public/tutorial/lessons.mjs`, motore in `public/tutorial/runner.mjs`, prova automatica `node strumenti/tutorial-test.mjs` (dentro `npm test`).
+- Costruttore mazzi: foto della carta a tutta larghezza, statistiche ed effetto sotto, pulsanti fissi in basso.
+- Simboli dei posti blu/rossi anche nei titoli dei gruppi e nei menu delle pile.
+
 ## Novità della v2.4
 - Corretto il bug della carta che continuava a "saltare" sul campo (succedeva a un mostro appena evocato che aveva un effetto attivabile).
 - CANCEL non rimostra più la scritta DUEL e il banner della fase.

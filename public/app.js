@@ -5,6 +5,8 @@ import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck,
 import { replayDuel } from './shared/room.mjs';
 import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake } from './fx.js';
 import * as MD from './mdfx.js';
+import { LocalGame } from './tutorial/runner.mjs';
+import { LESSONS, LEVELS, lessonById, nextLesson } from './tutorial/lessons.mjs';
 
 const PH = [['draw', 'DP'], ['standby', 'SP'], ['main1', 'M1'], ['battle', 'BP'], ['main2', 'M2'], ['end', 'EP']];
 let ws = null, wsCode = null, retry = 0, pingT = null;
@@ -13,6 +15,7 @@ let V = null;         // vista attiva
 let lastRevealN = 0, peek = false;
 let uidMap = new Map();
 let RP = null;        // replay in visione (null = duello dal vivo)
+let TUT = null;       // lezione del tutorial in corso (partita locale contro il fantoccio)
 S.onUnauthorized = () => logout();
 
 // ---------------- rete ----------------
@@ -31,12 +34,12 @@ function connect(code) {
   };
   ws.onclose = () => { clearInterval(pingT); if (wsCode === code && location.hash.startsWith('#/r/')) { setStatus('Connessione persa, mi ricollego…'); setTimeout(() => { if (wsCode === code) connect(code); }, Math.min(8000, 500 * 2 ** retry++)); } };
 }
-function sendMsg(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else toast('Non connesso'); }
+function sendMsg(o) { if (TUT) { tutSend(o); return; } if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else toast('Non connesso'); }
 function answer(a) { if (RP || framesBusy()) return; closePrompt(); sendMsg({ t: 'answer', a, n: last ? last.n : undefined }); }
 window.__answer = a => { if (framesBusy()) return false; answer(a); return true; };
 
 // ---------------- schermate ----------------
-const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'game'];
+const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'game'];
 function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
 function logout() { S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
 function closeWs() { if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
@@ -45,6 +48,8 @@ function route() {
   if (!S.token) { show('login'); return; }
   const h = location.hash || '#/';
   let m;
+  if ((m = h.match(/^#\/tutorial\/([\w-]+)/))) { closeWs(); RP = null; stopReplay(); startTut(m[1]); return; }
+  if (TUT) endTut();
   if ((m = h.match(/^#\/r\/([A-Z]{4})/i))) {
     RP = null; $('#replayBar').classList.add('hidden'); document.body.classList.remove('replay');
     show('game'); if (wsCode !== m[1].toUpperCase() || !ws || ws.readyState > 1) connect(m[1].toUpperCase());
@@ -58,6 +63,7 @@ function route() {
   else if ((m = h.match(/^#\/mazzi\/([\w-]+)/))) { show('builder'); showBuilder(m[1]); }
   else if (h.startsWith('#/mazzi')) { show('decks'); showDecks(); }
   else if (h.startsWith('#/replay')) { backTo = '#/replay'; show('replays'); showReplays(); }
+  else if (h.startsWith('#/tutorial')) { show('tutorial'); showTutMap(); }
   else { show('home'); showHome(); }
 }
 function goBack() { location.hash = backTo || '#/duel'; }
@@ -90,6 +96,7 @@ $('#promptPeek').onclick = () => { peek = false; renderPrompt(); };
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') $('#sheet').classList.add('hidden'); };
 // uscita dalla partita: a duello finito la stanza si chiude quando escono tutti
 function leaveGame() {
+  if (TUT) { location.hash = '#/tutorial'; return; }
   if (RP) { location.hash = '#/replay'; return; }
   const st = last && last.status;
   if (st === 'playing' || st === 'between') { if (!window.confirm('Torni al menu? La partita resta aperta e puoi rientrare quando vuoi.')) return; }
@@ -326,6 +333,8 @@ function render() {
   if (last.format === 'bo3') { sc.classList.remove('hidden'); sc.textContent = 'Match ' + last.score[meI] + '–' + last.score[op]; } else sc.classList.add('hidden');
   if (RP) {
     st.innerHTML = V.ended ? `<b>Vince ${esc(P[V.winner].name)}</b> · ${esc(V.winReason || '')}` : (V.waitingFor !== null && V.waitingFor !== undefined ? `Sceglie <b>${esc(P[V.waitingFor].name)}</b>` : '');
+  } else if (V.ended && last.tutorial) {
+    st.innerHTML = `<b>${V.winner === meI ? 'Hai vinto!' : 'Vince ' + esc(P[V.winner].name)}</b> · ${esc(V.winReason || '')}`;
   } else if (V.ended) {
     const won = V.winner === meI;
     const matchOver = last.status === 'ended';
@@ -360,6 +369,7 @@ function render() {
     const cs = el('div', 'cards'); for (const code of V.reveal.codes) cs.append(cardEl({ code, faceup: true })); r.append(cs);
     r.classList.remove('hidden'); clearTimeout(r._t); r._t = setTimeout(() => r.classList.add('hidden'), 2600);
   } else if (V.reveal) lastRevealN = V.reveal.n;
+  if (TUT) tutRender();
 }
 // toccando il proprio Deck: menu con la resa (come in Master Duel)
 function deckMenu(anchor) {
@@ -424,6 +434,7 @@ function openCard(c, acts) {
   $('#sheet').classList.remove('hidden');
 }
 function openPile(title, arr, actsBy, onlyActs) {
+  if (TUT) { if (/Extra Deck/.test(title)) tutUi('extra'); if (/tuo Cimitero/.test(title)) tutUi('gy'); }
   // menu di una pila (Extra Deck, Cimitero...): ogni carta ha i suoi pulsanti (Evoca/Attiva + Dettagli) e il menu resta aperto
   const list = onlyActs ? arr.filter(c => actsBy && actsBy.has(c.uid)) : arr;
   const p = $('#sheetPanel'); p.innerHTML = `<h3>${esc(title)} (${list.length})</h3>`;
@@ -732,6 +743,7 @@ function showDetail(c, force) {
   d.innerHTML = detailHTML(c.code).replace('class="detail md', 'class="detail col md');
   if (c.atk !== undefined && c.faceup) d.querySelector('.meta').innerHTML += `<br><b>Ora: ATK ${c.atk}${c.def !== null && c.def !== undefined ? ' / DEF ' + c.def : ''}</b>${c.neg ? ' · effetti annullati' : ''}`;
   d.classList.remove('hidden');
+  if (TUT) tutUi('detail');
 }
 
 // ---------------- animazioni ----------------
@@ -1004,6 +1016,109 @@ $('#rpSide').onclick = () => {
   let c = 0, j = 0; for (; j < RP.seq.length; j++) { if (!RP.seq[j].frame) c++; if (c === n) break; }
   showStep(j, true);
 };
+
+// ---------------- tutorial ----------------
+// Le lezioni girano tutte nel browser: partita locale (tutorial/runner.mjs) contro un fantoccio a mosse fisse,
+// con spiegazioni (riquadro con "Avanti") e obiettivi (in alto) presi da tutorial/lessons.mjs.
+const tutDone = () => { try { return new Set(JSON.parse(localStorage.getItem('tt_tut_done') || '[]')); } catch { return new Set(); } };
+const tutMarkDone = id => { const s = tutDone(); s.add(id); localStorage.setItem('tt_tut_done', JSON.stringify([...s])); };
+function showTutMap() {
+  const done = tutDone(), map = $('#tutMap'); map.innerHTML = '';
+  const playable = LESSONS.filter(l => !l.soon);
+  $('#tutCount').textContent = playable.filter(l => done.has(l.id)).length + ' / ' + playable.length + ' completate';
+  let n = 0;
+  for (const lv of LEVELS) {
+    const sec = el('section', 'tut-lv lv-' + lv.id);
+    const ls = LESSONS.filter(l => l.level === lv.id);
+    const nd = ls.filter(l => !l.soon && done.has(l.id)).length, nt = ls.filter(l => !l.soon).length;
+    sec.append(el('div', 'tut-lvh', `<b>${esc(lv.name)}</b><span>${nd} / ${nt}</span><p>${esc(lv.about)}</p>`));
+    const row = el('div', 'tut-nodes');
+    for (const l of ls) {
+      if (!l.soon) n++;
+      const t = el('button', 'tut-node' + (done.has(l.id) ? ' done' : '') + (l.soon ? ' soon' : '') + (l.exam ? ' exam' : ''),
+        `<span class="tn-n">${l.soon ? '?' : l.exam ? '★' : n}</span><span class="tn-t">${esc(l.title)}</span>${done.has(l.id) ? '<span class="tn-ok">✓</span>' : ''}${l.soon ? '<span class="tn-soon">Coming soon</span>' : ''}`);
+      t.onclick = () => { play('button'); tutIntro(l); };
+      row.append(t);
+    }
+    sec.append(row); map.append(sec);
+  }
+}
+function tutIntro(l) {
+  const sp = $('#sheetPanel');
+  sp.innerHTML = `<div class="tut-intro"><div class="ti-k">${l.soon ? 'Coming soon' : l.exam ? 'Esame' : 'Lezione'}</div><h3>${esc(l.title)}</h3><p>${esc(l.intro)}</p></div>`;
+  const row = el('div', 'tut-btns');
+  if (!l.soon) { const g = el('button', 'btn gold', 'Gioca'); g.onclick = () => { $('#sheet').classList.add('hidden'); play('button'); location.hash = '#/tutorial/' + l.id; }; row.append(g); }
+  const c = el('button', 'btn ghost', l.soon ? 'Ok' : 'Annulla'); c.onclick = () => $('#sheet').classList.add('hidden'); row.append(c);
+  sp.append(row); $('#sheet').classList.remove('hidden');
+}
+function startTut(id) {
+  const L = lessonById(id);
+  if (!L || L.soon) { location.hash = '#/tutorial'; return; }
+  wsCode = null; last = null; V = null; lastRevealN = 0; stopFrames(); resetFx(); fxRoom = null;
+  TUT = { id, lesson: L, game: new LocalGame(L), hint: !L.exam, savedDone: false };
+  document.body.classList.add('tut');
+  $('#tutEnd').classList.add('hidden'); $('#waitRoom').classList.add('hidden'); $('#sheet').classList.add('hidden');
+  show('game');
+  pushTut();
+}
+function endTut() {
+  TUT = null; document.body.classList.remove('tut');
+  for (const id of ['#tutGoal', '#tutBox', '#tutEnd']) $(id).classList.add('hidden');
+  document.querySelectorAll('.tut-hl').forEach(e => e.classList.remove('tut-hl'));
+  last = null; V = null; stopFrames();
+}
+window.__tut = () => TUT;
+function pushTut() { if (TUT) onState(TUT.game.state()); }
+function tutSend(o) {
+  const g = TUT.game;
+  if (o.t === 'answer') { if (!g.answer(o.a)) toast('In questa lezione fai la mossa indicata in alto'); }
+  else if (o.t === 'undo') g.undo();
+  else if (o.t === 'surrender') { location.hash = '#/tutorial'; return; }
+  else return;
+  setTimeout(pushTut, 0);
+}
+function tutUi(name) { if (TUT && TUT.game.uiEvent(name)) setTimeout(pushTut, 350); }
+function tutRender() {
+  const g = TUT.game, st = g.step, L = TUT.lesson;
+  const goal = $('#tutGoal'), box = $('#tutBox');
+  document.querySelectorAll('.tut-hl').forEach(e => e.classList.remove('tut-hl'));
+  if (g.done || g.failed) { goal.classList.add('hidden'); box.classList.add('hidden'); tutEndPanel(); return; }
+  $('#tutEnd').classList.add('hidden');
+  const goals = L.steps.filter(s => !s.say), gi = goals.indexOf(st);
+  const head = `<div class="tg-l">${esc(L.title)}${gi >= 0 && !L.exam ? ` · obiettivo ${gi + 1}/${goals.length}` : ''}</div>`;
+  if (st && st.say) {
+    goal.classList.add('hidden');
+    box.innerHTML = `<div class="tb-who">Istruttore</div><div class="tb-t">${esc(st.say)}</div>`;
+    const b = el('button', 'btn gold', 'Avanti ▸'); b.onclick = () => { play('button'); g.ack(); pushTut(); };
+    box.append(b); box.classList.remove('hidden');
+  } else if (st) {
+    box.classList.add('hidden');
+    goal.innerHTML = `${head}<div class="tg-g">🎯 ${esc(st.goal)}</div>` + (st.hint ? (TUT.hint ? `<div class="tg-h">${esc(st.hint)}</div>` : '<button class="btn mini tg-hb">Aiutino</button>') : '');
+    const hb = goal.querySelector('.tg-hb'); if (hb) hb.onclick = () => { TUT.hint = true; tutRender(); };
+    goal.classList.remove('hidden');
+  }
+  // carte e punti da guardare
+  const hl = (st && st.hl) || [];
+  for (const k of hl) {
+    if (k === 'phase') $('#phaseDisc').classList.add('tut-hl');
+    else if (k === 'extra' || k === 'gy') document.querySelector(`[data-pile="${V.me}${k}"]`)?.classList.add('tut-hl');
+    else for (const e of document.querySelectorAll('#board .card[data-uid], #myHand .card[data-uid]')) { const c = uidMap.get(+e.dataset.uid); if (c && c.code === k) e.classList.add('tut-hl'); }
+  }
+}
+function tutEndPanel() {
+  const g = TUT.game, L = TUT.lesson, end = $('#tutEnd');
+  if (!end.classList.contains('hidden')) return;
+  const ok = g.done && !g.failed;
+  if (ok && !TUT.savedDone) { TUT.savedDone = true; tutMarkDone(L.id); }
+  const nx = nextLesson(L.id);
+  end.innerHTML = `<div class="panel center tut-endp ${ok ? 'ok' : 'ko'}"><div class="te-rib">${ok ? 'COMPLETATA!' : 'NON CE L\'HAI FATTA'}</div><h3>${esc(L.title)}</h3><p>${ok ? (nx ? 'Prossima lezione: «' + esc(nx.title) + '».' : 'Hai finito tutte le lezioni. Ora sfida i tuoi amici!') : 'Il turno è finito senza vincere. Riprova: puoi usare l\'«Aiutino».'}</p><div class="tut-btns"></div></div>`;
+  const row = end.querySelector('.tut-btns');
+  const add = (t, cls, fn) => { const b = el('button', 'btn ' + cls, t); b.onclick = () => { play('button'); fn(); }; row.append(b); };
+  if (ok && nx) add('Prossima lezione', 'gold', () => { location.hash = '#/tutorial/' + nx.id; });
+  add(ok ? 'Rifai' : 'Riprova', ok && nx ? '' : 'gold', () => startTut(L.id));
+  add('Torna ai tutorial', 'ghost', () => { location.hash = '#/tutorial'; });
+  setTimeout(() => { if (TUT && (TUT.game.done || TUT.game.failed)) { end.classList.remove('hidden'); play(ok ? 'duelwin' : 'duellose', 0.3); } }, ok ? 300 : 1200);
+}
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 route();

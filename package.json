@@ -6,7 +6,7 @@
   "description": "Simulatore di duelli online con effetti automatici per i mazzi custom (v1: Teletubbylandia)",
   "scripts": {
     "locale": "node local/server.mjs",
-    "test": "node strumenti/scenari.mjs && node strumenti/fuzz.mjs 200",
+    "test": "node strumenti/scenari.mjs && node strumenti/tutorial-test.mjs && node strumenti/fuzz.mjs 200",
     "deploy": "wrangler deploy",
     "utenti-online": "wrangler secret put USERS < utenti.json",
     "segreto-online": "node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\" | wrangler secret put SECRET"

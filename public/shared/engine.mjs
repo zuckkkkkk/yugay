@@ -24,7 +24,7 @@ const ARROW = { TL: [-1, -1], T: [-1, 0], TR: [-1, 1], L: [0, -1], R: [0, 1], BL
 const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main Phase 1', battle: 'Battle Phase', main2: 'Main Phase 2', end: 'End Phase' };
 
 export class Duel {
-  constructor({ seed, names, decks, chooser, rv }) {
+  constructor({ seed, names, decks, chooser, rv, tutorial }) {
     this.chooser = chooser ?? null;
     this.rv = rv || 1; // versione regole: 2 = scelta materiali libera con conferma (v2.3)
     this.seed = seed >>> 0;
@@ -51,9 +51,25 @@ export class Duel {
       }
       this.shuffle(this.P[p].deck);
     }
-    this.gen = this.main();
+    // tutorial: la lezione prepara mani/campo/Deck e il duello parte da un turno e una fase precisi (niente moneta)
+    if (tutorial) { this.tut = true; if (tutorial.setup) tutorial.setup(this); this.gen = this.tutorialMain(tutorial); }
+    else this.gen = this.main();
     this.pending = null;
     this.advance(undefined);
+  }
+  *tutorialMain(t) {
+    try {
+      this.tp = t.first || 0;
+      this.turnCount = (t.turn || 1) - 1;
+      let from = t.phase || 'draw';
+      this.events = [];
+      for (;;) {
+        this.turnCount++; this.nsUsed = false;
+        this.log('— Turno ' + this.turnCount + ' di ' + this.pn(this.tp) + ' —');
+        yield* this.turn(from); from = null;
+        this.tp = 1 - this.tp;
+      }
+    } catch (e) { if (e instanceof GameOver) return; throw e; }
   }
 
   // ---------- infrastruttura ----------
@@ -412,7 +428,7 @@ export class Duel {
   }
   // menu azioni (idle / risposta in catena / scelta trigger)
   *chooseAction(p, opts, kind, title, passLabel) {
-    const pr = { type: kind, title, options: opts.map((o, i) => ({ id: i, label: o.label, uid: o.c ? o.c.uid : undefined, k: o.k || 'act' })), pass: passLabel || null };
+    const pr = { type: kind, title, options: opts.map((o, i) => ({ id: i, label: o.label, uid: o.c ? o.c.uid : undefined, k: o.k || 'act', ph: o.ph })), pass: passLabel || null };
     if (kind !== 'idle') pr.cards = opts.filter(o => o.c).map(o => this.info(o.c, p, true));
     Object.defineProperty(pr, '_v', { value: a => { if (a === -1 && passLabel) return -1; if (!Number.isInteger(a) || a < 0 || a >= opts.length) throw new PromptError('Azione non valida'); return a; } });
     const a = yield* this.ask(p, pr);
@@ -1035,10 +1051,11 @@ export class Duel {
     } catch (e) { if (e instanceof GameOver) return; throw e; }
   }
   setPhase(ph) { this.phase = ph; this.log('[' + PHASE_NAMES[ph] + ']'); }
-  *turn() {
+  *turn(from) {
     const p = this.tp;
     this.noBP = this.skipBP[p] !== undefined && this.skipBP[p] < this.turnCount;
     if (this.noBP) { delete this.skipBP[p]; this.log(this.pn(p) + ' salta la Battle Phase di questo turno (Nibiru).'); }
+    if (from === 'main1') return yield* this.turnFromMain(p);
     this.setPhase('draw');
     if (this.turnCount > 1) this.draw(p, 1);
     yield* this.settle();
@@ -1050,6 +1067,9 @@ export class Duel {
     this.pushEv({ type: 'standby', card: null, rp: p });
     yield* this.settle();
     yield* this.openWindow(1 - p);
+    return yield* this.turnFromMain(p);
+  }
+  *turnFromMain(p) {
     this.setPhase('main1');
     let next = yield* this.mainPhase();
     if (next === 'battle') {
