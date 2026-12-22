@@ -43,6 +43,7 @@ float mTextRing(vec2 p) {
   float i = bx(p, TO + vec4(3.9, 3.9, -3.9, -3.9)); vec2 q = min(p - TO.xy, TO.zw - p);
   return bx(p, TO) * max(1. - i, sat((8.7 - max(q.x, q.y)) / uPx + .5));
 }
+float aw(vec2 p) { return bx(p, AI + vec4(-1., -1., 1., 1.) * uPx); }
 float mAttr(vec2 p) { return sat((AT.z - length(p - AT.xy)) / uPx + .5); }
 // arcobaleno pastello: 0 giallo, .13 verde, .3 ciano, .48 blu, .7 magenta, .78 rosa, .89 pesca
 vec3 pal(float u) {
@@ -64,13 +65,15 @@ float rope(vec2 p, float pitch, float k) {
   return smoothstep(.5 - k, .5 + k, a);
 }
 float lod(float pitch, float px) { return max(pitch, px * uPx); }
+// quando una riga occupa pochi pixel il contrasto cala, così la trama resta un velo fine e non "sgrana"
+float crisp(float pitch) { return mix(.60, 1., smoothstep(2.5, 5.6, pitch / uPx)); }
 // puntini luminosi: x = forza, y = caso
 vec2 specks(vec2 p, float cell, float prob, float rmin, float rmax) {
   vec2 g = floor(p / cell), o = vec2(0.); float best = 0.;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 c = g + vec2(float(i), float(j)), h = h2(c + 13.7); float k = h1(c * 1.7 + 5.1); if (k > prob) continue;
     float r = mix(rmin, rmax, h1(c + 91.3) * h1(c + 41.7)); float d = length(p - (c + .15 + .7 * h) * cell);
-    float a = sat((r - d) / max(uPx, .8) + .5); if (a > best) { best = a; o = vec2(a, h.x); }
+    float a = 1. - smoothstep(max(0., r - .85 * uPx), r + .95 * uPx, d); if (a > best) { best = a; o = vec2(a, h.x); }
   }
   return o;
 }
@@ -102,17 +105,18 @@ SH.sr = BANDS + `
 vec4 fx(vec2 p) { return pm(pal(p.x / 635. - f / 75. + .15), bands(p.x + p.y) * bx(p, AI)); }`;
 SH.ur = SH.sr;
 
-// SHATTERFOIL: schegge grandi e irregolari su tutta la carta, ognuna si accende e si spegne cambiando colore
+// SHATTERFOIL: schegge di vetro irregolari su tutta la carta; ognuna si accende, passa da rosa a viola a ciano e si spegne
 SH.shr = `
 vec4 one(vec2 p) {
-  vec4 t = texture2D(uTex, p / SZ); float an = t.b * 6.2832; float g = dot(p, vec2(cos(an), sin(an)));
-  float th = 6.2832 * (f / 75. + t.r + g * .0021); float a = .57 * max(0., (cos(th) + .5) / 1.5);
-  vec3 c = mix(pal(t.g - f / 75. - g * .0013), vec3(1.), .20);
+  vec4 t = texture2D(uTex, p / SZ); float an = t.b * 6.2832; float g = dot(p - SZ * .5, vec2(cos(an), sin(an)));
+  float dl = fract(f / 75. + t.r + g * .0026 + .5) - .5, a = .58 * max(0., (cos(6.2832 * dl) + .5) / 1.5);
+  vec3 c = mix(pal(.52 - dl * .92 + (t.g - .5) * .46 + .20 * (p.x / SZ.x - .5) - .10 * (p.y / SZ.y - .5)), vec3(1.), .17);
   return pm(c, a);
 }
 vec4 fx(vec2 p) { float o = uPx * .25; return (one(p + vec2(o, o * .5)) + one(p + vec2(-o * .5, o)) + one(p - vec2(o, o * .5)) + one(p - vec2(-o * .5, o))) * .25; }`;
 
-// STARFOIL: centinaia di stelline a quattro punte che brillano ognuna per conto suo
+// STARFOIL: centinaia di stelline a quattro punte, sottili e allungate, che brillano ognuna per conto suo;
+// da spente restano come sagome scure
 SH.stf = `
 vec3 spal(float w) {
   w = fract(w); vec3 c = vec3(.985, 1., .60);
@@ -124,16 +128,20 @@ vec4 stars(vec2 p, float cell, float prob, float hmin, float hmax, float seed) {
   vec2 g = floor(p / cell); vec4 o = vec4(0.);
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 c = g + vec2(float(i), float(j)); if (h1(c + seed) > prob) continue;
-    vec2 h = h2(c * 1.3 + seed), q = (c + h) * cell; float hy = mix(hmin, hmax, pow(h1(c * 2.1 + seed + 3.), 1.6));
-    vec2 d = abs(p - q); float hx = hy * (.56 + .16 * h.y); if (d.x > hx || d.y > hy) continue;
-    float z = 1. - pow(d.x / hx, .56) - pow(d.y / hy, .56); if (z <= 0.) continue;
-    float dl = (fract(f / 75. + h1(c * 3.7 + seed + 8.)) - .5) * 75.; float k = abs(dl) < 27. ? cos(1.5708 * dl / 27.) : 0.;
-    float a = sat(z * hy / (uPx * 1.5)) * (.13 + .87 * k * k);
-    o = ov(o, pm(spal(.425 - .00103 * q.x + .00066 * q.y + (h.x - .5) * .09 + dl / 75.), a));
+    vec2 h = h2(c * 1.3 + seed), q = (c + h) * cell; float hy = max(mix(hmin, hmax, pow(h1(c * 2.1 + seed + 3.), 1.5)), 2.5 * uPx);
+    vec2 d = abs(p - q); float hx = hy * (.58 + .20 * h.y); if (d.x > hx || d.y > hy) continue;
+    float z = 1. - pow(d.x / hx, .49) - pow(d.y / hy, .49);
+    // le più grandi hanno anche quattro raggi corti in diagonale
+    if (hy > 11.) { vec2 e = vec2(d.x + d.y, abs(d.x - d.y)) / (hy * .62); z = max(z, .8 * (1. - pow(min(e.x, 1.), .6) - pow(min(e.y * 1.6, 1.), .6))); }
+    if (z <= 0.) continue;
+    float dl = (fract(f / 75. + h1(c * 3.7 + seed + 8.)) - .5) * 75.; float k = abs(dl) < 27. ? cos(1.5708 * dl / 27.) : 0.; k *= k;
+    float a = sat(z * hy / (uPx * 1.15)) * (.15 + .85 * k);
+    vec3 sc = spal(.425 - .00103 * q.x + .00066 * q.y + (h.x - .5) * .09 + dl / 75.) * smoothstep(-.12, .5, k);
+    o = ov(o, pm(sc, a));
   }
   return o;
 }
-vec4 fx(vec2 p) { return ov(stars(p, 17.5, .60, 3.6, 8.5, 21.), stars(p, 30., .50, 8.5, 18.5, 57.)); }`;
+vec4 fx(vec2 p) { return ov(stars(p, max(19., 5. * uPx), .68, 5.5, 12.5, 21.), stars(p, max(31., 8. * uPx), .45, 11., 23., 57.)); }`;
 
 // SEGRETA: trama fittissima in diagonale con puntini, scoperta da un riflesso che attraversa l'immagine e sfuma
 SH.scr = `
@@ -141,32 +149,36 @@ float ev(float s, float L, float W) { float d = (L - s) / W; if (d > 1. || d < -
 vec4 fx(vec2 p) {
   float m = bx(p, AI); if (m <= 0.) return vec4(0.);
   float s = p.x + p.y, e = max(ev(s, 38. * f - 142., 760.), ev(s, 34. * (f - 42.) + 385., 459.)); if (e <= 0.) return vec4(0.);
-  float pt = lod(4.6, 2.7), t = rope(p, pt, .34); vec2 k = specks(p, max(12.5, 4.5 * uPx), .42, .5, 2.3);
-  vec3 c = mix(pal(p.x / 635. - f / 75. + .15), vec3(1.), .8 * k.x);
-  return pm(c, .96 * e * m * max(.13 + .82 * t, k.x));
+  float pt = lod(4.6, 2.7), t = mix(.62, rope(p, pt, .50), crisp(pt)); vec2 k = specks(p, max(9.5, 4.2 * uPx), .55, .7, 2.7);
+  vec3 c = mix(pal(p.x / 635. - f / 75. + .15), vec3(1.), .80 * k.x);
+  return pm(c, .94 * e * m * max(.16 + .82 * t, k.x));
 }`;
 
 // PRISMATICA: colonnine di pastiglie e pallini su tutta la carta, scoperte da due passate (da sinistra e dall'alto)
 SH.pr = `
-float gap(float c, float j) { return step(h1(vec2(c, j) + 3.3), .46); }
+// ogni colonna alterna file di pallini e pastiglie lunghe: 1 = qui la pastiglia si stacca
+float gap(float c, float j) {
+  float o = floor(h1(vec2(c, 9.)) * 7.), k = floor((j + o) / 3.), m = mod(j + o, 3.);
+  if (h1(vec2(c, k) + 3.3) < .36) return 1.;
+  return m < .5 && h1(vec2(k, c) + 8.8) < .62 ? 1. : 0.;
+}
 float pills(vec2 p, float pt) {
-  float c = floor(p.x / pt), x = (fract(p.x / pt) - .5) * pt, H = pt * .92, y = p.y + h1(vec2(c, 7.)) * H, j = floor(y / H);
-  float a = j, b = j + 1.;
-  if (gap(c, a) < .5) { a -= 1.; if (gap(c, a) < .5) { a -= 1.; if (gap(c, a) < .5) a -= 1.; } }
-  if (gap(c, b) < .5) { b += 1.; if (gap(c, b) < .5) { b += 1.; if (gap(c, b) < .5) b += 1.; } }
-  float r = pt * .315, g = pt * .14, y0 = a * H + g + r, y1 = b * H - g - r; y1 = max(y0, y1);
-  return sat((r - length(vec2(x, y - clamp(y, y0, y1)))) / max(uPx, .9) + .5);
+  float c = floor(p.x / pt), x = (fract(p.x / pt) - .5) * pt, H = pt * .84, y = p.y + h1(vec2(c, 7.)) * H, j = floor(y / H), a = j, b = j + 1.;
+  for (int i = 0; i < 6; i++) { if (gap(c, a) > .5) break; a -= 1.; }
+  for (int i = 0; i < 6; i++) { if (gap(c, b) > .5) break; b += 1.; }
+  float r = pt * .345, g = pt * .075, y0 = a * H + g + r, y1 = max(y0, b * H - g - r);
+  float d = r - length(vec2(x, y - clamp(y, y0, y1))), w = max(uPx, .9); return smoothstep(-.75 * w, .75 * w, d);
 }
 float w1(float d, float D) { if (d < -1. || d > D) return 0.; float c = cos(1.5708 * max(d, 0.) / D); return c * c; }
 vec4 fx(vec2 p) {
-  float m = bx(p, FR + vec4(1.)*vec4(-.5,-.5,.5,.5)) * (1. - mArtRing(p)) * (1. - mTextRing(p) * .9); if (m <= 0.) return vec4(0.);
+  float m = bx(p, FR) * (1. - mArtRing(p)) * (1. - mTextRing(p) * .9); if (m <= 0.) return vec4(0.);
   float A, B, u;
   if (f < 44.) { float la = 30. * f - 205., lb = 44.5 * f - 345.;
     A = w1((la - p.x) / 30., 24.) * edge(la - p.x); B = w1((lb - p.y) / 44.5, 24.) * sat((lb - p.y) / 9. + .5); u = p.x / 842. - f / 75. + .23; }
   else { float la = 45. + 36. * (f - 46.), lb = 200. + 42. * (f - 50.);
     A = w1((la - p.x) / 36., 15.) * edge(la - p.x); B = w1((lb - p.y) / 42., 14.6) * sat((lb - p.y) / 9. + .5); u = p.x / 842. - f * .0189 + .664; }
   if (A + B <= 0.) return vec4(0.);
-  float t = pills(p, lod(8.05, 3.6));
+  float pt = lod(8., 3.6), t = pills(p, pt); t = mix(.5, t, crisp(pt * .62));
   float a = .98 * max(A * t, B * (1. - t));
   a *= mix(1., .60, bx(p, vec4(27., 27., 394., 69.))) * mix(1., .30, bx(p, TO + vec4(3.9, 3.9, -3.9, -3.9)));
   return pm(pal(u), a * m);
@@ -187,13 +199,13 @@ float rings(vec2 p, float pt) {
 }
 vec4 fx(vec2 p) {
   float art = bx(p, AO), bd = max(mBorder(p), mTextRing(p)), m = max(art, bd); if (m <= 0.) return vec4(0.);
-  float L = rings(p, lod(3.75, 3.0)); vec4 o = pm(vec3(.012, .01, .02), .42 * L * m);
+  float pt = lod(3.75, 2.9), L = mix(.5, smoothstep(.12, .88, rings(p, pt)), crisp(pt)); vec4 o = pm(vec3(.012, .01, .02), .43 * L * m);
   vec2 d = p - vec2(210.4, 271.8); float a = degrees(atan(-d.y, d.x)), th = mod(9.6 * f - 90. - a, 180.);
   float I = f < 8.2 || f > 60.2 ? 0. : pow(sin(PI * (f - 8.2) / 52.), .62);
   float fan = pow(sat(1. - th / 108.), 1.2) * sat(th * length(d) * .0175 / (uPx * 1.6) + .3);
   vec3 col = mix(vec3(.80, .66, .22), vec3(.995, .995, .50), I);
-  o = ov(o, pm(col, I * fan * (.16 + .68 * L) * art));
-  return ov(o, pm(vec3(.42, .39, .15), I * fan * (.10 + .42 * L) * bd));
+  o = ov(o, pm(col, I * fan * (.36 + .47 * L) * art));
+  return ov(o, pm(vec3(.46, .43, .16), I * fan * (.12 + .42 * L) * bd));
 }`;
 
 // GOLD: cornice, listello dell'immagine e riquadro del testo in oro; fasce d'oro chiaro in diagonale
@@ -201,13 +213,13 @@ SH.gr = BANDS + `
 vec4 fx(vec2 p) {
   float b = mBorder(p), ar = mArtRing(p), tr = mTextRing(p), ai = bx(p, AI); float s = p.x + p.y, g = bands(s);
   vec3 gc = mix(vec3(.945, .80, .41), vec3(.99, 1., .755), .5 + .5 * cos(6.2832 * (p.x / 318. - f / 75. - .637)));
-  vec4 o = pm(gc, g * ai);
+  vec4 o = pm(gc, g * aw(p));
   vec2 q = min(p, SZ - p) / vec2(14.8, 14.5); float e = sat(min(q.x, q.y)), side = q.x < q.y ? p.y : p.x + 700.;
   float n = .6 * ns(vec2(side * .024, 5.)) + .4 * ns(vec2(side * .07, 11.));
-  vec3 m = mix(vec3(.78, .575, .085), vec3(.33, .225, .02), pow(e, 1.25)) * (.62 + .78 * n); m += vec3(.16, .13, .05) * smoothstep(.12, 0., e); m *= 1. - .5 * smoothstep(.86, .97, e);
+  vec3 m = mix(vec3(.69, .53, .155), vec3(.315, .225, .045), pow(e, 1.1)) * (.66 + .62 * n); m += vec3(.15, .12, .05) * smoothstep(.12, 0., e); m *= 1. - .5 * smoothstep(.86, .97, e);
   o = ov(o, pm(mix(m, gc * 1.02, g * .95), b));
   vec2 aq = min(p - AO.xy, AO.zw - p); float ae = sat(min(aq.x, aq.y) / 6.4); bool tl = min(p.x - AO.x, p.y - AO.y) < min(AO.z - p.x, AO.w - p.y);
-  vec3 am = (tl ? mix(vec3(.90, .69, .13), vec3(.74, .54, .07), ae) : mix(vec3(.55, .38, .05), vec3(.74, .53, .09), ae)) * (.88 + .24 * ns(p * .05));
+  vec3 am = (tl ? mix(vec3(.88, .69, .20), vec3(.66, .49, .11), ae) : mix(vec3(.47, .34, .07), vec3(.66, .49, .13), ae)) * (.88 + .24 * ns(p * .05));
   o = ov(o, pm(mix(am, gc, g * .95), ar));
   float w = .5 + .5 * sin((p.x + p.y) * 1.1); vec3 tm = mix(vec3(.60, .36, .04), vec3(.86, .60, .13), w);
   return ov(o, pm(mix(tm, gc, g * .95), tr * .96));
@@ -231,90 +243,109 @@ vec3 hue(float h, float s) { return mix(vec3(1.), sat(abs(mod(h * 6. + vec3(0., 
 float tail(float s, float L, float W) { float d = (s - L) / W; if (d < -.02 || d > 1.) return 0.; float c = cos(1.5708 * max(d, 0.)); return c * c * edge(s - L); }
 vec4 fx(vec2 p) {
   float ai = bx(p, AI), b = mBorder(p), ar = mArtRing(p), tr = mTextRing(p); if (ai + b + ar + tr <= 0.) return vec4(0.);
-  float t = rope(p, lod(4.15, 2.6), .22), T = 6.2832 * f / 75.; vec2 mv = vec2(cos(T), sin(T)); vec4 o = vec4(0.);
+  float pt = lod(4.15, 2.6), t = mix(.68, smoothstep(.08, .66, rope(p, pt, .5)), crisp(pt)), T = 6.2832 * f / 75.; vec2 mv = vec2(cos(T), sin(T)); vec4 o = vec4(0.);
   if (ai > 0.) {
-    vec2 d = p - vec2(210.4, 271.8); float r = length(d);
-    float n = fb(p * .0085 + mv * .55 + 4.), n2 = ns(p * .011 - mv * .5 + 21.);
-    float B = sat(r / 185.) * sat(1.75 * n - .12), s = p.x + p.y;
+    vec2 d = p - vec2(210.4, 271.8); float r = length(d), s = p.x + p.y;
+    // velo fermo: trasparente al centro, più denso agli angoli, con macchie scure colorate che si spostano piano
+    float n = smoothstep(.30, .74, fb(p * .0078 + mv * .55 + 4.)), B = sat(r / 175.) * mix(.30, 1., n);
+    vec3 tint = hue(.667 + f / 75. + (ns(p * .010 - mv * .5 + 21.) - .5) * .12, 1.);
+    vec3 c = mix(tint * .42 + .16, vec3(.80, .81, .84), smoothstep(.05, .80, n));
+    vec4 v1 = pm(c * mix(.36, 1., t), .46 * B);
+    // lampo: bordo bianco netto, poi le stesse macchie colorate a piena forza, poi sfuma
     float w = max(tail(s, 778. - 45.1 * (f - 10.), 270.), tail(s, 786. - 52. * (f - 49.2), 270.));
-    vec3 c = hue(.667 + f / 75. + (n2 - .5) * .16, .42 * sat(1.5 - 1.3 * B) + .10) * (.35 + .75 * sat(B * 1.7));
-    c = mix(c, vec3(1.), sat(w * w * 1.25 - .25) * sat(.15 + 1.5 * B));
-    vec3 dk = c * .22 + vec3(.02, .02, .035);
-    o = pm(mix(dk, c, t), max(.62 * B, w * .985) * ai);
+    float q = n * .75 + w * w * .55; vec3 cw = mix(tint * .20 + .06, tint * .26 + .50, smoothstep(.04, .52, q)); cw = mix(cw, vec3(.97), smoothstep(.42, 1.02, q));
+    o = ov(v1, pm(cw * mix(.30, 1., t), .985 * sqrt(w)));
+    o *= ai;
   }
   float m = max(b, max(ar, tr)); if (m > 0.) {
-    float n = fb(p * .010 + mv * .7 + 40.), k = ns(p * .0062 - mv * .6 + 9.), a = b > 0. ? sat(.30 + 1.25 * n) : .92;
-    float wh = smoothstep(.45, .72, k + .18 * sin(T * 2. - (p.x - p.y) * .012));
-    vec3 c = mix(hue(f / 75. + p.y * .00028 + (n - .5) * .12, .40), vec3(1.), wh);
-    o = ov(o, pm(mix(c * .20 + vec3(.02, .02, .03), c, t), m * a));
+    // argento bianco che scorre; dove non è bianco resta una tinta tenue e mezza trasparente
+    float n = fb(p * .0105 + mv * .7 + 40.), k = ns(p * .0062 - mv * .6 + 9.);
+    float wh = smoothstep(.40, .74, .62 * k + .38 * n + .13 * sin(T * 2. - (p.x - p.y) * .011));
+    vec3 c = mix(hue(f / 75. + p.y * .00028 + (n - .5) * .10, .40), vec3(.97), wh);
+    float a = b > 0. ? mix(.34 + .30 * n, .95, wh) : mix(.34, .80, wh);
+    o = ov(o, pm(c * mix(.16, 1., t), m * a));
   }
   return o;
 }`;
 
 // ANNIVERSARY: righine verticali e brillantini su un velo iridescente, scoperto da due passate; stella nel riquadro del testo
 SH.an = `
+// 1 sulle righine chiare, 0 dentro le cellette scure allungate
 float net(vec2 p, float pt) { float c = floor(p.x / pt), x = (fract(p.x / pt) - .5) * pt, H = pt * 1.45, y = (fract(p.y / H + h1(vec2(c, 4.)) ) - .5) * H;
-  vec2 q = abs(vec2(x, y)) - vec2(.0, .20 * H); float d = length(max(q, 0.)) - pt * .27; return sat(d / max(uPx, .9) + .5); }
+  vec2 q = abs(vec2(x, y)) - vec2(.0, .20 * H); float d = length(max(q, 0.)) - pt * .27, w = max(uPx, .9); return smoothstep(-.7 * w, .7 * w, d); }
 float w1(float d, float D) { if (d < -1. || d > D) return 0.; float c = cos(1.5708 * max(d, 0.) / D); return c * c; }
 float star4(vec2 p) { // stella a X nel riquadro del testo
   vec2 d = abs(p - vec2(210.2, 519.)); if (d.x > 124. || d.y > 56.) return 0.; bool up = p.y < 519.; vec2 tip = up ? vec2(98., 50.) : vec2(122., 53.);
   float e1 = (d.x - 36.) * tip.y - d.y * (tip.x - 36.), e2 = d.x * (tip.y - 17.) - (d.y - 17.) * tip.x;
   return sat(-e1 / length(vec2(tip.y, tip.x - 36.)) / uPx + .5) * sat(e2 / length(vec2(tip.y - 17., tip.x)) / uPx + .5);
 }
+// riflessi d'argento: bianco, giallo pallido, pesca, rosa acceso, viola grigio, acciaio, azzurro, bianco
+vec3 silk(float w) {
+  w = fract(w); vec3 c = vec3(1.); c = mix(c, vec3(1., .985, .64), st(.02, .10, w)); c = mix(c, vec3(.985, .76, .50), st(.10, .19, w)); c = mix(c, vec3(.89, .40, .62), st(.19, .29, w));
+  c = mix(c, vec3(.47, .38, .55), st(.29, .41, w)); c = mix(c, vec3(.40, .42, .62), st(.41, .53, w)); c = mix(c, vec3(.44, .80, .92), st(.53, .65, w)); c = mix(c, vec3(.70, .97, .99), st(.65, .77, w));
+  return mix(c, vec3(1.), st(.77, .88, w));
+}
+// luce iridescente: dove è scura è anche trasparente, così resta sempre un velo chiaro
+vec4 film(float w, float k) { vec3 c = silk(w); float l = max(c.r, max(c.g, c.b)); return vec4(c * l, l * l) * k; }
 vec4 fx(vec2 p) {
   float b = mBorder(p), ai = bx(p, AI), ar = mArtRing(p), tr = mTextRing(p), at = mAttr(p), sr = bx(p, TO + vec4(3.9, 3.9, -3.9, -3.9)) * star4(p);
   if (b + ai + ar + tr + at + sr <= 0.) return vec4(0.);
-  float T = 6.2832 * f / 75., pt = lod(5.05, 2.7), t = net(p, pt); vec2 mv = vec2(cos(T), sin(T)); vec4 o = vec4(0.);
-  vec2 k = specks(p, max(10.5, 4. * uPx), .55, .45, 1.9); float tw = .45 + .55 * sin(T * 3. + k.y * 40.);
-  vec3 kc = k.y > .82 ? vec3(1., .45, .95) : k.y < .12 ? vec3(.5, 1., 1.) : vec3(1.);
+  float T = 6.2832 * f / 75., pt = lod(5.05, 2.7), t = mix(.6, net(p, pt), crisp(pt)); vec2 mv = vec2(cos(T), sin(T)); vec4 o = vec4(0.);
+  vec2 k = specks(p, max(9., 3.8 * uPx), .62, .5, 1.75); float tw = .5 + .5 * sin(T * 3. + k.y * 40.);
+  vec3 kc = k.y > .85 ? vec3(1., .45, .95) : k.y < .10 ? vec3(.5, 1., 1.) : vec3(1.);
   if (ai > 0.) {
     float A, B; if (f < 34.3) { float la = 30.5 * f + 8., lb = 47. * f - 180.; A = w1((la - p.x) / 30.5, 34.) * edge(la - p.x); B = w1((lb - p.y) / 47., 33.) * sat((lb - p.y) / 16. + .5); }
     else { float la = 31. * (f - 36.) + 98., lb = 48. * (f - 38.) + 190.; float x = p.x, od = 1. - edge(la - x);
       A = max(w1((la - x) / 31., 31.) * edge(la - x), w1((30.5 * f + 8. - x) / 30.5, 34.) * od); B = max(w1((lb - p.y) / 48., 29.) * sat((lb - p.y) / 16. + .5), w1((47. * f - 180. - p.y) / 47., 33.) * step(lb, p.y)); }
-    float an = -.35 + .75 * sin(T + .6); vec2 d = p - vec2(210.4, 271.8);
-    float w = .5 - dot(d, vec2(cos(an), sin(an))) / 330. + .55 * (fb(p * .0052 + mv * .35 + 2.) - .5) + .00000145 * d.y * d.y * d.x * .6 + 2. * f / 75.;
-    vec3 c = holo(w, .95); float l = dot(c, vec3(.3, .5, .2)); c = mix(vec3(.60, .57, .68), c, .70) + .06;
-    float a = max(A * t, B * (.55 + .45 * (1. - t))) * (.40 + .36 * l);
-    o = pm(min(c, 1.), a * ai); o = ov(o, pm(kc, k.x * (.35 + .6 * tw) * ai));
+    float an = -.80 + .42 * sin(T + .6); vec2 d = p - vec2(210.4, 271.8);
+    float w = .30 - dot(d, vec2(cos(an), sin(an))) / 385. + dot(d, d) * .0000042 + .22 * (fb(p * .0052 + mv * .35 + 2.) - .5) + 2. * f / 75.;
+    o = film(w, max(A * t, B * (.52 + .40 * (1. - t))) * .80 * ai); o = ov(o, pm(kc, k.x * (.40 + .6 * tw) * ai));
   }
   if (b > 0. || ar > 0. || tr > 0.) {
-    float w = p.y / 330. - p.x / 290. + 4. * f / 75. + .7 * (fb(p * .008 + mv * .3 + 11.) - .5); vec3 c = holo(w, .9);
-    c = mix(vec3(.45, .44, .53), c, .62); c = mix(c * .62, min(c * 1.28 + .05, 1.), t); if (b <= 0.) c = mix(c, vec3(.86, .87, .93), .35);
-    float m = max(b, max(ar, tr)); o = ov(o, pm(c, m)); if (b > 0.) o = ov(o, pm(kc, k.x * (.3 + .7 * tw) * b));
+    // cornice e listelli d'argento con riflessi pastello
+    float w = p.y / 330. - p.x / 300. + 4. * f / 75. + .55 * (fb(p * .008 + mv * .3 + 11.) - .5); vec3 c = silk(w);
+    c = mix(b > 0. ? vec3(.52, .50, .62) : vec3(.70, .71, .80), c, b > 0. ? .80 : .50); c *= mix(.68, 1.05, t);
+    float m = max(b, max(ar, tr)); o = ov(o, pm(min(c, 1.), m)); if (b > 0.) o = ov(o, pm(kc, k.x * (.4 + .6 * tw) * b));
   }
-  if (at > 0.) { vec3 c = holo(4. * f / 75. + (p.y - p.x) / 160., 1.); float l = dot(c, vec3(.33)); o = ov(o, pm(c, at * (.10 + .52 * l) * (.55 + .45 * t))); o = ov(o, pm(vec3(1.), k.x * tw * at)); }
-  if (sr > 0.) { vec3 c = holo(4. * f / 75. + (p.y - p.x) / 170., 1.); float l = dot(c, vec3(.33)); o = ov(o, pm(mix(c, vec3(1.), .1), sr * (.05 + .26 * l) * (.45 + .55 * t))); o = ov(o, pm(kc, k.x * tw * sr * .9)); }
+  if (at > 0.) { o = ov(o, film(4. * f / 75. + (p.y - p.x) / 160., at * .72 * (.45 + .55 * t))); o = ov(o, pm(vec3(1.), k.x * tw * at)); }
+  if (sr > 0.) { vec3 c = holo(4. * f / 75. + (p.y - p.x) / 170., 1.); float l = max(c.r, max(c.g, c.b)); o = ov(o, pm(mix(c / max(l, .3), vec3(1.), .12), sr * (.03 + .36 * l) * (.40 + .60 * t))); o = ov(o, pm(k.y > .5 ? vec3(1., .5, .85) : vec3(1.), k.x * tw * sr * .8)); }
   return o;
 }`;
 
 // COLLECTOR'S: cornici in arcobaleno liquido, griglia luminosa e veli di colore sull'immagine
 SH.cr = `
+// colori della cornice: bianco, giallo, arancio, vinaccia, viola scuro, acciaio, ciano, bianco
+vec3 liq(float w) {
+  w = fract(w); vec3 c = vec3(1.); c = mix(c, vec3(1., .985, .60), st(.03, .13, w)); c = mix(c, vec3(.995, .76, .28), st(.13, .23, w)); c = mix(c, vec3(.84, .38, .32), st(.23, .32, w));
+  c = mix(c, vec3(.55, .22, .44), st(.32, .41, w)); c = mix(c, vec3(.36, .30, .52), st(.41, .49, w)); c = mix(c, vec3(.42, .58, .74), st(.49, .58, w)); c = mix(c, vec3(.48, .89, .96), st(.58, .69, w));
+  return mix(c, vec3(1.), st(.69, .82, w));
+}
 vec3 marble(vec2 p, float k) {
   float T = 6.2832 * f / 125.; vec2 mv = vec2(cos(T), sin(T));
-  float n = fb(p * .0068 * k + mv * .32), n2 = fb(p * .0085 * k - mv * .38 + 31.);
-  float w = (p.y / 300. - p.x / 275.) * k + 4. * f / 125. + 1.5 * (n - .5);
-  float sp = .55 + 1.1 * n2; vec3 c = sat(.52 + .72 * cos(6.2832 * (vec3(w) + vec3(-.12, .10 * sin(n2 * 9. + T), .16) * sp)));
-  return .17 + .83 * c;
+  float n = fb(p * .0072 * k + mv * .32), n2 = ns(p * .0105 * k - mv * .45 + 31.);
+  float w = (p.y / 262. - p.x / 250.) * k + 4. * f / 125. + 1.45 * (n - .5); vec3 c = liq(w);
+  // qua e là il bianco vira al rosa e al lilla
+  float l = min(c.r, min(c.g, c.b)); return mix(c, vec3(.975, .60, .965), smoothstep(.56, .86, n2) * smoothstep(.45, .98, l) * .80);
 }
+vec3 tone(float h) { vec3 c = sat(abs(mod(h * 6. + vec3(0., 4., 2.), 6.) - 3.) - 1.); return mix(vec3(1.), c, .66); }
 vec4 fx(vec2 p) {
-  float b = mBorder(p), ai = bx(p, AI), ar = mArtRing(p), tr = mTextRing(p), at = mAttr(p); if (b + ai + ar + tr + at <= 0.) return vec4(0.);
+  float b = mBorder(p), ai = aw(p), ar = mArtRing(p), tr = mTextRing(p), at = mAttr(p); if (b + ai + ar + tr + at <= 0.) return vec4(0.);
   float T = 6.2832 * f / 125.; vec2 mv = vec2(cos(T), sin(T)); vec4 o = vec4(0.);
   if (ai > 0.) {
-    vec2 d = p - vec2(210.4, 271.8); float r = length(d) / 190., rr = smoothstep(.05, .95, r);
-    float an = atan(d.y, d.x), n = fb(p * .006 + mv * .5 + 5.);
+    vec2 d = p - vec2(210.4, 271.8); float r = length(d) / 190., rr = smoothstep(.06, .98, r), an = atan(d.y, d.x), n = fb(p * .0062 + mv * .5 + 5.);
     // velo di colore: tinte diverse attorno al centro, che girano piano
-    vec3 wc = holo(an / 6.2832 * 1. - 1. * f / 125. + .5 * n + r * .35, 1.25); wc = mix(wc, vec3(dot(wc, vec3(.33))), -.35);
-    o = pm(sat(wc), ai * rr * (.12 + .36 * n));
+    float h = an / 6.2832 - f / 125. + .55 * (n - .5) + .18 * r; vec3 wc = mix(tone(h), vec3(.95), smoothstep(.55, .80, ns(p * .008 - mv * .6 + 50.)) * .8);
+    o = pm(wc, ai * rr * (.24 + .42 * n));
     // griglia: righe con alone, accese a zone
-    float gp = 33.6; vec2 q = abs(fract((p - vec2(50.5 + 24.9, 112.3 + 25.)) / gp + .5) - .5) * gp; float gx = max(1.55, .62 * uPx);
-    vec2 l = exp(-q * q / (gx * gx * 1.15)); float g = max(l.x, l.y);
-    float z = fb(p * .0078 - mv * .75 + 17.), li = sat(rr * 1.25 - .12) * smoothstep(.22, .62, z + .16 * sin(an * 2. + 3. * T));
-    vec3 gc = holo(-an / 6.2832 * 2. + 2. * f / 125. + z * 1.6, .85); gc = mix(vec3(dot(gc, vec3(.33))), gc, .8) * .75 + .30;
-    o = ov(o, pm(min(gc, 1.), ai * g * (.10 * rr + .86 * li)));
+    float gp = 33.6; vec2 q = abs(fract((p - vec2(50.5 + 24.9, 112.3 + 25.)) / gp + .5) - .5) * gp; float gx = max(1.75, .70 * uPx);
+    vec2 l = exp(-pow(q / gx, vec2(2.4))); float g = max(l.x, l.y), hl = exp(-min(q.x, q.y) / 4.5) * .22;
+    float z = ns(p * .0085 - mv * .75 + 17.), li = sat(rr * 1.3 - .10) * smoothstep(.12, .62, z + .20 * sin(an * 2. + 3. * T));
+    vec3 gc = liq(-an / 6.2832 * 2. + 2. * f / 125. + z * 1.3); gc = sat(mix(gc, gc / max(max(gc.r, max(gc.g, gc.b)), .4), .75) + .06);
+    o = ov(o, pm(gc, ai * max(g, hl * li) * (.12 * rr + .88 * li)));
   }
-  if (b > 0.) { vec2 q = min(p, SZ - p) / vec2(14.8, 14.5); float e = min(q.x, q.y); vec3 c = marble(p, 1.); c *= 1. - .35 * smoothstep(.88, 1., e); o = ov(o, pm(c, b)); }
-  float m = max(ar, tr); if (m > 0.) o = ov(o, pm(min(marble(p + 140., 1.25) * .9 + .16, 1.), m));
-  if (at > 0.) { vec3 c = holo(5. * f / 125. + (p.y - p.x) / 170., 1.05); float l = dot(c, vec3(.34)); o = ov(o, pm(c, at * (.18 + .36 * l))); }
+  if (b > 0.) { vec2 q = min(p, SZ - p) / vec2(14.8, 14.5); float e = min(q.x, q.y); vec3 c = marble(p, 1.); c *= 1. - .38 * smoothstep(.86, 1., e); o = ov(o, pm(c, b)); }
+  float m = max(ar, tr); if (m > 0.) o = ov(o, pm(min(marble(p + 140., 1.25) * .88 + .15, 1.), m));
+  if (at > 0.) { vec3 c = liq(4. * f / 125. + (p.y - p.x) / 170.); float l = dot(c, vec3(.34)); o = ov(o, pm(c, at * (.10 + .42 * l * l))); }
   return o;
 }`;
 
@@ -322,31 +353,39 @@ const MAIN = `
 void main() { vec4 c = fx(vec2(v.x, 1. - v.y) * SZ); gl_FragColor = c; }`;
 const VERT = 'attribute vec2 a; varying vec2 v; void main() { v = a; gl_Position = vec4(a * 2. - 1., 0., 1.); }';
 
-// ---------- mappa delle schegge (Shatterfoil): poligoni irregolari sovrapposti, un valore piatto per scheggia ----------
+// ---------- mappa delle schegge (Shatterfoil) ----------
+// Si spacca il foglio in due con un taglio storto, poi ogni pezzo in due, e così via: restano triangoli, quadrilateri e
+// pentagoni di misure diverse, senza buchi. Un po' di schegge sopra le altre spezzano i tagli più lunghi.
 function shardMap(W, H) {
   let s = 20261222; const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  const out = new Uint8Array(W * H * 4), polys = [], cols = 8, rows = 12, cw = W / cols, ch = H / rows;
-  for (let j = -1; j <= rows; j++) for (let i = -1; i <= cols; i++) {
-    const cx = (i + .5 + (rnd() - .5) * .9) * cw, cy = (j + .5 + (rnd() - .5) * .9) * ch, n = 3 + Math.floor(rnd() * 3), R = cw * (.55 + rnd() * .55), a0 = rnd() * 6.283, sq = .55 + rnd() * .45, tilt = rnd() * 3.1416;
-    const pts = []; for (let k = 0; k < n; k++) { const a = a0 + (k + (rnd() - .5) * .55) / n * 6.283, x = Math.cos(a) * R * 1.25, y = Math.sin(a) * R * 1.25 * sq; pts.push([cx + x * Math.cos(tilt) - y * Math.sin(tilt), cy + x * Math.sin(tilt) + y * Math.cos(tilt)]); }
-    polys.push({ pts, v: [rnd() * 256 | 0, rnd() * 256 | 0, rnd() * 256 | 0], o: rnd() });
+  const out = new Uint8Array(W * H * 4), K = W / 421, leaves = [];
+  const area = p => { let a = 0; for (let i = 0; i < p.length; i++) { const [x, y] = p[i], [u, v] = p[(i + 1) % p.length]; a += x * v - u * y; } return Math.abs(a) / 2; };
+  const mid = p => [p.reduce((q, r) => q + r[0], 0) / p.length, p.reduce((q, r) => q + r[1], 0) / p.length];
+  const half = (p, c, nx, ny) => { // parte del poligono dal lato della normale
+    const q = [], d = p.map(([x, y]) => (x - c[0]) * nx + (y - c[1]) * ny);
+    for (let i = 0; i < p.length; i++) { const j = (i + 1) % p.length; if (d[i] >= 0) q.push(p[i]); if (d[i] * d[j] < 0) { const t = d[i] / (d[i] - d[j]); q.push([p[i][0] + (p[j][0] - p[i][0]) * t, p[i][1] + (p[j][1] - p[i][1]) * t]); } }
+    return q;
+  };
+  const crack = p => {
+    if (area(p) < K * K * (1050 + 3300 * rnd() * rnd()) || p.length < 3) { leaves.push(p); return; }
+    let best = 0, ang = 0; for (const a of p) for (const b of p) { const l = Math.hypot(a[0] - b[0], a[1] - b[1]); if (l > best) { best = l; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); } }
+    const m = mid(p), off = (rnd() - .5) * .34 * best, c = [m[0] + Math.cos(ang) * off, m[1] + Math.sin(ang) * off], k = ang + (rnd() - .5) * 1.75;
+    crack(half(p, c, Math.cos(k), Math.sin(k))); crack(half(p, c, -Math.cos(k), -Math.sin(k)));
+  };
+  crack([[-20, -20], [W + 20, -20], [W + 20, H + 20], [-20, H + 20]]);
+  for (let i = 0; i < 30; i++) { // schegge sopra le altre
+    const cx = rnd() * W, cy = rnd() * H, n = 3 + (rnd() * 2.6 | 0), R = K * (20 + 24 * rnd()), a0 = rnd() * 6.283, sq = .45 + rnd() * .5, tl = rnd() * 3.1416, p = [];
+    for (let k = 0; k < n; k++) { const a = a0 + (k + (rnd() - .5) * .6) / n * 6.283, x = Math.cos(a) * R * 1.2, y = Math.sin(a) * R * 1.2 * sq; p.push([cx + x * Math.cos(tl) - y * Math.sin(tl), cy + x * Math.sin(tl) + y * Math.cos(tl)]); }
+    leaves.push(p);
   }
-  polys.sort((a, b) => a.o - b.o);
-  // fondo: ogni punto prende la scheggia dal centro più vicino, così non restano buchi
-  const cen = polys.map(p => [p.pts.reduce((q, r) => q + r[0], 0) / p.pts.length, p.pts.reduce((q, r) => q + r[1], 0) / p.pts.length]);
-  const idx = new Int16Array(W * H).fill(-1);
-  polys.forEach((p, id) => {
-    let x0 = W, x1 = 0, y0 = H, y1 = 0; for (const [x, y] of p.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0); x1 = Math.min(W - 1, Math.ceil(x1)); y1 = Math.min(H - 1, Math.ceil(y1)); const n = p.pts.length;
+  for (const p of leaves) {
+    const v = [rnd() * 256 | 0, rnd() * 256 | 0, rnd() * 256 | 0], n = p.length; let x0 = W, x1 = 0, y0 = H, y1 = 0, sg = 0;
+    for (let i = 0; i < n; i++) { const [x, y] = p[i], [u, w] = p[(i + 1) % n]; sg += x * w - u * y; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0); x1 = Math.min(W - 1, Math.ceil(x1)); y1 = Math.min(H - 1, Math.ceil(y1)); sg = sg < 0 ? -1 : 1;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      let ok = true; for (let k = 0; k < n && ok; k++) { const a = p.pts[k], b = p.pts[(k + 1) % n]; if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) < 0) ok = false; }
-      if (ok) idx[y * W + x] = id;
+      let ok = true; for (let k = 0; k < n && ok; k++) { const a = p[k], b = p[(k + 1) % n]; if (sg * ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) < 0) ok = false; }
+      if (ok) { const q = (y * W + x) * 4; out[q] = v[0]; out[q + 1] = v[1]; out[q + 2] = v[2]; out[q + 3] = 255; }
     }
-  });
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let id = idx[y * W + x];
-    if (id < 0) { let bd = 1e9; for (let k = 0; k < cen.length; k++) { const dx = cen[k][0] - x, dy = cen[k][1] - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; id = k; } } const v = polys[id].v, q = (y * W + x) * 4; out[q] = v[2]; out[q + 1] = v[0]; out[q + 2] = v[1]; out[q + 3] = 255; continue; }
-    const v = polys[id].v, q = (y * W + x) * 4; out[q] = v[0]; out[q + 1] = v[1]; out[q + 2] = v[2]; out[q + 3] = 255;
   }
   return out;
 }
