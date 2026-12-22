@@ -153,8 +153,10 @@ export class RoomCore {
     return false;
   }
   // rarità delle carte: le proprie tutte, dell'avversario solo quelle già viste (se no si capirebbe cosa ha nel mazzo)
-  rarFor(seats, seen = '') {
-    return this.d.players.map((p, i) => { const r = (p.deck && p.deck.rar) || {}; return seats.includes(i) ? r : Object.fromEntries(Object.entries(r).filter(([k]) => seen.includes(`"code":"${k}"`))); });
+  rarFor(seats, shown) {
+    const seen = [new Set(), new Set()], walk = o => { if (!o || typeof o !== 'object') return; const p = o.owner ?? o.p; if (o.code && seen[p]) seen[p].add(o.code); for (const v of Object.values(o)) walk(v); };
+    walk(shown);
+    return this.d.players.map((p, i) => { const r = (p.deck && p.deck.rar) || {}; return seats.includes(i) ? r : Object.fromEntries(Object.entries(r).filter(([k]) => seen[i].has(k))); });
   }
   viewsFor(userId, withFrames) {
     const seats = this.seatsOf(userId);
@@ -163,7 +165,7 @@ export class RoomCore {
     const views = seats.map(s => this.duel.view(s));
     const out = { ...base, seats, views, n: this.duel.actions.length };
     if (withFrames && this.frames.length) out.frames = seats.map(s => this.frames.map(f => f[s]));
-    out.rar = this.rarFor(seats, JSON.stringify([out.views, out.frames]));
+    out.rar = this.rarFor(seats, [out.views, out.frames]);
     return out;
   }
   summary() { return { code: this.d.code, status: this.d.status, solo: this.d.solo, format: this.d.format, score: this.d.score, players: this.names, host: this.d.players[0] && this.d.players[0].id, created: this.d.created, members: this.members(), left: this.d.left }; }

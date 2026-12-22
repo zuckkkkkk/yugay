@@ -1,5 +1,7 @@
 // Prove di regole su situazioni preparate a mano. uso: node strumenti/scenari.mjs
 import { Duel, DECK_TELETUBBYLANDIA } from '../public/shared/engine.mjs';
+import { RoomCore } from '../public/shared/room.mjs';
+import { STARTER } from '../public/shared/decks.mjs';
 let fails = 0;
 function setup(seed = 5) {
   const d = new Duel({ seed, names: ['T', 'O'], rv: 2 });
@@ -153,4 +155,19 @@ try {
   check('M: Parola Proibita sceglie il bersaglio', sawT, d);
   check('M: effetti annullati e mostro bloccato', d.isNegated(mon) && d.ppLocked(mon) && !d.canAttack(mon) && d.indestructibleByEffect(mon), d);
 } catch (e) { fails++; console.log('ERR M', e.message); }
+// N) rarità: ognuno vede tutte le proprie, dell'avversario solo quelle delle carte già comparse
+try {
+  const rar = Object.fromEntries([...new Set([...STARTER.main, ...STARTER.extra])].map(k => [k, 'gh'])), deck = { name: 'Prova', main: STARTER.main, extra: STARTER.extra, rar };
+  const room = RoomCore.create('AAAA', { id: 'a', name: 'A' }, false, 'single', deck); room.join({ id: 'b', name: 'B' }, deck);
+  const v0 = room.viewsFor('a'), n = Object.keys(rar).length;
+  check('N: all\'inizio si vedono solo le proprie rarità', Object.keys(v0.rar[0]).length === n && Object.keys(v0.rar[1]).length === 0, room.duel);
+  let ok = true, most = 0;
+  for (let i = 0; i < 160 && room.duel.pending; i++) {
+    const pr = room.duel.pending, first = pr.options && pr.options.find(o => o.k !== 'phase' && o.k !== 'pos');
+    room.duel.answer(pr.player, pr.type === 'select' ? pr.cards.slice(0, Math.max(pr.min, 1)).map(c => c.uid) : pr.type === 'setpick' ? pr.sets[0] : pr.type === 'zone' || pr.type === 'option' ? 0 : pr.type === 'idle' ? (i % 9 < 7 && first ? first : pr.options.find(o => o.k === 'phase') || pr.options[0]).id : pr.pass ? -1 : 0);
+    const s = room.viewsFor('a'), got = Object.keys(s.rar[1]), txt = JSON.stringify(s.views); most = Math.max(most, got.length);
+    if (got.length === n || got.some(k => !txt.includes(`"code":"${k}"`))) ok = false;
+  }
+  check('N: poi arrivano solo quelle delle carte viste (' + most + ' su ' + n + ')', ok && most > 0, room.duel);
+} catch (e) { fails++; console.log('ERR N', e.message); }
 console.log(fails ? fails + ' PROVE FALLITE' : 'Tutte le prove passate');
