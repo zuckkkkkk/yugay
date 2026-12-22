@@ -330,13 +330,13 @@ input { background: #0b102a; color: var(--txt); border: 1px solid var(--line); b
 .b-info, .b-deck, .b-list { background: #0a1030e6; border: 1px solid #ffffff2a; border-radius: 8px; min-height: 0; overflow: auto; }
 .b-info { padding: 10px; position: relative; }
 .bi-head { background: linear-gradient(90deg, #8b7a1f, #3d360d); padding: 6px 10px; border-radius: 4px; font-weight: 800; margin: -2px -2px 8px; }
-.bi-top { display: flex; gap: 10px; }
-.bi-top img { width: 46%; border-radius: 4px; box-shadow: 0 4px 14px #000a; }
-.bi-meta { font-size: .85em; color: #dfe4ff; display: flex; flex-direction: column; gap: 6px; }
+.bi-top { display: flex; flex-direction: column; gap: 8px; }
+.bi-top img { width: 100%; display: block; border-radius: 6px; box-shadow: 0 4px 14px #000a; }
+.bi-meta { font-size: .9em; color: #dfe4ff; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: #ffffff0d; border-radius: 6px; }
 .bi-cnt { font-size: 1.05em; }
-.bi-text { font-size: .86em; line-height: 1.35; max-height: 40vh; overflow: auto; }
+.bi-text { font-size: .9em; line-height: 1.4; }
 .bi-text p { margin: 6px 0; }
-.bi-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.bi-btns { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px -10px -10px; padding: 8px 10px 10px; position: sticky; bottom: -10px; z-index: 2; background: #0a1030; border-top: 1px solid #ffffff1a; }
 .bi-btns .btn { flex: 1; }
 .bi-close { display: none; }
 .b-deck { display: flex; flex-direction: column; }
@@ -367,6 +367,7 @@ input { background: #0b102a; color: var(--txt); border: 1px solid var(--line); b
   .b-cards { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .b-info { position: fixed; left: 8px; right: 8px; bottom: 8px; max-height: 70vh; z-index: 30; transform: translateY(110%); transition: transform .2s; box-shadow: 0 -10px 40px #000c; }
   .b-info.open { transform: none; }
+  .bi-top img { width: 62%; margin: 0 auto; }
   .bi-close { display: block; position: absolute; top: 6px; right: 8px; background: none; border: none; color: #fff; font-size: 1.3em; }
   .subhead .hbtns .btn { padding: 7px 10px; }
 }
