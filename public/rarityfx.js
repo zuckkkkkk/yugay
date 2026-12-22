@@ -247,14 +247,14 @@ vec4 fx(vec2 p) {
   if (ai > 0.) {
     vec2 d = p - vec2(210.4, 271.8); float r = length(d), s = p.x + p.y;
     // velo fermo: trasparente al centro, più denso agli angoli, con macchie scure colorate che si spostano piano
-    float n = smoothstep(.30, .74, fb(p * .0078 + mv * .55 + 4.)), B = sat(r / 175.) * mix(.30, 1., n);
+    float n = smoothstep(.22, .62, ns(p * .0066 + mv * .42 + 4.) * .8 + ns(p * .014 - mv * .3 + 9.) * .2), B = sat(r / 175.) * mix(.55, 1., n);
     vec3 tint = hue(.667 + f / 75. + (ns(p * .010 - mv * .5 + 21.) - .5) * .12, 1.);
-    vec3 c = mix(tint * .42 + .16, vec3(.80, .81, .84), smoothstep(.05, .80, n));
+    vec3 c = mix(tint * .30 + .24, vec3(.78, .79, .82), smoothstep(.0, .72, n));
     vec4 v1 = pm(c * mix(.36, 1., t), .46 * B);
     // lampo: bordo bianco netto, poi le stesse macchie colorate a piena forza, poi sfuma
     float w = max(tail(s, 778. - 45.1 * (f - 10.), 270.), tail(s, 786. - 52. * (f - 49.2), 270.));
-    float q = n * .75 + w * w * .55; vec3 cw = mix(tint * .20 + .06, tint * .26 + .50, smoothstep(.04, .52, q)); cw = mix(cw, vec3(.97), smoothstep(.42, 1.02, q));
-    o = ov(v1, pm(cw * mix(.30, 1., t), .985 * sqrt(w)));
+    float q = n * .80 + w * w * .50; vec3 cw = mix(tint * .34 + .12, tint * .30 + .54, smoothstep(.04, .46, q)); cw = mix(cw, vec3(.97), smoothstep(.46, 1.04, q));
+    o = ov(v1, pm(cw * mix(.30, 1., t), .985 * pow(w, .72)));
     o *= ai;
   }
   float m = max(b, max(ar, tr)); if (m > 0.) {
@@ -297,18 +297,18 @@ vec4 fx(vec2 p) {
     float A, B; if (f < 34.3) { float la = 30.5 * f + 8., lb = 47. * f - 180.; A = w1((la - p.x) / 30.5, 34.) * edge(la - p.x); B = w1((lb - p.y) / 47., 33.) * sat((lb - p.y) / 16. + .5); }
     else { float la = 31. * (f - 36.) + 98., lb = 48. * (f - 38.) + 190.; float x = p.x, od = 1. - edge(la - x);
       A = max(w1((la - x) / 31., 31.) * edge(la - x), w1((30.5 * f + 8. - x) / 30.5, 34.) * od); B = max(w1((lb - p.y) / 48., 29.) * sat((lb - p.y) / 16. + .5), w1((47. * f - 180. - p.y) / 47., 33.) * step(lb, p.y)); }
-    float an = -.80 + .42 * sin(T + .6); vec2 d = p - vec2(210.4, 271.8);
+    float an = -.78 + .16 * sin(T + .6); vec2 d = p - vec2(210.4, 271.8);
     float w = .30 - dot(d, vec2(cos(an), sin(an))) / 385. + dot(d, d) * .0000042 + .22 * (fb(p * .0052 + mv * .35 + 2.) - .5) + 2. * f / 75.;
     o = film(w, mix(.6 * max(A, .52 * B) + .37 * B, max(A * th, B * (.52 + .40 * (1. - th))), cr) * .80 * ai); o = ov(o, pm(kc, k.x * (.40 + .6 * tw) * ai));
   }
   if (b > 0. || ar > 0. || tr > 0.) {
     // cornice e listelli d'argento con riflessi pastello
     float w = p.y / 330. - p.x / 300. + 4. * f / 75. + .55 * (fb(p * .008 + mv * .3 + 11.) - .5); vec3 c = silk(w);
-    c = mix(b > 0. ? vec3(.40, .39, .50) : vec3(.68, .69, .79), c, b > 0. ? .74 : .50); c *= mix(.66, 1.04, t) * (b > 0. ? .90 : 1.);
+    c = b > 0. ? mix(vec3(.31, .33, .46), c, .22 + .72 * smoothstep(.34, .66, ns(p * .0125 - mv * .8 + 60.))) : mix(vec3(.66, .68, .79), c, .50); c *= mix(.64, 1.03, t);
     float m = max(b, max(ar, tr)); o = ov(o, pm(min(c, 1.), m)); if (b > 0.) o = ov(o, pm(kc, k.x * (.4 + .6 * tw) * b));
   }
   if (at > 0.) { o = ov(o, film(4. * f / 75. + (p.y - p.x) / 160., at * .72 * (.45 + .55 * t))); o = ov(o, pm(vec3(1.), k.x * tw * at)); }
-  if (sr > 0.) { vec3 c = holo(4. * f / 75. + (p.y - p.x) / 170., 1.); float l = max(c.r, max(c.g, c.b)); o = ov(o, pm(mix(c / max(l, .3), vec3(1.), .12), sr * (.03 + .36 * l) * (.40 + .60 * t))); o = ov(o, pm(k.y > .5 ? vec3(1., .5, .85) : vec3(1.), k.x * tw * sr * .8)); }
+  if (sr > 0.) { vec3 c = silk(4. * f / 75. + (p.y - p.x) / 170.); float l = max(c.r, max(c.g, c.b)); c = mix(c, c * c * c, .55); o = ov(o, pm(c / max(max(c.r, max(c.g, c.b)), .3), sr * (.02 + .34 * l * l) * (.40 + .60 * t))); o = ov(o, pm(k.y > .5 ? vec3(1., .5, .85) : vec3(1.), k.x * tw * sr * .8)); }
   return o;
 }`;
 
@@ -323,9 +323,9 @@ vec3 liq(float w) {
 vec3 marble(vec2 p, float k) {
   float T = 6.2832 * f / 125.; vec2 mv = vec2(cos(T), sin(T));
   float n = fb(p * .0072 * k + mv * .32), n2 = ns(p * .0105 * k - mv * .45 + 31.);
-  float w = (p.y / 262. - p.x / 250.) * k + 4. * f / 125. + 1.45 * (n - .5); vec3 c = liq(w);
+  float w = (p.y / 262. - p.x / 250.) * k + 4. * f / 125. + 1.20 * (n - .5); vec3 c = liq(w);
   // qua e là il bianco vira al rosa e al lilla
-  float l = min(c.r, min(c.g, c.b)); return mix(c, vec3(.975, .60, .965), smoothstep(.56, .86, n2) * smoothstep(.45, .98, l) * .80);
+  float l = min(c.r, min(c.g, c.b)); return mix(c, vec3(.975, .60, .965), smoothstep(.60, .90, n2) * smoothstep(.55, 1., l) * .62);
 }
 vec3 tone(float h) { vec3 c = sat(abs(mod(h * 6. + vec3(0., 4., 2.), 6.) - 3.) - 1.); return mix(vec3(1.), c, .66); }
 vec4 fx(vec2 p) {
@@ -339,9 +339,9 @@ vec4 fx(vec2 p) {
     // griglia: righe con alone, accese a zone
     float gp = 33.6; vec2 q = abs(fract((p - vec2(50.5 + 24.9, 112.3 + 25.)) / gp + .5) - .5) * gp; float gx = max(1.75, .62 * uPx);
     vec2 l = exp(-pow(q / gx, vec2(2.4))); float g = max(l.x, l.y), hl = exp(-min(q.x, q.y) / 4.5) * .22;
-    float z = ns(p * .0085 - mv * .75 + 17.), li = sat(rr * 1.3 - .10) * smoothstep(.12, .62, z + .20 * sin(an * 2. + 3. * T));
+    float z = ns(p * .0085 - mv * .75 + 17.), li = sat(rr * 1.35 - .10) * smoothstep(.26, .70, z + .17 * sin(an * 2. + 3. * T));
     vec3 gc = liq(-an / 6.2832 * 2. + 2. * f / 125. + z * 1.3); gc = sat(mix(gc, gc / max(max(gc.r, max(gc.g, gc.b)), .4), .75) + .06);
-    o = ov(o, pm(gc, ai * max(g, hl * li) * (.12 * rr + .88 * li) * mix(1., .55, smoothstep(1.6, 4.5, uPx))));
+    o = ov(o, pm(gc, ai * max(g, hl * li) * (.13 * rr + .87 * li) * mix(1., .55, smoothstep(1.6, 4.5, uPx))));
   }
   if (b > 0.) { vec2 q = min(p, SZ - p) / vec2(14.8, 14.5); float e = min(q.x, q.y); vec3 c = marble(p, 1.); c *= 1. - .38 * smoothstep(.86, 1., e); o = ov(o, pm(c, b)); }
   float m = max(ar, tr); if (m > 0.) o = ov(o, pm(min(marble(p + 140., 1.25) * .88 + .15, 1.), m));
@@ -378,13 +378,13 @@ function shardMap(W, H) {
     for (let k = 0; k < n; k++) { const a = a0 + (k + (rnd() - .5) * .6) / n * 6.283, x = Math.cos(a) * R * 1.2, y = Math.sin(a) * R * 1.2 * sq; p.push([cx + x * Math.cos(tl) - y * Math.sin(tl), cy + x * Math.sin(tl) + y * Math.cos(tl)]); }
     leaves.push(p);
   }
-  for (const p of leaves) {
-    const v = [rnd() * 256 | 0, rnd() * 256 | 0, rnd() * 256 | 0], n = p.length; let x0 = W, x1 = 0, y0 = H, y1 = 0, sg = 0;
-    for (let i = 0; i < n; i++) { const [x, y] = p[i], [u, w] = p[(i + 1) % n]; sg += x * w - u * y; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0); x1 = Math.min(W - 1, Math.ceil(x1)); y1 = Math.min(H - 1, Math.ceil(y1)); sg = sg < 0 ? -1 : 1;
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      let ok = true; for (let k = 0; k < n && ok; k++) { const a = p[k], b = p[(k + 1) % n]; if (sg * ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) < 0) ok = false; }
-      if (ok) { const q = (y * W + x) * 4; out[q] = v[0]; out[q + 1] = v[1]; out[q + 2] = v[2]; out[q + 3] = 255; }
+  const px = new Uint32Array(out.buffer);
+  for (const p of leaves) { // i pezzi sono convessi: per ogni riga basta sapere dove si entra e dove si esce
+    const v = (rnd() * 256 | 0) | (rnd() * 256 | 0) << 8 | (rnd() * 256 | 0) << 16 | 255 << 24, ys = p.map(q => q[1]), y1 = Math.min(H - 1, Math.ceil(Math.max(...ys)));
+    for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= y1; y++) {
+      let a = 1e9, b = -1e9;
+      for (let i = 0; i < p.length; i++) { const [x, t] = p[i], [u, w] = p[(i + 1) % p.length]; if ((t <= y) !== (w <= y)) { const c = x + (y - t) / (w - t) * (u - x); a = Math.min(a, c); b = Math.max(b, c); } }
+      if (b >= a) px.fill(v, y * W + Math.max(0, Math.ceil(a)), y * W + Math.min(W, Math.floor(b) + 1));
     }
   }
   return out;
@@ -407,16 +407,19 @@ function initGL() {
 }
 let shard = null;
 // Gli effetti si preparano in sottofondo (il browser li compila in parallelo): finché uno non è pronto torna null
-// e la carta resta normale per un attimo, senza bloccare il gioco. now = lo voglio subito, anche aspettando.
+// e la carta resta normale per un attimo, senza bloccare il gioco. Se ne avvia uno per giro (budget), così non c'è lo
+// scatto quando ne compaiono tanti insieme. now = lo voglio subito, anche aspettando.
+let budget = 0;
 function program(r, now) {
   const g = GL; let o = progs.get(r);
   if (!o) {
+    if (!now && budget-- <= 0) return null;
     const mk = (type, src) => { const s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); return s; }, p = g.createProgram();
     o = { p, sh: [mk(g.VERTEX_SHADER, VERT), mk(g.FRAGMENT_SHADER, COMMON + SH[r] + MAIN)], ok: false, bad: false }; progs.set(r, o);
-    for (const s of o.sh) g.attachShader(p, s); g.bindAttribLocation(p, 0, 'a'); g.linkProgram(p); if (!now && par) return null;
+    for (const s of o.sh) g.attachShader(p, s); g.bindAttribLocation(p, 0, 'a'); g.linkProgram(p); if (!now) return null;
   }
   if (o.ok) return o; if (o.bad) return null;
-  if (!now && par && !g.getProgramParameter(o.p, par.COMPLETION_STATUS_KHR)) return null;
+  if (!now && (par && !g.getProgramParameter(o.p, par.COMPLETION_STATUS_KHR) || budget-- <= 0)) return null;
   if (!g.getProgramParameter(o.p, g.LINK_STATUS)) { o.bad = true; console.error('rarità', r, g.getProgramInfoLog(o.p), g.getShaderInfoLog(o.sh[1])); return null; }
   o.px = g.getUniformLocation(o.p, 'uPx'); o.f = g.getUniformLocation(o.p, 'f'); o.ok = true; return o;
 }
@@ -449,7 +452,7 @@ function tick(now) {
   const due = now - last >= step; if (!due && !fresh) return;
   const t0 = performance.now(), ms = clock(), jobs = new Map(); let area = 0;
   for (const c of live) {
-    if (!c.isConnected) { if (now - (c._off = c._off || now) > 3000) drop(c); continue; } c._off = 0;
+    if (!c.isConnected) { if (now - (c._off = c._off || now) > 1000) { drop(c); c.width = c.height = 0; } continue; } c._off = 0;
     if (!due && !c._new) continue; if (!c._vis && !c._new) continue;
     const cw = c._cw || (c._cw = c.clientWidth); if (!cw) continue;
     const r = c._r, f = still ? POSE[r] : frameOf(r, ms), idle = still || isStill(r, f);
@@ -459,7 +462,7 @@ function tick(now) {
   }
   if (due) { last = now; fresh = false; } else fresh = false;
   if (!jobs.size) return;
-  if (initGL()) paint([...jobs.values()], area);
+  if (initGL()) { budget = 1; paint([...jobs.values()], area); }
   else { for (const c of live) { c.classList.add('nogl'); drop(c); } return; }
   // computer lento: meno fotogrammi al secondo, mai scatti nel gioco
   if (due) { const dt = Math.max(performance.now() - t0, (gap - 24) / 2); slow = slow * .9 + dt * .1; step = slow > 14 ? 1000 / 10 : slow > 7 ? 1000 / 15 : 1000 / 24; }
