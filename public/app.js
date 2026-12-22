@@ -440,6 +440,7 @@ function openPile(title, arr, actsBy, onlyActs) {
     const d = el('div', 'pc ' + (isMine(c) ? 'own' : 'foe')); const ce = cardEl(c.fd && !c.code ? null : c);
     const acts = (actsBy && actsBy.get(c.uid)) || [];
     if (acts.length) ce.classList.add('act');
+    const lc = el('span', 'loc', LOC_IC[c.loc] || '•'); lc.title = locName(c); d.append(lc);
     d.append(ce); d.append(el('span', '', c.code ? esc(short(CARDS[c.code].name)) : 'coperta'));
     if (c.code) {
       const br = el('div', 'pbtns');
@@ -611,7 +612,7 @@ function renderPrompt() {
     // carte raggruppate per posto, come nel gioco
     const groups = new Map(); for (const c of pr.cards) { const k = c.loc + ':' + c.owner; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
     for (const [, cs] of groups) {
-      const gr = el('div', 'mdgroup ' + (isMine(cs[0]) ? 'own' : 'foe')); gr.append(el('span', 'gname', (LOC_IC[cs[0].loc] || '') + esc(locName(cs[0]))));
+      const gr = el('div', 'mdgroup ' + (isMine(cs[0]) ? 'own' : 'foe')); gr.append(el('span', 'gname', '<i class="gic">' + (LOC_IC[cs[0].loc] || '') + '</i>' + esc(locName(cs[0])) + (isMine(cs[0]) ? ' (tuo)' : ' (avversario)')));
       for (const c of cs) {
         const t = mdTile(c);
         t.onclick = () => {
@@ -642,7 +643,7 @@ function renderPrompt() {
     };
     const groups = new Map(); for (const c of pr.cards) { const k = c.loc + ':' + c.owner; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
     for (const [, cs] of groups) {
-      const gr = el('div', 'mdgroup ' + (isMine(cs[0]) ? 'own' : 'foe')); gr.append(el('span', 'gname', (LOC_IC[cs[0].loc] || '') + esc(locName(cs[0]))));
+      const gr = el('div', 'mdgroup ' + (isMine(cs[0]) ? 'own' : 'foe')); gr.append(el('span', 'gname', '<i class="gic">' + (LOC_IC[cs[0].loc] || '') + '</i>' + esc(locName(cs[0])) + (isMine(cs[0]) ? ' (tuo)' : ' (avversario)')));
       for (const c of cs) {
         const t = mdTile(c); tiles.set(c.uid, t);
         t.onclick = () => {
