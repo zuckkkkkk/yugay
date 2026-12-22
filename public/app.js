@@ -6,6 +6,7 @@ import { replayDuel } from './shared/room.mjs';
 import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake } from './fx.js';
 import * as MD from './mdfx.js';
 import { LocalGame } from './tutorial/runner.mjs';
+import { W, loadWallet, claimLesson, lessonPoints, applyRar } from './rarity.js';
 import { LESSONS, LEVELS, lessonById, nextLesson } from './tutorial/lessons.mjs';
 
 const PH = [['draw', 'DP'], ['standby', 'SP'], ['main1', 'M1'], ['battle', 'BP'], ['main2', 'M2'], ['end', 'EP']];
@@ -108,10 +109,10 @@ function leaveGame() {
 async function onState(m) {
   // azione annullata (CANCEL): si torna indietro senza rifare banner DUEL/fase né animazioni
   if (last && m.n !== undefined && last.n !== undefined && m.n < last.n) { if ((m.undo || 0) !== (last.undo || 0)) quietSync = true; else resetFx(); }
-  last = m;
+  last = m; window.__last = m;
   const seated = m.seats && m.seats.length > 0;
   if (!seated) {
-    if (m.status === 'waiting') { await loadDecks(); const d = selectedDeck(); sendMsg({ t: 'join', deck: { id: d.id, name: d.name, main: d.main, extra: d.extra } }); }
+    if (m.status === 'waiting') { await loadDecks(); const d = selectedDeck(); sendMsg({ t: 'join', deck: { id: d.id, name: d.name, main: d.main, extra: d.extra, rar: d.rar } }); }
     else { toast('Questa stanza è già piena'); goBack(); }
     return;
   }
@@ -212,6 +213,7 @@ function cardEl(c, opts = {}) {
   else if (c && c.counters) e.append(el('div', 'badge', '◆' + c.counters));
   if (c && c.neg) e.append(el('div', 'neg', 'ANNULLATO'));
   if (c && c.uid) { e.dataset.uid = c.uid; if (c.owner !== undefined) e.dataset.owner = c.owner; }
+  if (c && c.code && !e.classList.contains('back') && last && last.rar && c.owner !== undefined) { const r = (last.rar[c.owner] || {})[c.code]; if (r) applyRar(e, c.code, r); }
   return e;
 }
 
@@ -741,6 +743,8 @@ function showDetail(c, force) {
   if (!c || !c.code) return;
   if (getComputedStyle(d).getPropertyValue('--wide').trim() !== '1' && !force) return;
   d.innerHTML = detailHTML(c.code).replace('class="detail md', 'class="detail col md');
+  const rr = last && last.rar && c.owner !== undefined ? (last.rar[c.owner] || {})[c.code] : null;
+  if (rr) { const img = d.querySelector('.dtop img'), w = el('span', 'dimg'); img.replaceWith(w); w.append(img); applyRar(w, c.code, rr, true, img); }
   if (c.atk !== undefined && c.faceup) d.querySelector('.meta').innerHTML += `<br><b>Ora: ATK ${c.atk}${c.def !== null && c.def !== undefined ? ' / DEF ' + c.def : ''}</b>${c.neg ? ' · effetti annullati' : ''}`;
   d.classList.remove('hidden');
   if (TUT) tutUi('detail');
@@ -948,7 +952,7 @@ async function openReplay(id) {
   RP = { rec, seat: mine >= 0 ? mine : 0, seq: [], i: 0, playing: false, speed: 1, t: null };
   fxRoom = 'rp:' + id; resetFx();
   buildSeq();
-  last = { t: 'state', solo: false, format: rec.format, score: rec.score || [0, 0], status: 'replay', players: rec.players.map(p => p.name), ready: [], n: 0 };
+  last = { t: 'state', solo: false, format: rec.format, score: rec.score || [0, 0], status: 'replay', players: rec.players.map(p => p.name), ready: [], n: 0, rar: rec.rar };
   showStep(0, true);
   rpPlay(true);
 }
@@ -1022,10 +1026,12 @@ $('#rpSide').onclick = () => {
 // con spiegazioni (riquadro con "Avanti") e obiettivi (in alto) presi da tutorial/lessons.mjs.
 const tutDone = () => { try { return new Set(JSON.parse(localStorage.getItem('tt_tut_done') || '[]')); } catch { return new Set(); } };
 const tutMarkDone = id => { const s = tutDone(); s.add(id); localStorage.setItem('tt_tut_done', JSON.stringify([...s])); };
-function showTutMap() {
+function showTutMap(again) {
+  if (!again) loadWallet().then(() => { if (document.body.dataset.screen === 'tutorial') showTutMap(true); });
   const done = tutDone(), map = $('#tutMap'); map.innerHTML = '';
+  for (const id of W.claimed) done.add(id);
   const playable = LESSONS.filter(l => !l.soon);
-  $('#tutCount').textContent = playable.filter(l => done.has(l.id)).length + ' / ' + playable.length + ' completate';
+  $('#tutCount').innerHTML = playable.filter(l => done.has(l.id)).length + ' / ' + playable.length + ' completate · 💎 <b>' + W.points + '</b> punti';
   let n = 0;
   for (const lv of LEVELS) {
     const sec = el('section', 'tut-lv lv-' + lv.id);
@@ -1036,7 +1042,7 @@ function showTutMap() {
     for (const l of ls) {
       if (!l.soon) n++;
       const t = el('button', 'tut-node' + (done.has(l.id) ? ' done' : '') + (l.soon ? ' soon' : '') + (l.exam ? ' exam' : ''),
-        `<span class="tn-n">${l.soon ? '?' : l.exam ? '★' : n}</span><span class="tn-t">${esc(l.title)}</span>${done.has(l.id) ? '<span class="tn-ok">✓</span>' : ''}${l.soon ? '<span class="tn-soon">Coming soon</span>' : ''}`);
+        `<span class="tn-n">${l.soon ? '?' : l.exam ? '★' : n}</span><span class="tn-t">${esc(l.title)}</span>${done.has(l.id) ? '<span class="tn-ok">✓</span>' : ''}${l.soon ? '<span class="tn-soon">Coming soon</span>' : ''}${!l.soon && W.loaded && !W.claimed.includes(l.id) ? '<span class="tn-pts">+' + lessonPoints(l.id) + ' 💎</span>' : ''}`);
       t.onclick = () => { play('button'); tutIntro(l); };
       row.append(t);
     }
@@ -1051,18 +1057,29 @@ function tutIntro(l) {
   const c = el('button', 'btn ghost', l.soon ? 'Ok' : 'Annulla'); c.onclick = () => $('#sheet').classList.add('hidden'); row.append(c);
   sp.append(row); $('#sheet').classList.remove('hidden');
 }
+// opzione "Mondini": video di gameplay di Temple Run in un angolo durante le lezioni
+const TEMPLE_RUN = 'oBTiDZ5NN6E';
+const mondini = () => localStorage.getItem('tt_mondini') === '1';
+function mondiniBtn() { const b = $('#mondiniBtn'); b.innerHTML = (mondini() ? '✅ ' : '⬜ ') + "Sono quell'andicappato di Mondini"; b.classList.toggle('on', mondini()); }
+$('#mondiniBtn').onclick = () => { localStorage.setItem('tt_mondini', mondini() ? '0' : '1'); play('button'); mondiniBtn(); };
+mondiniBtn();
+function brainrot(on) {
+  const b = $('#brainrot');
+  if (on && mondini()) { if (!b.firstChild) b.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${TEMPLE_RUN}?autoplay=1&mute=1&loop=1&playlist=${TEMPLE_RUN}&controls=0&modestbranding=1&playsinline=1&rel=0" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" title="Temple Run"></iframe>`; b.classList.remove('hidden'); }
+  else { b.innerHTML = ''; b.classList.add('hidden'); }
+}
 function startTut(id) {
   const L = lessonById(id);
   if (!L || L.soon) { location.hash = '#/tutorial'; return; }
   wsCode = null; last = null; V = null; lastRevealN = 0; stopFrames(); resetFx(); fxRoom = null;
   TUT = { id, lesson: L, game: new LocalGame(L), hint: !L.exam, savedDone: false };
-  document.body.classList.add('tut');
+  document.body.classList.add('tut'); brainrot(true);
   $('#tutEnd').classList.add('hidden'); $('#waitRoom').classList.add('hidden'); $('#sheet').classList.add('hidden');
   show('game');
   pushTut();
 }
 function endTut() {
-  TUT = null; document.body.classList.remove('tut');
+  TUT = null; document.body.classList.remove('tut'); brainrot(false);
   for (const id of ['#tutGoal', '#tutBox', '#tutEnd']) $(id).classList.add('hidden');
   document.querySelectorAll('.tut-hl').forEach(e => e.classList.remove('tut-hl'));
   last = null; V = null; stopFrames();
@@ -1109,9 +1126,13 @@ function tutEndPanel() {
   const g = TUT.game, L = TUT.lesson, end = $('#tutEnd');
   if (!end.classList.contains('hidden')) return;
   const ok = g.done && !g.failed;
-  if (ok && !TUT.savedDone) { TUT.savedDone = true; tutMarkDone(L.id); }
+  if (ok && !TUT.savedDone) {
+    TUT.savedDone = true; tutMarkDone(L.id);
+    const T0 = TUT;
+    claimLesson(L.id).then(g => { if (g && TUT === T0) { T0.gained = '+' + g + ' 💎 punti! <small>(ora ne hai ' + W.points + ')</small>'; const p = end.querySelector('.te-pts'); if (p) { p.innerHTML = T0.gained; p.classList.remove('hidden'); } } }).catch(() => {});
+  }
   const nx = nextLesson(L.id);
-  end.innerHTML = `<div class="panel center tut-endp ${ok ? 'ok' : 'ko'}"><div class="te-rib">${ok ? 'COMPLETATA!' : 'NON CE L\'HAI FATTA'}</div><h3>${esc(L.title)}</h3><p>${ok ? (nx ? 'Prossima lezione: «' + esc(nx.title) + '».' : 'Hai finito tutte le lezioni. Ora sfida i tuoi amici!') : 'Il turno è finito senza vincere. Riprova: puoi usare l\'«Aiutino».'}</p><div class="tut-btns"></div></div>`;
+  end.innerHTML = `<div class="panel center tut-endp ${ok ? 'ok' : 'ko'}"><div class="te-rib">${ok ? 'COMPLETATA!' : 'NON CE L\'HAI FATTA'}</div><h3>${esc(L.title)}</h3><div class="te-pts${TUT.gained ? '' : ' hidden'}">${TUT.gained || ''}</div><p>${ok ? (nx ? 'Prossima lezione: «' + esc(nx.title) + '».' : 'Hai finito tutte le lezioni. Ora sfida i tuoi amici!') : 'Il turno è finito senza vincere. Riprova: puoi usare l\'«Aiutino».'}</p><div class="tut-btns"></div></div>`;
   const row = end.querySelector('.tut-btns');
   const add = (t, cls, fn) => { const b = el('button', 'btn ' + cls, t); b.onclick = () => { play('button'); fn(); }; row.append(b); };
   if (ok && nx) add('Prossima lezione', 'gold', () => { location.hash = '#/tutorial/' + nx.id; });

@@ -3,6 +3,10 @@
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
+## Novità in arrivo (dopo la v2.5)
+- **Punti e rarità**: si guadagnano punti 💎 completando le lezioni del Tutorial (100 a lezione, 300 l'esame, una volta sola, salvati sull'account). Nel costruttore mazzi, nella scheda della carta, si sblocca e si sceglie la rarità (13 rarità come nel TCG, effetti ricreati da zero; Ultra = effetto Super + nome d'oro). L'avversario vede le rarità in partita. Codice: `public/shared/rarity.mjs` (elenco e prezzi), `public/rarity.js` (effetti), API `/api/wallet` in `server/store.mjs`.
+- Tutorial: opzione "Sono quell'andicappato di Mondini" (video di Temple Run in un angolo durante le lezioni).
+
 ## Novità della v2.5
 - **Tutorial**: nuova voce TUTORIAL nella home. 21 lezioni in 3 livelli (Base, Intermedio, Avanzato) + Rituale "coming soon". Ogni lezione è una partita guidata contro il Fantoccio (mosse fisse), con spiegazioni e obiettivi a schermo; le lezioni completate hanno la spunta (salvata nel browser) e si possono rifare. Tutto gira nel browser, il server non serve. Lezioni in `public/tutorial/lessons.mjs`, motore in `public/tutorial/runner.mjs`, prova automatica `node strumenti/tutorial-test.mjs` (dentro `npm test`).
 - Costruttore mazzi: foto della carta a tutta larghezza, statistiche ed effetto sotto, pulsanti fissi in basso.

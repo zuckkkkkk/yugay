@@ -31,7 +31,7 @@
   <!-- MENU PRINCIPALE -->
   <section id="home" class="screen menu-screen hidden">
     <div class="bg-art" style="background-image:url(ui/menu-art.webp)"></div>
-    <div class="profile" id="profile"><div class="avatar" id="avatar"></div><div><div class="pname" id="pname"></div><div class="plv">Lv. <b id="plv">1</b><span class="xp"><i></i></span></div></div></div>
+    <div class="profile" id="profile"><div class="avatar" id="avatar"></div><div><div class="pname" id="pname"></div><div class="plv">Lv. <b id="plv">1</b><span class="xp"><i></i></span></div><div class="ppts">💎 <b id="ppts">0</b> punti</div></div></div>
     <nav class="main-nav">
       <a href="#/duel" class="mn big">DUEL</a>
       <a href="#/mazzi" class="mn">DECK</a>
@@ -100,6 +100,7 @@
   <!-- TUTORIAL -->
   <section id="tutorial" class="screen sub-screen hidden">
     <header class="subhead"><a href="#/" class="back">‹</a><h2>Tutorial</h2><div class="hinfo" id="tutCount"></div></header>
+    <div class="tut-opt"><button class="btn ghost" id="mondiniBtn"></button></div>
     <div class="tut-body" id="tutMap"></div>
   </section>
 
@@ -135,6 +136,7 @@
     <div id="phasePop" class="hidden"></div>
     <div id="replayBar" class="hidden"><button class="btn tiny" id="rpStart" title="Inizio">⏮</button><button class="btn tiny" id="rpBack" title="Indietro">◀</button><button class="btn gold tiny" id="rpPlay">▶</button><button class="btn tiny" id="rpFwd" title="Avanti">▶▶</button><span id="rpPos"></span><button class="btn tiny" id="rpSide" title="Cambia punto di vista">⇅</button><button class="btn tiny" id="rpSpeed">1x</button></div>
     <div id="tutGoal" class="hidden"></div>
+    <div id="brainrot" class="hidden"></div>
     <div id="tutBox" class="hidden"></div>
     <div id="tutEnd" class="overlay hidden"></div>
     <div id="waitRoom" class="overlay hidden"><div class="panel center"><h2>In attesa dell'avversario…</h2><p>Codice stanza</p><div class="code" id="waitCode"></div><button class="btn" id="copyLink">Copia link da mandare</button><p class="small" id="copyMsg"></p><button class="btn ghost" id="waitBack">Annulla la stanza</button></div></div>

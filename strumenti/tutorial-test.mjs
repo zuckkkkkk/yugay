@@ -1,6 +1,8 @@
 // Prova automatica delle lezioni del tutorial: per ogni lezione gioca la "solution" e controlla che si arrivi alla fine.
 import { LocalGame, matches } from '../public/tutorial/runner.mjs';
 import { LESSONS } from '../public/tutorial/lessons.mjs';
+import { LESSON_IDS } from '../public/tutorial/ids.mjs';
+if (JSON.stringify(LESSONS.filter(l => !l.soon).map(l => l.id)) !== JSON.stringify(LESSON_IDS)) { console.log('ERR public/tutorial/ids.mjs non combacia con lessons.mjs'); process.exit(1); }
 
 const only = process.argv[2];
 let bad = 0;

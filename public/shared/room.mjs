@@ -43,7 +43,7 @@ export class RoomCore {
     const dk = deck ? cleanDeck(deck) : { ...STARTER };
     const errs = deckProblems(dk);
     if (errs.length) throw new Error('Mazzo non valido: ' + errs[0]);
-    return { name: dk.name, main: dk.main, extra: dk.extra };
+    return dk.rar ? { name: dk.name, main: dk.main, extra: dk.extra, rar: dk.rar } : { name: dk.name, main: dk.main, extra: dk.extra };
   }
   get names() { return this.d.players.map(p => p.name); }
   get engineDecks() { return this.d.players.map(p => deckForEngine(p.deck || STARTER)); }
@@ -78,7 +78,7 @@ export class RoomCore {
       id: rid(), created: Date.now(), code: this.d.code, format: this.d.format, solo: this.d.solo,
       duelNo: this.d.score[0] + this.d.score[1], score: [...this.d.score],
       players: this.d.players.map(p => ({ id: p.id, name: p.name, deck: p.deck ? p.deck.name : '' })),
-      decks: this.engineDecks, seed: this.d.seed, chooser: this.d.chooser, rv: this.d.rv, actions: this.d.actions.map(x => [...x]),
+      rar: this.d.players.map(p => (p.deck && p.deck.rar) || {}), decks: this.engineDecks, seed: this.d.seed, chooser: this.d.chooser, rv: this.d.rv, actions: this.d.actions.map(x => [...x]),
       winner: w, reason: this.duel.winReason, turns: this.duel.turnCount,
     });
   }
@@ -154,7 +154,7 @@ export class RoomCore {
   }
   viewsFor(userId, withFrames) {
     const seats = this.seatsOf(userId);
-    const base = { t: 'state', code: this.d.code, solo: this.d.solo, format: this.d.format, score: this.d.score, status: this.d.status, players: this.names, decks: this.d.players.map(p => p.deck ? p.deck.name : ''), error: this.d.error, ready: this.d.ready, left: this.d.left, undo: this.d.undoSeq || 0 };
+    const base = { t: 'state', code: this.d.code, solo: this.d.solo, format: this.d.format, score: this.d.score, status: this.d.status, players: this.names, decks: this.d.players.map(p => p.deck ? p.deck.name : ''), rar: this.d.players.map(p => (p.deck && p.deck.rar) || {}), error: this.d.error, ready: this.d.ready, left: this.d.left, undo: this.d.undoSeq || 0 };
     if (!this.duel || this.d.status === 'waiting' || this.d.status === 'new') return { ...base, seats, views: null };
     const views = seats.map(s => this.duel.view(s));
     const out = { ...base, seats, views, n: this.duel.actions.length };

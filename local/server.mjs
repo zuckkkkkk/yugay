@@ -67,7 +67,7 @@ const server = http.createServer(async (req, res) => {
       const u = await auth(req, url); if (!u) return send(res, 401, { error: 'Devi fare il login' });
       const me = { id: u.id, name: u.name };
       if (p === '/api/me') return send(res, 200, { ...me, level: 1 });
-      if (p.startsWith('/api/decks') || p.startsWith('/api/replays')) {
+      if (p.startsWith('/api/decks') || p.startsWith('/api/replays') || p.startsWith('/api/wallet')) {
         const b = (req.method === 'POST' || req.method === 'PUT') ? await readBody(req) : {};
         const r = await handleData(kv, me, req.method, p, b);
         return r ? send(res, r[0], r[1]) : send(res, 404, { error: 'Non trovato' });

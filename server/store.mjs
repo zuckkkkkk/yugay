@@ -2,6 +2,8 @@
 // kv = { get(k), put(k, v), delete(k) } (asincroni). Su Cloudflare è lo storage del Durable Object "Lobby",
 // in locale un file JSON.
 import { cleanDeck, deckProblems } from '../public/shared/decks.mjs';
+import { RAR, isRarity, lessonPoints } from '../public/shared/rarity.mjs';
+import { LESSON_IDS } from '../public/tutorial/ids.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const REPLAY_DAYS = 3;
@@ -20,6 +22,11 @@ export async function addReplay(kv, rec) {
   }
 }
 
+async function getWallet(kv, uid) {
+  const w = (await kv.get('wallet:' + uid)) || {};
+  return { points: w.points || 0, claimed: w.claimed || [], owned: w.owned || {} };
+}
+
 // gestisce /api/decks... e /api/replays... ; ritorna [status, oggetto] oppure null se la rotta non è sua
 export async function handleData(kv, me, method, path, body) {
   const now = Date.now();
@@ -29,6 +36,8 @@ export async function handleData(kv, me, method, path, body) {
   if (m && method === 'PUT') {
     const decks = (await kv.get('decks:' + me.id)) || [];
     const d = cleanDeck({ ...body, id: m[1] }); d.updated = now; d.valid = deckProblems(d).length === 0;
+    // solo le rarità sbloccate
+    if (d.rar) { const w = await getWallet(kv, me.id); for (const k of Object.keys(d.rar)) if (!(w.owned[k] || []).includes(d.rar[k])) delete d.rar[k]; if (!Object.keys(d.rar).length) delete d.rar; }
     const i = decks.findIndex(x => x.id === d.id);
     if (i >= 0) decks[i] = d; else { if (decks.length >= MAX_DECKS) return [400, { error: 'Hai già ' + MAX_DECKS + ' mazzi: cancellane uno' }]; decks.push(d); }
     await kv.put('decks:' + me.id, decks);
@@ -38,6 +47,26 @@ export async function handleData(kv, me, method, path, body) {
     const decks = ((await kv.get('decks:' + me.id)) || []).filter(x => x.id !== m[1]);
     await kv.put('decks:' + me.id, decks);
     return [200, { ok: true }];
+  }
+  // ---- punti e rarità ----
+  if (path === '/api/wallet' && method === 'GET') return [200, await getWallet(kv, me.id)];
+  if (path === '/api/wallet/claim' && method === 'POST') {
+    const id = String(body && body.lesson || '');
+    if (!LESSON_IDS.includes(id)) return [400, { error: 'Lezione sconosciuta' }];
+    const w = await getWallet(kv, me.id);
+    let gained = 0;
+    if (!w.claimed.includes(id)) { gained = lessonPoints(id); w.claimed.push(id); w.points += gained; await kv.put('wallet:' + me.id, w); }
+    return [200, { ...w, gained }];
+  }
+  if (path === '/api/wallet/buy' && method === 'POST') {
+    const code = String(body && body.code || ''), r = String(body && body.rarity || '');
+    if (!/^S?\d{2}$/.test(code) || !isRarity(r)) return [400, { error: 'Rarità non valida' }];
+    const w = await getWallet(kv, me.id);
+    const own = w.owned[code] || [];
+    if (own.includes(r)) return [200, w];
+    if (w.points < RAR[r].cost) return [400, { error: 'Punti insufficienti: servono ' + RAR[r].cost + ' punti' }];
+    w.points -= RAR[r].cost; w.owned[code] = [...own, r]; await kv.put('wallet:' + me.id, w);
+    return [200, w];
   }
   // ---- replay ----
   if (path === '/api/replays' && method === 'GET') {

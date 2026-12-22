@@ -1,3 +1,4 @@
+import { cleanRar } from './rarity.mjs';
 // Regole di costruzione dei mazzi (uguali per client e server).
 import { CARDS } from '../carddata.mjs';
 import { BANLIST } from '../banlist.mjs';
@@ -47,5 +48,7 @@ export function deckForEngine(d) {
 }
 // copia pulita (solo i campi che servono) di un mazzo arrivato dal client
 export function cleanDeck(d) {
-  return { id: String(d.id || '').slice(0, 40), name: String(d.name || 'Mazzo').slice(0, 40), main: (d.main || []).map(String).slice(0, 80), extra: (d.extra || []).map(String).slice(0, 30), cover: String(d.cover || '') };
+  const out = { id: String(d.id || '').slice(0, 40), name: String(d.name || 'Mazzo').slice(0, 40), main: (d.main || []).map(String).slice(0, 80), extra: (d.extra || []).map(String).slice(0, 30), cover: String(d.cover || '') };
+  const rar = cleanRar(d.rar); if (Object.keys(rar).length) out.rar = rar;
+  return out;
 }

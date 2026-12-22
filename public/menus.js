@@ -3,6 +3,7 @@ import { CARDS } from './carddata.mjs';
 import { STARTER, deckProblems, maxCopies, MAIN_MIN, MAIN_MAX, EXTRA_MAX } from './shared/decks.mjs';
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
 import { play } from './sound.js';
+import { W, RAR, RARITIES, owns, buyRarity, loadWallet, applyRar } from './rarity.js';
 
 // ---------------- mazzi dell'utente ----------------
 let myDecks = null;
@@ -17,7 +18,7 @@ export function selectedDeck() {
   const d = allDecks().find(x => x.id === id && (x.starter || deckProblems(x).length === 0));
   return d || STARTER;
 }
-const deckPayload = d => ({ id: d.id, name: d.name, main: d.main, extra: d.extra });
+const deckPayload = d => ({ id: d.id, name: d.name, main: d.main, extra: d.extra, rar: d.rar });
 
 // ---------------- menu principale ----------------
 export function showHome() {
@@ -25,6 +26,8 @@ export function showHome() {
   $('#pname').textContent = name;
   $('#plv').textContent = (S.me && S.me.level) || 1;
   $('#avatar').textContent = name ? name[0].toUpperCase() : '?';
+  const pts = () => { $('#ppts').textContent = W.points; };
+  pts(); loadWallet().then(pts);
 }
 
 // ---------------- stanze ----------------
@@ -108,12 +111,12 @@ const ORDER = c => {
 const cmp = (a, b) => { const x = ORDER(a), y = ORDER(b); for (let i = 0; i < 3; i++) { if (x[i] < y[i]) return -1; if (x[i] > y[i]) return 1; } return 0; };
 let B = null; // mazzo in modifica
 export async function showBuilder(id) {
-  await loadDecks();
+  await Promise.all([loadDecks(), loadWallet()]);
   let src;
   if (id === 'nuovo') src = { id: 'd' + Date.now().toString(36), name: 'Nuovo mazzo', main: [], extra: [], isNew: true };
   else src = allDecks().find(d => d.id === id);
   if (!src) { toast('Mazzo non trovato'); location.hash = '#/mazzi'; return; }
-  B = { id: src.id, name: src.name, main: [...src.main], extra: [...src.extra], cover: src.cover || '', starter: !!src.starter, isNew: !!src.isNew, dirty: false, sel: null };
+  B = { id: src.id, name: src.name, main: [...src.main], extra: [...src.extra], cover: src.cover || '', rar: { ...(src.rar || {}) }, starter: !!src.starter, isNew: !!src.isNew, dirty: false, sel: null };
   if (B.starter) { B.id = 'd' + Date.now().toString(36); B.name = 'Teletubbylandia (copia)'; B.isNew = true; }
   $('#bName').value = B.name;
   $('#bDelete').classList.toggle('hidden', B.isNew);
@@ -141,6 +144,7 @@ function removeCard(code) {
 function miniCard(code, badge, onTap, quick) {
   const c = el('div', 'mc');
   c.style.backgroundImage = `url(${cardImg(code)})`;
+  if (B && B.rar && B.rar[code]) applyRar(c, code, B.rar[code]);
   if (badge !== undefined) c.append(el('span', 'mcb', badge));
   if (quick) { const q = el('button', 'mcq', quick[0]); q.title = quick[0] === '+' ? 'Aggiungi' : 'Togli'; q.onclick = e => { e.stopPropagation(); quick[1](); }; c.append(q); }
   c.onclick = () => onTap(code);
@@ -186,7 +190,10 @@ function selectInfo(code) {
   } else meta = (d.kind === 'spell' ? 'Magia ' : 'Trappola ') + esc(d.prop || '');
   const mx = maxCopies(code);
   const box = $('#bInfo');
-  box.innerHTML = `<div class="bi-head">${esc(d.name)}</div><div class="bi-top"><img src="${cardImg(code, true)}" alt=""><div class="bi-meta">${meta}<div class="bi-cnt">Nel mazzo: <b>${countOf(code)}</b> / ${mx}</div>${d.limit ? '<div class="small">Limite scritto sulla carta: ' + d.limit + '</div>' : ''}</div></div><div class="bi-text">${d.text.map(t => '<p>' + esc(t) + '</p>').join('')}</div>`;
+  box.innerHTML = `<div class="bi-head">${esc(d.name)}</div><div class="bi-top"><div class="bi-card" style="background-image:url(${cardImg(code, true)})"></div><div class="bi-rar"></div><div class="bi-meta">${meta}<div class="bi-cnt">Nel mazzo: <b>${countOf(code)}</b> / ${mx}</div>${d.limit ? '<div class="small">Limite scritto sulla carta: ' + d.limit + '</div>' : ''}</div></div><div class="bi-text">${d.text.map(t => '<p>' + esc(t) + '</p>').join('')}</div>`;
+  const cur = B.rar[code] || 'c';
+  applyRar(box.querySelector('.bi-card'), code, cur, true);
+  renderRarRow(box.querySelector('.bi-rar'), code, cur);
   const row = el('div', 'bi-btns');
   const plus = el('button', 'btn gold', '+1'); plus.onclick = () => addCard(code);
   const minus = el('button', 'btn', '−1'); minus.onclick = () => removeCard(code);
@@ -195,6 +202,28 @@ function selectInfo(code) {
   const x = el('button', 'bi-close', '✕'); x.onclick = () => box.classList.remove('open'); box.append(x);
   box.classList.add('open');
 }
+// scelta della rarità della carta (sbloccata con i punti del tutorial)
+function renderRarRow(box, code, cur) {
+  box.innerHTML = `<div class="rr-h"><b>Rarità: ${esc(RAR[cur].name)}</b><span class="pts">💎 ${W.points} punti</span></div>`;
+  const list = el('div', 'rr-list');
+  for (const r of RARITIES) {
+    const have = owns(code, r.id);
+    const b = el('button', 'rr' + (r.id === cur ? ' on' : '') + (have ? '' : ' locked'), `<span class="rr-sw rsw-${r.id}"></span><span class="rr-n">${esc(r.name.replace(' Rara', ''))}</span>${have ? '' : '<span class="rr-c">💎 ' + r.cost + '</span>'}`);
+    b.title = have ? r.name : r.name + ': sblocca con ' + r.cost + ' punti';
+    b.onclick = async () => {
+      if (B.starter) { toast('Questo è il mazzo base: salvane una copia per scegliere le rarità'); return; }
+      if (!have) {
+        if (W.points < r.cost) { toast('Ti servono ' + r.cost + ' punti (ne hai ' + W.points + '). Li guadagni completando le lezioni del Tutorial.'); return; }
+        if (!window.confirm('Sbloccare ' + r.name + ' per «' + short(CARDS[code].name) + '»?\nCosta ' + r.cost + ' punti, te ne restano ' + (W.points - r.cost) + '.')) return;
+        try { await buyRarity(code, r.id); play('button'); } catch (e) { toast(e.message); return; }
+      }
+      if (r.id === 'c') delete B.rar[code]; else B.rar[code] = r.id;
+      B.dirty = true; renderDeck(); renderPool(); selectInfo(code);
+    };
+    list.append(b);
+  }
+  box.append(list);
+}
 $('#bSearch').oninput = () => renderPool();
 $('#bFilter').onchange = () => renderPool();
 $('#bName').oninput = () => { B.name = $('#bName').value; B.dirty = true; };
@@ -202,7 +231,7 @@ $('#bSave').onclick = async () => {
   if (!B) return;
   B.name = $('#bName').value.trim() || 'Mazzo';
   try {
-    const r = await api('/api/decks/' + B.id, { name: B.name, main: B.main, extra: B.extra, cover: B.cover }, 'PUT');
+    const r = await api('/api/decks/' + B.id, { name: B.name, main: B.main, extra: B.extra, cover: B.cover, rar: B.rar }, 'PUT');
     await loadDecks(true);
     B.dirty = false; B.isNew = false;
     toast(r.deck.valid ? 'Mazzo salvato' : 'Mazzo salvato, ma non è ancora valido per giocare');
