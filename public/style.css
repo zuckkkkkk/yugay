@@ -56,8 +56,8 @@ input { background: #0b102a; color: var(--txt); border: 1px solid var(--line); b
 .hand.me .card { margin: 0 -4px; transition: transform .12s; }
 .hand.me .card.act { transform: translateY(-8px); }
 #board { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
-.grid { display: grid; grid-template-columns: repeat(7, calc(var(--cw) + 6px)); grid-template-rows: repeat(5, calc(var(--ch) * .86 + 4px)); gap: 2px; align-items: center; justify-items: center; }
-.zone { width: calc(var(--cw) + 2px); height: calc(var(--ch) * .86); border: 1px solid #ffffff1c; border-radius: 6px; position: relative; display: flex; align-items: center; justify-content: center; background: #ffffff06; }
+.grid { display: grid; grid-template-columns: repeat(7, calc(var(--cw) + 6px)); grid-template-rows: repeat(5, calc(var(--rh, calc(var(--ch) * .86)) + 4px)); gap: 2px; align-items: center; justify-items: center; }
+.zone { width: calc(var(--cw) + 2px); height: var(--rh, calc(var(--ch) * .86)); border: 1px solid #ffffff1c; border-radius: 6px; position: relative; display: flex; align-items: center; justify-content: center; background: #ffffff06; }
 .zone.mz { background: #63b3ff0c; } .zone.oppz { background: #ff6b6b09; }
 .zone.emz { border-color: #f0c35a55; background: #f0c35a10; }
 .zone.pile { border-style: dashed; cursor: pointer; }
@@ -214,7 +214,7 @@ input { background: #0b102a; color: var(--txt); border: 1px solid var(--line); b
 
 /* ---------- v1.3: carte intere, statistiche, impaginazione PC/telefono ---------- */
 :root { --cw: min(calc((100vw - 16px) / 7 - 8px), calc((100dvh - 150px) * 0.118)); }
-.zone { height: calc(var(--ch) * .86); }
+.zone { height: var(--rh, calc(var(--ch) * .86)); }
 .zone .card { height: calc(var(--ch) * .86 - 6px); width: calc((var(--ch) * .86 - 6px) * 59 / 86); background-size: 100% 100%; }
 .card { background-size: 100% 100%; }
 .card.def { transform: rotate(90deg) scale(.78); }
@@ -233,11 +233,10 @@ input { background: #0b102a; color: var(--txt); border: 1px solid var(--line); b
 .newgame { display: flex; gap: 10px; flex-wrap: wrap; }
 .newgame .btn { flex: 1; min-width: 200px; }
 #board { align-items: center; }
-/* telefono: mano più grande, mano avversaria piccola */
+/* telefono: mano più grande */
 @media (max-width: 899px) {
   .hand.me .card { width: calc(var(--cw) * 1.25); height: calc(var(--ch) * 1.25); margin: 0 -6px; }
   .hand.me { min-height: calc(var(--ch) * 1.3); }
-  .hand.opp .card { width: calc(var(--cw) * .5); height: calc(var(--ch) * .5); margin: 0 -5px; }
   .zone .lbl { font-size: 8px; }
   .ph { padding: 2px 3px; }
 }
@@ -246,7 +245,6 @@ input { background: #0b102a; color: var(--txt); border: 1px solid var(--line); b
   :root { --cw: min(calc((100dvh - 130px) * 0.118), calc((100vw - 330px) / 7 - 10px), 120px); }
   .grid { gap: 4px 6px; }
   .hand.me .card { margin: 0 2px; }
-  .hand.opp .card { margin: 0 -4px; }
 }
 
 /* ===================== v2: menu stile Master Duel ===================== */
@@ -1233,3 +1231,21 @@ body.tut #undoBtn { z-index: 19; }
 #betPanel .deckpick { margin: 10px 0; } .bc-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; } .bc-btns .big { flex: 1 1 100%; }
 body:has(#waitRoom:not(.hidden), #betRoom:not(.hidden)) #phaseDisc { visibility: hidden; }
 @media (max-width: 640px) { #bottombar.ended { flex-wrap: wrap; } #bottombar.ended #status { flex: 1 1 100%; } }
+
+/* mano dell'avversario: grande quanto permette lo schermo. --ow = larghezza di una carta, --hw = spazio per tutta la mano,
+   --g = carte meno una (da app.js): se non ci stanno affiancate si sovrappongono */
+#game { --ow: calc(var(--cw) * .86); --hw: calc(var(--cw) * 6); }
+#game .hand.opp { min-height: calc(var(--ow) * 1.458 + 4px); }
+#game .hand.opp .card { width: var(--ow); height: calc(var(--ow) * 1.458); margin: 0; }
+#game .hand.opp .card + .card { margin-left: min(2px, calc((var(--hw) - var(--ow)) / var(--g, 1) - var(--ow))); }
+@media (max-width: 899px) and (orientation: portrait) {
+  #game { --hw: calc(100vw - 20px); --ow: clamp(var(--cw) * .75, (100dvh - 100px - var(--ch) * 6.2) * .68, var(--cw) * 1.4); }
+  /* telefoni alti: anche le file del campo crescono, così non resta vuoto sopra e sotto */
+  #game .grid { --rh: clamp(var(--ch) * .86, (100dvh - 110px - var(--ch) * 3.6) / 5, var(--ch) * 1.12); }
+  #game .zone .card { --zh: min(var(--rh) - 6px, (var(--cw) - 2px) * 1.458); height: calc(var(--zh)); width: calc(var(--zh) * 59 / 86); }
+  #game .hand.me .card { margin: 0; }
+  #game .hand.me .card + .card { margin-left: min(-6px, calc((100vw - 20px - var(--cw) * 1.25) / var(--g, 1) - var(--cw) * 1.25)); }
+}
+@media (min-width: 900px) and (min-height: 560px) { #game { --ow: calc(var(--cw) * .82); } body.d3 #game .grid { margin-top: -5vh; } }
+/* la striscia della mano non copre le zone del campo: si toccano solo le carte */
+#game .hand { pointer-events: none; } #game .hand .card { pointer-events: auto; }

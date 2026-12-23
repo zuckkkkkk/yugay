@@ -261,8 +261,9 @@ function render() {
   // mano avversaria
   const oh = $('#oppHand'); oh.innerHTML = '';
   for (let i = 0; i < P[op].hand.length; i++) oh.append(cardEl(null));
+  oh.style.setProperty('--g', Math.max(1, P[op].hand.length - 1));
   // mia mano
-  const mh = $('#myHand'); mh.innerHTML = '';
+  const mh = $('#myHand'); mh.innerHTML = ''; mh.style.setProperty('--g', Math.max(1, P[meI].hand.length - 1));
   for (const c of P[meI].hand) {
     const e = cardEl(c); if (actsBy.has(c.uid)) e.classList.add('act');
     e.onclick = ev => { ev.stopPropagation(); selectCard(c, e, actsBy.get(c.uid)); };
