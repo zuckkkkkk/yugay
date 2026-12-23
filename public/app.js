@@ -983,7 +983,7 @@ function runFx() {
 const defHand = () => V.tp === V.me ? $('#oppHand') : $('#myHand');
 function handBox(h) {
   const L = [...h.querySelectorAll('.card')].map(c => c.getBoundingClientRect()).filter(q => q.width), box = (x0, y0, x1, y1) => ({ left: x0, top: y0, width: x1 - x0, height: y1 - y0 });
-  if (L.length) return box(Math.min(...L.map(q => q.left)), Math.min(...L.map(q => q.top)), Math.max(...L.map(q => q.right)), Math.max(...L.map(q => q.bottom)));
+  if (L.length) return box(Math.min(...L.map(q => q.left)), Math.max(0, Math.min(...L.map(q => q.top))), Math.max(...L.map(q => q.right)), Math.min(innerHeight, Math.max(...L.map(q => q.bottom))));
   const q = h.getBoundingClientRect(), g = document.querySelector('#board .grid').getBoundingClientRect(), x = g.left + g.width / 2; return box(x - 40, q.top, x + 40, q.bottom);
 }
 const atkEls = at => { const a = document.querySelector(`#board .card[data-uid="${at.a}"]`), t = at.t ? document.querySelector(`#board .card[data-uid="${at.t}"]`) : defHand(); return a && t ? { a, t, ra: a.getBoundingClientRect(), rt: at.t ? t.getBoundingClientRect() : handBox(t) } : null; };
