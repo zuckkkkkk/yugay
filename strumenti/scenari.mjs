@@ -166,7 +166,7 @@ try {
   let ok = true, most = 0;
   for (let i = 0; i < 160 && room.duel.pending; i++) {
     const pr = room.duel.pending, first = pr.options && pr.options.find(o => o.k !== 'phase' && o.k !== 'pos');
-    room.duel.answer(pr.player, pr.type === 'select' ? pr.cards.slice(0, Math.max(pr.min, 1)).map(c => c.uid) : pr.type === 'setpick' ? pr.sets[0] : pr.type === 'zone' || pr.type === 'option' ? 0 : pr.type === 'idle' ? (i % 9 < 7 && first ? first.id : pr.options.at(-1).id) : -1);
+    room.duel.answer(pr.player, pr.type === 'select' ? pr.cards.slice(0, Math.max(pr.min, 1)).map(c => c.uid) : pr.type === 'setpick' ? pr.sets[0] : pr.type === 'zone' || pr.type === 'option' ? 0 : pr.type === 'idle' ? (i % 9 < 7 && first ? first : pr.options.find(o => o.k === 'phase') || pr.options[0]).id : pr.pass ? -1 : 0);
     const s = room.viewsFor('a'), seen = new Set(), walk = o => { if (o && typeof o === 'object') { if (o.code && o.uid) seen.add(o.uid); Object.values(o).forEach(walk); } }; walk(s.views);
     const got = Object.keys(s.rar).map(Number), n = {}; most = Math.max(most, got.filter(u => cards[u].owner === 1).length);
     for (const u of got) { const k = cards[u].owner + cards[u].code; n[k] = (n[k] || 0) + 1; if (!seen.has(u) || n[k] > 1) ok = false; }
