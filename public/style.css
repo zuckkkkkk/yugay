@@ -1214,3 +1214,7 @@ body.tut #undoBtn { z-index: 19; }
 @media (max-width: 899px) { #atkShow .as-box { top: 46px; gap: 8px; padding: 5px 9px; font-size: .8em; } .as-c i { width: 28px; } .as-c b { max-width: 27vw; } #atkShow .ao { stroke-width: 11; } #atkShow .ai { stroke-width: 4.5; } }
 @media (max-width: 899px) and (orientation: landscape) { #atkShow .as-box { top: 2px; } }
 .as-c i.lp { background: none; color: #ff5c72; font-style: normal; font-size: 2em; text-align: center; line-height: 1.45; }
+/* attacco diretto mio: riquadro in basso, così si vede la mano avversaria che viene colpita */
+#atkShow.low .as-box { top: auto; left: auto; right: 14px; bottom: 132px; transform: none; } #atkShow.low.fresh .as-box { animation-name: atkBoxLow; } @keyframes atkBoxLow { from { transform: scale(.7); opacity: 0; } }
+@media (max-width: 899px) and (orientation: portrait) { #atkShow.low .as-box { left: 0; right: 0; margin: 0 auto; width: max-content; max-width: 94vw; bottom: 150px; } } @media (max-width: 899px) and (orientation: landscape) { #atkShow.low .as-box { right: 8px; bottom: 110px; } }
+.as-c span { white-space: nowrap; }

@@ -940,7 +940,7 @@ function runFx() {
   if (!ak && atkPend) { if (prevAtk) play(atkPend, 0, Math.max(0, (HIT[atkPend] || .45) - .1)); atkPend = ''; } // scena saltata
   showAttack(ak !== prevAtk);
   prevAtk = ak;
-  if (dashed) { const d = dashed; dashed = null; d.back(document.querySelector(`#board .card[data-uid="${d.a}"]`), d.t ? document.querySelector(`#board .card[data-uid="${d.t}"]`) : null); }
+  if (dashed) { const d = dashed; dashed = null; d.back(document.querySelector(`#board .card[data-uid="${d.a}"]`), d.t ? document.querySelector(`#board .card[data-uid="${d.t}"]`) : defHand()); if (!d.t) defHand().animate([{ filter: 'brightness(2.6) sepia(1) saturate(6) hue-rotate(-50deg)' }, { filter: 'none' }], { duration: 420 }); }
   // Final Blow: l'attacco in corso può chiudere il duello
   let lethal = false;
   if (V.attack && !V.ended) {
@@ -962,7 +962,14 @@ function runFx() {
   } else if (V.turn > 0) coinShown = true;
 }
 // ---------------- attacchi ----------------
-const atkEls = at => { const a = document.querySelector(`#board .card[data-uid="${at.a}"]`), t = at.t ? document.querySelector(`#board .card[data-uid="${at.t}"]`) : (V.tp === V.me ? $('#oppLP') : $('#myLP')).parentElement; return a && t ? { a, t, ra: a.getBoundingClientRect(), rt: t.getBoundingClientRect() } : null; };
+// attacco diretto: il bersaglio è il giocatore, cioè le carte che ha in mano (o il loro posto, se la mano è vuota)
+const defHand = () => V.tp === V.me ? $('#oppHand') : $('#myHand');
+function handBox(h) {
+  const L = [...h.querySelectorAll('.card')].map(c => c.getBoundingClientRect()).filter(q => q.width), box = (x0, y0, x1, y1) => ({ left: x0, top: y0, width: x1 - x0, height: y1 - y0 });
+  if (L.length) return box(Math.min(...L.map(q => q.left)), Math.min(...L.map(q => q.top)), Math.max(...L.map(q => q.right)), Math.max(...L.map(q => q.bottom)));
+  const q = h.getBoundingClientRect(), g = document.querySelector('#board .grid').getBoundingClientRect(), x = g.left + g.width / 2; return box(x - 40, q.top, x + 40, q.bottom);
+}
+const atkEls = at => { const a = document.querySelector(`#board .card[data-uid="${at.a}"]`), t = at.t ? document.querySelector(`#board .card[data-uid="${at.t}"]`) : defHand(); return a && t ? { a, t, ra: a.getBoundingClientRect(), rt: at.t ? t.getBoundingClientRect() : handBox(t) } : null; };
 const midOf = r => [r.left + r.width / 2, r.top + r.height / 2];
 // freccia grande dall'attaccante al bersaglio e riquadro "chi attacca chi" con i valori
 function showAttack(fresh) {
@@ -974,7 +981,7 @@ function showAttack(fresh) {
   const val = !ct ? 'LP ' + foe.lp : ct.pos === 'def' ? 'DEF ' + (ct.faceup && ct.def !== undefined ? ct.def : '?') : 'ATK ' + ct.atk;
   const [x1, y1] = midOf(e.ra), [cx, cy] = midOf(e.rt), L = Math.hypot(cx - x1, cy - y1) || 1, cut = Math.min(L * .4, Math.min(e.rt.width, e.rt.height) * .42), x2 = cx - (cx - x1) / L * cut, y2 = cy - (cy - y1) / L * cut;
   const bend = Math.min(60, L * .14) * (x2 >= x1 ? 1 : -1), qx = (x1 + x2) / 2 + (y2 - y1) / L * bend, qy = (y1 + y2) / 2 - (x2 - x1) / L * bend, d = `M${x1} ${y1} Q${qx} ${qy} ${x2} ${y2}`;
-  box.className = (mine ? 'own' : 'foe') + (fresh ? ' fresh' : '');
+  box.className = (mine ? 'own' : 'foe') + (fresh ? ' fresh' : '') + (mine && !ct ? ' low' : ''); // low: il riquadro lascia libera la mano avversaria
   box.innerHTML = `<svg><defs><marker id="atkHead" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0 0L10 5L0 10L2.6 5z"/></marker></defs><path class="ao" pathLength="100" d="${d}"/><path class="ai" pathLength="100" d="${d}" marker-end="url(#atkHead)"/></svg>
     <div class="as-box">${side(ca, 'ATK ' + (ca ? ca.atk : '?'))}<em>⚔<small>${ct ? 'attacca' : 'attacco diretto'}</small></em>${side(ct, val)}</div>`;
 }
