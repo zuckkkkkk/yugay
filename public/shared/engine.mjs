@@ -1151,6 +1151,7 @@ export class Duel {
     this.log(this.pn(p) + ': ' + this.q(a) + ' attacca ' + (t ? (t.faceup ? this.q(t) : 'un mostro coperto') : 'direttamente') + '!');
     this.attackInfo = { a: a.uid, t: t ? t.uid : null };
     this.pushEv({ type: 'attack', card: a, target: t, rp: p });
+    this.frame(); // chi guarda vede partire l'attacco anche quando nessuno risponde
     yield* this.settle();
     yield* this.openWindow(1 - p, this.name(a) + ' attacca. Vuoi rispondere?');
     yield* this.settle();

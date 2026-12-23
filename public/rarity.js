@@ -2,13 +2,14 @@
 // (rarityfx.js). Qui ci sono anche i punti e le rarità sbloccate.
 // Tutto ricreato da zero: Dueling Nexus e il TCG solo come riferimento.
 import { RAR, RARITIES, OVER, ownedOf } from './shared/rarity.mjs';
-import { api, cardImg, toast } from './util.js';
+import { api, cardImg, toast, S } from './util.js';
 import { CARDS } from './carddata.mjs';
 import { rarCanvas } from './rarityfx.js';
 
 // ---------- portafoglio (birre, lezioni già pagate, rarità sbloccate, garanzie delle buste) ----------
 export const W = { beers: 0, claimed: [], owned: {}, frags: {}, tickets: {}, pity: {}, loaded: false };
 const setW = w => { Object.assign(W, { beers: w.beers || 0, claimed: w.claimed || [], owned: w.owned || {}, frags: w.frags || {}, tickets: w.tickets || {}, pity: w.pity || {}, loaded: true }); document.dispatchEvent(new CustomEvent('wallet')); return W; };
+export const resetWallet = () => { setW({}); W.loaded = false; }; // all'uscita: il prossimo account riparte dai suoi dati
 export async function loadWallet() { try { return setW(await api('/api/wallet')); } catch { return W; } }
 // ids = lezioni segnate come completate; ogni lezione paga una volta sola
 export async function claimLessons(ids) { const r = await api('/api/wallet/claim', { lessons: ids }); setW(r); return r.gained || 0; }
@@ -17,8 +18,16 @@ export async function openPacks(pack, n) { const r = await api('/api/wallet/open
 export async function makeTicket(rarity) { return setW(await api('/api/wallet/ticket', { rarity })); }
 export async function redeemTicket(code, rarity) { return setW(await api('/api/wallet/redeem', { code, rarity })); }
 export const owned = (code, r) => ownedOf(W, code, r); // copie possedute
-// lezioni segnate come completate in questo browser
-export const lessonsDone = () => { try { return new Set(JSON.parse(localStorage.getItem('tt_tut_done') || '[]')); } catch { return new Set(); } };
+// Lezioni completate: quelle che contano stanno nell'account (W.claimed, sul server). Nel browser resta solo una copia,
+// separata per ogni account, che serve se al momento di salvare manca la rete.
+const doneKey = () => 'tt_tut_done:' + ((S.me && S.me.id) || '');
+const readDone = k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };
+export function lessonsDone() {
+  const old = localStorage.getItem('tt_tut_done'); // prima della v2.6 l'elenco era unico per tutto il browser: va al primo account che entra
+  if (old && S.me) { localStorage.setItem(doneKey(), JSON.stringify([...new Set([...readDone(doneKey()), ...readDone('tt_tut_done')])])); localStorage.removeItem('tt_tut_done'); }
+  return new Set([...readDone(doneKey()), ...W.claimed]);
+}
+export function markDone(ids) { localStorage.setItem(doneKey(), JSON.stringify([...new Set([...readDone(doneKey()), ...ids])])); }
 // carica il portafoglio e incassa le lezioni completate prima che ci fossero le birre
 export async function syncWallet() {
   await loadWallet(); const miss = W.loaded ? [...lessonsDone()].filter(id => !W.claimed.includes(id)) : [];

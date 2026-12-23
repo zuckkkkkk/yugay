@@ -9,7 +9,7 @@ let bad = 0;
 for (const L of LESSONS) {
   if (L.soon || (only && L.id !== only)) continue;
   const g = new LocalGame(L);
-  const sol = [...L.solution];
+  const sol = L.solution.flatMap(x => Array(x.n || 1).fill(x));
   let err = null, guard = 0;
   while (!g.done && !g.failed && guard++ < 400) {
     const st = g.step;

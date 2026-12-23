@@ -493,6 +493,8 @@ body.d3 .hand.opp { opacity: .95; }
   body.d3 #board { perspective: 900px; }
 }
 body.d3 .grid { position: relative; }
+/* il tappeto e le zone stanno sullo stesso piano: in 3D il browser dava a caso il clic all'uno o alle altre (strisce intere non cliccabili) */
+body.d3 .grid { pointer-events: none; } body.d3 .grid > .zone { pointer-events: auto; transform: translateZ(1px); }
 body.d3 .card.def.anim-ns, body.d3 .card.def.anim-ss, body.d3 .card.def.anim-set, body.d3 .card.def.anim-land { animation-name: defIn3d; }
 @keyframes defIn3d { 0% { transform: translateZ(200px) rotate(90deg) scale(1); opacity: 0; filter: brightness(2.5); } 100% { transform: translateZ(4px) rotate(90deg) scale(.78); filter: none; } }
 
@@ -1064,11 +1066,13 @@ body.pumping #tgtArrows { display: none; }
 .tut-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .tut-btns .btn { flex: 1; min-width: 120px; }
 /* in partita */
-#tutGoal { position: fixed; top: calc(env(safe-area-inset-top) + 60px); left: 12px; z-index: 18; width: min(30vw, 330px); background: linear-gradient(180deg, #101a4ef2, #0a1030f2); border: 1px solid #d8f34a88; border-radius: 12px; padding: 8px 14px 10px; box-shadow: 0 8px 30px #000b; pointer-events: auto; }
+#tutGoal { position: fixed; top: calc(env(safe-area-inset-top) + 60px); left: 12px; z-index: 18; width: clamp(200px, 19vw, 330px); background: linear-gradient(180deg, #101a4ef2, #0a1030f2); border: 1px solid #d8f34a88; border-radius: 12px; padding: 8px 14px 10px; box-shadow: 0 8px 30px #000b; pointer-events: none; }
 #tutGoal .tg-l { font-size: .72em; color: #b8c2f0; letter-spacing: .5px; text-transform: uppercase; font-weight: 800; }
 #tutGoal .tg-g { font-weight: 900; font-size: 1.02em; color: #f5f7ff; margin-top: 2px; }
 #tutGoal .tg-h { font-size: .86em; color: #d6ddff; margin-top: 4px; line-height: 1.35; }
-#tutGoal .tg-hb { margin-top: 6px; }
+#tutGoal .tg-hb { margin-top: 6px; pointer-events: auto; }
+#tutGoal .tg-n { margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: #d8f34a22; color: #ecff8a; font-weight: 800; font-size: .9em; line-height: 1.3; }
+#tutGoal .tg-r { margin-top: 7px; pointer-events: auto; }
 #tutBox { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 150px); transform: translateX(-50%); z-index: 45; width: min(94vw, 600px); background: linear-gradient(180deg, #17205a, #0b1236); border: 2px solid #d8f34a; border-radius: 14px; padding: 12px 16px 12px; box-shadow: 0 12px 50px #000d, 0 0 0 4000px #04071560; display: flex; flex-direction: column; gap: 8px; animation: tutIn .25s ease-out; }
 #tutBox .tb-who { font-size: .75em; font-weight: 900; color: #d8f34a; letter-spacing: 2px; text-transform: uppercase; }
 #tutBox .tb-t { line-height: 1.45; font-size: 1em; }
@@ -1191,3 +1195,22 @@ body.tut #undoBtn { z-index: 19; }
 #packOpen.sum { justify-content: flex-start; } .sum .po-cards { display: grid; flex: 1; min-height: 0; overflow: auto; width: 100%; max-width: 1200px; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; align-content: start; padding: 6px; }
 @media (max-width: 600px) { .po-cards { --pw: min(28vw, 15.5vh); grid-template-columns: repeat(3, var(--pw)); gap: 4px 12px; } .pack { align-items: flex-start; gap: 12px; padding: 12px; } }
 @media (max-height: 480px) { .po-cards { gap: 2px 8px; } #packOpen { gap: 8px; } #packOpen.po-fx > .po-n { top: 8px; } .pk-l { min-height: 0; } }
+/* telefono in verticale: l'obiettivo del tutorial sta sopra il campo, dove c'è spazio, così non copre le zone */
+@media (max-width: 899px) and (orientation: portrait) { #tutGoal { top: calc(env(safe-area-inset-top) + 46px); bottom: auto; font-size: .82em; } }
+/* telefono in orizzontale: a sinistra del campo */
+@media (max-width: 899px) and (orientation: landscape) { #tutGoal { left: 8px; transform: none; width: min(27vw, 240px); top: 44px; bottom: auto; font-size: .76em; } }
+
+/* ---------- attacchi: freccia dall'attaccante al bersaglio e riquadro "chi attacca chi" ---------- */
+#atkShow { position: fixed; inset: 0; z-index: 31; pointer-events: none; --c: #ff4a5e; --c2: #ffd0d6; } #atkShow.own { --c: #3f9dff; --c2: #dcefff; }
+#atkShow svg { position: absolute; inset: 0; width: 100%; height: 100%; } #atkShow marker path { fill: #fff; stroke: var(--c); stroke-width: .8; }
+#atkShow .ao { fill: none; stroke: var(--c); stroke-width: 15; stroke-linecap: round; opacity: .55; filter: drop-shadow(0 0 9px var(--c)); } #atkShow .ai { fill: none; stroke: #fff; stroke-width: 6; }
+#atkShow .ao { stroke-dasharray: 100 100; } #atkShow.fresh .ao, #atkShow.fresh .ai { animation: atkDraw .32s ease-out both; } @keyframes atkDraw { from { opacity: 0; stroke-dasharray: 0 100; } to { stroke-dasharray: 100 0; } }
+#atkShow .as-box { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 7px 14px; border-radius: 12px; background: linear-gradient(180deg, #0d1540f5, #070b24f5); border: 2px solid var(--c); box-shadow: 0 0 22px var(--c); color: #fff; }
+#atkShow.fresh .as-box { animation: atkBox .25s ease-out both; } @keyframes atkBox { from { transform: translateX(-50%) scale(.7); opacity: 0; } }
+.as-c { display: flex; align-items: center; gap: 8px; } .as-c i { width: 40px; aspect-ratio: 59 / 86; border-radius: 3px; background: linear-gradient(135deg, #b0662a, #5a2f10) center / cover; flex: none; } .as-c b { display: block; font-size: .92em; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .as-c span { font-weight: 900; font-size: 1.15em; color: #ffe27a; }
+#atkShow em { font-style: normal; font-size: 1.5em; text-align: center; line-height: 1; } #atkShow em small { display: block; font-size: .42em; font-weight: 800; color: var(--c2); margin-top: 3px; white-space: nowrap; }
+.atkfly { position: fixed; z-index: 32; border-radius: 4px; background-size: cover; background-position: center; pointer-events: none; box-shadow: 0 14px 30px #000c, 0 0 18px #ffb35acc; }
+@media (min-width: 900px) { #atkShow .as-box { font-size: 1.2em; padding: 9px 18px; } .as-c i { width: 48px; } }
+@media (max-width: 899px) { #atkShow .as-box { top: 46px; gap: 8px; padding: 5px 9px; font-size: .8em; } .as-c i { width: 28px; } .as-c b { max-width: 27vw; } #atkShow .ao { stroke-width: 11; } #atkShow .ai { stroke-width: 4.5; } }
+@media (max-width: 899px) and (orientation: landscape) { #atkShow .as-box { top: 2px; } }
+.as-c i.lp { background: none; color: #ff5c72; font-style: normal; font-size: 2em; text-align: center; line-height: 1.45; }

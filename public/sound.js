@@ -127,18 +127,23 @@ function beat(t, n) {
 let lastPlay = {}, packPlaying = new Set();
 // SALTA o chiusura: i suoni lunghi delle buste si spengono invece di finire da soli
 export function packStop() { for (const [s, g] of packPlaying) { try { g.gain.setTargetAtTime(0, ctx.currentTime, .05); s.stop(ctx.currentTime + .3); } catch {} } packPlaying.clear(); }
-export function play(name, delay = 0) {
+// from / to = pezzo del file da suonare (secondi). Ritorna { stop } per sfumare un suono lungo prima della fine.
+export function play(name, delay = 0, from = 0, to = 0) {
   if (muted) return;
   if (!files[name] && SOUND_ALIAS[name]) name = SOUND_ALIAS[name];
   try {
     const c = ac(); if (c.state !== 'running') return;
     const now = performance.now();
-    if (lastPlay[name] && now - lastPlay[name] < 60) return;
-    lastPlay[name] = now;
+    if (lastPlay[name + from] && now - lastPlay[name + from] < 60) return;
+    lastPlay[name + from] = now;
     const t = c.currentTime + 0.01 + delay;
     if (files[name]) { const s = c.createBufferSource(); s.buffer = files[name];
-      if (name.startsWith('pack')) { const g = c.createGain(), e = [s, g]; s.connect(g); g.connect(master); packPlaying.add(e); s.onended = () => packPlaying.delete(e); } else s.connect(master);
-      s.start(t); return; }
+      const g = c.createGain(), e = [s, g]; s.connect(g); g.connect(master);
+      if (name.startsWith('pack')) { packPlaying.add(e); s.onended = () => packPlaying.delete(e); }
+      if (from) { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(1, t + .03); }
+      if (to) s.start(t, from, to - from); else s.start(t, from);
+      return { stop(fade = .12) { try { g.gain.setTargetAtTime(0, c.currentTime, fade / 3); s.stop(c.currentTime + fade * 2); } catch {} } };
+    }
     const f = SYN[name] || SYN[name.replace(/^big|_.*$/g, '')]; if (f) f(t);
   } catch {}
 }

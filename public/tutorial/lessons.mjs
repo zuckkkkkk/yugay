@@ -42,10 +42,10 @@ export const LESSONS = [
       { say: 'La riga più vicina al centro è quella dei MOSTRI (5 zone). Sotto c\'è la riga delle MAGIE e TRAPPOLE (5 zone). A sinistra della riga dei mostri c\'è la Zona TERRENO, per le Magie Terreno.' },
       { say: 'Le due zone al centro del campo sono le ZONE MOSTRI EXTRA: lì vanno i mostri che arrivano dall\'Extra Deck (Link, ma anche Fusione, Synchro e Xyz se non hai zone puntate libere). Ognuno ne può usare una.' },
       { say: 'A destra hai il DECK (da cui peschi), il CIMITERO (dove finiscono le carte usate o distrutte) e le carte BANDITE (fuori dal gioco, ma alcune carte le recuperano). A sinistra c\'è l\'EXTRA DECK con i mostri Fusione, Synchro, Xyz e Link.' },
-      { goal: 'Tocca una carta per leggerla', hint: 'Tocca una carta qualsiasi, per esempio «Fede» sul campo: a destra (o in un riquadro sul telefono) vedi nome, Attributo, Livello, Tipo, testo e ATK/DEF.', hl: ['15'], only: () => false, until: (d, g) => g.ui.has('detail') },
+      { goal: 'Tocca una carta per leggerla', hint: 'Tocca una carta qualsiasi, per esempio «Fede» sul campo: a destra (o in un riquadro sul telefono) vedi nome, Attributo, Livello, Tipo, testo e ATK/DEF.', hl: ['15'], only: () => false, ui: true, until: (d, g) => g.ui.has('detail') },
       { say: 'Come si legge una carta: in alto il NOME e l\'ATTRIBUTO (LUCE, OSCURITÀ, ACQUA...). Le stelle sono il LIVELLO. Tra parentesi quadre il TIPO (Guerriero, Macchina...) ed eventualmente Effetto, Tuner, Fusione... Poi il testo, e in fondo ATK (attacco) e DEF (difesa).' },
-      { goal: 'Guarda il tuo Extra Deck', hint: 'Tocca l\'Extra Deck (in basso a sinistra) e premi "Guarda".', hl: ['extra'], only: () => false, until: (d, g) => g.ui.has('extra') },
-      { goal: 'Guarda il tuo Cimitero', hint: 'Tocca il Cimitero (a destra della riga dei mostri): dentro c\'è «Lombu».', hl: ['gy'], only: () => false, until: (d, g) => g.ui.has('gy') },
+      { goal: 'Guarda il tuo Extra Deck', hint: 'Tocca l\'Extra Deck (in basso a sinistra) e premi "Guarda".', hl: ['extra'], only: () => false, ui: true, until: (d, g) => g.ui.has('extra') },
+      { goal: 'Guarda il tuo Cimitero', hint: 'Tocca il Cimitero (a destra della riga dei mostri): dentro c\'è «Lombu».', hl: ['gy'], only: () => false, ui: true, until: (d, g) => g.ui.has('gy') },
       { goal: 'Evoca normalmente «Jacopo»', hint: 'Tocca «Jacopo» nella tua mano, premi "Evoca" e scegli una zona mostri libera.', hl: ['22'], only: any(ns('22'), { card: '11' }), until: d => onField(d, 0, '22') },
       { say: 'Ottimo! Hai messo il tuo primo mostro sul campo. Nelle prossime lezioni vediamo le fasi del turno e i modi per evocare.' },
     ],
@@ -99,7 +99,7 @@ export const LESSONS = [
       { goal: 'Scopri il mostro coperto', hint: 'Un mostro coperto da un turno precedente si può scoprire con l\'Evocazione per Scoperta (Flip): non usa la tua Evocazione Normale. Tocca la carta coperta e premi "Scopri".', hl: ['22'], only: { k: 'flip', card: '22' }, until: d => onField(d, 0, '22') },
       { say: 'Era «Jacopo»! Riassunto: Livello 5-6 = 1 Tributo, 7+ = 2 Tributi; cambio di posizione 1 volta per turno per mostro; Flip = scopri un mostro coperto senza usare la Normale.' },
     ],
-    solution: [{ opt: ns('09') }, { opt: { k: 'pos', card: '13' } }, { opt: { k: 'flip', card: '22' } }],
+    solution: [{ opt: ns('09') }, { set: ['28'] }, { opt: { k: 'pos', card: '13' } }, { opt: { k: 'flip', card: '22' } }],
   },
   {
     id: 'battaglia', level: 'base', title: 'La battaglia',
@@ -152,7 +152,7 @@ export const LESSONS = [
       { goal: 'Bandisci «Fede» con «Spedito al Gulag»', hint: 'Alla prossima occasione attiva «Spedito al Gulag»: scegli il tuo «Jacopo» (1900 ATK) e «Fede» (1800 ATK) e bandisci «Fede».', hl: ['07'], only: act('07'), until: d => inBan(d, 1, '15') },
       { say: 'Ottimo! Hai visto una Trappola Continua (Screenshot!) e due Normali. Le Trappole sono la tua difesa nel turno avversario.' },
     ],
-    solution: [{ opt: { k: 'setst', card: '01' } }, { opt: { k: 'setst', card: '07' } }, { opt: { k: 'setst', card: '05' } }, { opt: phase('end') }, { opt: act('05') }, { opt: act('01') }, { opt: { card: '05' } }, { opt: act('07') }, { pick: ['22'] }, { pick: ['15'] }],
+    solution: [{ opt: { k: 'setst' }, n: 3 }, { opt: phase('end') }, { opt: act('05') }, { opt: act('01') }, { opt: { card: '05' } }, { opt: act('07') }, { pick: ['22'] }, { pick: ['15'] }],
   },
 
   // ================= INTERMEDIO =================
@@ -267,9 +267,9 @@ export const LESSONS = [
     intro: 'Il Cimitero non è la fine: molte carte riportano in gioco i mostri da lì, o li bandiscono per evocare.',
     setup(d, H) { H.hand(0, ['27']); H.emz(0, '20', 0); H.gy(0, ['22', '15', '23', '09']); },
     steps: [
-      { goal: 'Riporta «Jacopo» dal Cimitero con «Il Pub di Zucco»', hint: 'Usa l\'effetto del Pub: evoca un mostro Teletubbylandia! dal Cimitero in una zona puntata dalle sue frecce.', hl: ['20'], only: any(act('20'), { card: '11' }), until: d => onField(d, 0, '22') && calm(d) },
+      { goal: 'Riporta «Jacopo» dal Cimitero con «Il Pub di Zucco»', hint: 'Usa l\'effetto del Pub: tocca il Pub, attiva l\'effetto e scegli «Jacopo» nel Cimitero. Torna in una zona puntata dalle frecce del Pub.', hl: ['20'], only: any(act('20'), { card: '11' }), until: d => onField(d, 0, '22') && calm(d) },
       { say: 'Ecco un uso del Cimitero. Ora vediamo le carte BANDITE: «Mondox» si evoca bandendo 3 carte Teletubbylandia! dal campo o dal Cimitero.' },
-      { goal: 'Evoca specialmente «Mondox» bandendo 3 carte', hint: 'Tocca «Mondox», premi "Speciale" e scegli 3 carte, compresi «Fede» e «Lombu» nel Cimitero.', hl: ['27'], only: any({ k: 'ss', card: '27' }, { card: '09' }), until: d => onField(d, 0, '27') },
+      { goal: 'Evoca specialmente «Mondox» bandendo 3 carte', hint: 'Tocca «Mondox», premi "Speciale" e scegli queste 3 carte: «Fede» e «Lombu» nel Cimitero e «Jacopo» sul campo. «Asche» invece lascialo nel Cimitero: serve al passo dopo.', hl: ['27'], only: any({ k: 'ss', card: '27' }, { card: '09' }), until: d => onField(d, 0, '27') },
       { goal: 'Riporta «Asche» dal Cimitero', hint: 'Quando un\'altra carta Teletubbylandia! viene bandita, «Asche» può evocarsi dal Cimitero: accetta.', hl: ['09'], only: { card: '09' }, until: d => onField(d, 0, '09') && calm(d) },
       { say: 'Cimitero e carte bandite sono una seconda mano: tienili sempre d\'occhio, i tuoi e quelli dell\'avversario.' },
     ],
@@ -287,7 +287,7 @@ export const LESSONS = [
       { goal: 'Evoca tramite Fusione «Bitch Lasagne»', hint: 'Attiva «Il Patto della Cena al Mare», scegli «Bitch Lasagne» e poi i materiali «Fede» e «Jacopo» dalla mano. Premi Conferma.', hl: ['19'], only: any(act('19'), { card: '10' }, { card: '15' }), until: d => onField(d, 0, '10') && calm(d) },
       { say: 'Fatto! Alcuni mostri Fusione si evocano anche senza carte di Fusione: «I Coinquilini» e «Cena al Mare» hanno un modo proprio (lo trovi nel loro testo).' },
     ],
-    solution: [{ opt: act('19') }, { option: 0 }, { set: ['15', '22'] }],
+    solution: [{ opt: act('19') }, { option: 0, name: '10' }, { set: ['15', '22'] }],
   },
   {
     id: 'synchro', level: 'avanzato', title: 'Evocazione Synchro',
@@ -309,7 +309,7 @@ export const LESSONS = [
     setup(d, H) { H.hand(0, ['22', '23']); },
     steps: [
       { say: 'Per una Xyz servono mostri con lo stesso Livello (non conta la somma). Il mostro Xyz (nero) ha un RANGO, non un Livello. I materiali restano sotto di lui e si "staccano" per usare i suoi effetti.' },
-      { goal: 'Evoca normalmente «Jacopo» (Livello 4)', hl: ['22'], hint: 'Se ti chiede di evocare «Catta», puoi rifiutare.', only: any(ns('22'), { card: '11' }), until: d => onField(d, 0, '22') && calm(d) },
+      { goal: 'Evoca normalmente «Jacopo» (Livello 4)', hl: ['22'], hint: 'Aggiunge «Catta» alla mano: in questa lezione non ci serve, quindi resta lì.', only: any(ns('22'), { card: '11' }), until: d => onField(d, 0, '22') && calm(d) },
       { goal: 'Evoca specialmente «Lombu» (Livello 4)', hl: ['23'], hint: 'Tocca «Lombu» e premi "Speciale".', only: { k: 'ss', card: '23' }, until: d => onField(d, 0, '23') && calm(d) },
       { goal: 'Evoca tramite Xyz «MPSH S.r.l.»', hint: 'Tocca l\'Extra Deck, premi "Evoca" e poi "Evoca Xyz" su «MPSH S.r.l.»: usa «Jacopo» e «Lombu».', hl: ['extra'], only: xs('04'), until: d => onField(d, 0, '04') },
       { goal: 'Stacca un materiale per usare l\'effetto', hint: 'Tocca «MPSH S.r.l.» e usa il suo effetto.', hl: ['04'], only: act('04'), until: d => { const c = fieldCard(d, 0, '04'); return c && c.ov.length === 1 && calm(d); } },

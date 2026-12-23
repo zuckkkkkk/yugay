@@ -63,6 +63,8 @@ export class LocalGame {
     this.botQueue = { idle: [...((lesson.bot && lesson.bot.idle) || [])], chain: [...((lesson.bot && lesson.bot.chain) || [])] };
     this.build([]);
     this.stepIdx = -1; this.stepLog = 0; this.frames = []; this.undoSeq = 0; this.done = false; this.failed = false;
+    this.plan = (lesson.exam ? [] : lesson.solution || []).filter(x => !x.ui).flatMap(x => Array(x.n || 1).fill(x)); // mosse giuste, in ordine
+    this.at = 0; this.backs = 0; this.why = '';
     this.ui = new Set(); // cose fatte nell'interfaccia (aprire i dettagli, guardare l'Extra Deck...)
     this.botSnap = null;
     this.nextStep();
@@ -81,6 +83,7 @@ export class LocalGame {
     this.stepIdx++; this.stepLog = this.d.logs.length;
     const st = this.step;
     if (!st) { this.done = true; return; }
+    if (!st.say) this.mark = { n: this.d.actions.length, step: this.stepIdx, log: this.stepLog, at: this.at, idle: [...this.botQueue.idle], chain: [...this.botQueue.chain] };
     if (st.enter) st.enter(this);
     this.checkStep();
   }
@@ -100,44 +103,89 @@ export class LocalGame {
   uiEvent(name) { this.ui.add(name); const before = this.stepIdx; this.checkStep(); return this.stepIdx !== before; }
   // "Avanti" su un passo di sola spiegazione
   ack() { if (this.step && this.step.say) { this.nextStep(); this.runBot(); } }
-  // cosa può fare il giocatore in questo passo: le altre opzioni del menu spariscono
-  view() {
-    const v = this.d.view(ME);
-    const st = this.step;
-    if (v.prompt && st && st.only && Array.isArray(v.prompt.options) && ['idle', 'chain', 'trigger'].includes(v.prompt.type)) {
-      v.prompt.options = v.prompt.options.filter(o => matches(this.d, o, st.only));
+  // La lezione segue le mosse di "solution": per la scelta in attesa dice che cosa è permesso.
+  // null = scelta libera; altrimenti { ids | cards | sets | option, hit } (hit = è proprio la mossa del copione)
+  guide(pr = this.d.pending) {
+    const st = this.step, d = this.d; if (!pr || pr.player !== ME || !st || st.say || this.lesson.exam) return null;
+    const nx = this.plan[this.at] || {}, code = u => d.cards[u] && d.cards[u].code;
+    if (['idle', 'chain', 'trigger'].includes(pr.type)) {
+      if (!st.only) return null;
+      let l = pr.options.filter(o => matches(d, o, st.only)); const h = nx.opt ? l.filter(o => matches(d, o, nx.opt)) : [];
+      if (h.length) return { ids: h.map(o => o.id), hit: true };
+      return { ids: pr.type === 'idle' ? l.map(o => o.id) : [] };
     }
-    if (v.prompt && st && st.noPass && v.prompt.pass && this.mustAct()) v.prompt.pass = null;
-    if (v.prompt && st && st.say) v.prompt = null;
-    return v;
+    if (pr.type === 'select' && nx.pick) { const cards = pr.cards.filter(c => nx.pick.includes(c.code)).map(c => c.uid); const n = Math.min(nx.pick.length, pr.max); if (cards.length >= n && n >= pr.min) return { cards, n, hit: true }; }
+    if (pr.type === 'setpick' && nx.set) { const want = [...nx.set].sort().join(), sets = pr.sets.filter(x => x.map(code).sort().join() === want); if (sets.length) return { sets, hit: true }; }
+    if (pr.type === 'option' && nx.option !== undefined) return { option: nx.option, hit: true };
+    return null;
   }
-  // "noPass": non si può dire di no solo se nel menu c'è proprio la mossa che il passo chiede
-  mustAct() {
-    const pr = this.d.pending, st = this.step;
-    return !!(pr && st && st.only && Array.isArray(pr.options) && pr.options.some(o => matches(this.d, o, st.only)));
+  // frase con la mossa precisa da fare adesso (nomi delle carte tra «»)
+  now(name = c => CARDS[c].name, label = o => (o.k === 'atk' ? 'Attacca' : o.label).replace(/ \([^()]*\)$/, '')) {
+    const pr = this.d.pending, st = this.step, d = this.d; if (!pr || pr.player !== ME || !st || st.say || st.ui || this.lesson.exam) return '';
+    const g = this.guide(pr), N = l => l.map(u => '«' + name(d.cards[u].code) + '»').join(' e '), O = label;
+    if (pr.type === 'zone') return 'scegli una delle zone illuminate, vanno bene tutte';
+    if (g && g.cards) return 'scegli ' + N(g.cards.slice(0, g.n)) + ' e premi «Seleziona»';
+    if (g && g.sets) return 'scegli ' + N(g.sets[0]) + ' e premi «Conferma»';
+    if (g && g.ids) {
+      const l = pr.options.filter(o => g.ids.includes(o.id)), o = l[0]; if (!o) return '';
+      if (o.k === 'phase') return 'tocca il pulsante rotondo della fase e scegli «' + ({ battle: 'Battle Phase', main2: 'Main Phase 2', end: 'End Turn' }[o.ph] || O(o)) + '»';
+      const c = [...new Set(l.filter(x => x.uid).map(x => d.cards[x.uid].code))]; const what = c.map(x => '«' + name(x) + '»').join(' o ');
+      if (pr.type !== 'idle') return 'accetta l\'effetto' + (what ? ' di ' + what : '');
+      return (o.k === 'xs' ? 'apri l\'Extra Deck e tocca ' : 'tocca ') + what + (l.length === 1 || c.length === 1 ? ', poi «' + O(o) + '»' : '');
+    }
+    if (g && g.option !== undefined) return 'scegli «' + name(this.plan[this.at].name || '') + '»';
+    if (pr.type === 'select' && pr.cards.length === 1) return 'scegli ' + N([pr.cards[0].uid]) + ' e premi «Seleziona»';
+    if (pr.type === 'select' || pr.type === 'setpick') return 'qui puoi scegliere la carta che vuoi';
+    if (pr.type === 'option') return 'qui puoi scegliere quello che vuoi';
+    return '';
+  }
+  // nelle finestre di risposta che non c'entrano con il passo si va avanti da soli
+  auto() {
+    const pr = this.d.pending, g = this.guide(pr); if (!g || g.hit || !['chain', 'trigger'].includes(pr.type)) return undefined;
+    return pr.pass ? -1 : pr.type === 'trigger' ? pr.options[0].id : undefined;
+  }
+  // cosa può fare il giocatore in questo passo: le altre scelte spariscono
+  view() {
+    const v = this.d.view(ME), st = this.step, p = v.prompt; if (!p || !st) return v;
+    if (st.say) { v.prompt = null; return v; }
+    const g = this.guide(); if (!g) return v;
+    if (g.ids) { p.options = p.options.filter(o => g.ids.includes(o.id)); if (g.hit) p.pass = null; }
+    else if (g.cards) { p.cards = p.cards.filter(c => g.cards.includes(c.uid)); p.min = p.max = g.n; }
+    else if (g.sets) { p.sets = g.sets; const u = new Set(g.sets.flat()); if (p.cards) p.cards = p.cards.filter(c => u.has(c.uid)); }
+    else if (g.option !== undefined) p.options = p.options.filter(o => o.id === g.option);
+    return v;
   }
   answer(a) {
     const pr = this.d.pending;
     if (!pr || pr.player !== ME) return false;
-    const st = this.step;
-    if (st && st.say) return false;
-    if (st && st.only && ['idle', 'chain', 'trigger'].includes(pr.type) && Number.isInteger(a) && a >= 0) {
-      const o = pr.options[a]; if (!o || !matches(this.d, o, st.only)) return false;
+    if (this.step && this.step.say) return false;
+    const g = this.guide(pr);
+    if (g) {
+      if (g.ids && !g.ids.includes(a)) return false;
+      if (g.cards && !(Array.isArray(a) && a.length === g.n && a.every(u => g.cards.includes(u)))) return false;
+      if (g.sets && !(Array.isArray(a) && g.sets.some(x => x.length === a.length && x.every(u => a.includes(u))))) return false;
+      if (g.option !== undefined && a !== g.option) return false;
     }
-    if (st && st.noPass && a === -1 && this.mustAct()) return false;
     this.frames = [];
-    if (pr.type === 'idle') this.botSnap = { idle: [...this.botQueue.idle], chain: [...this.botQueue.chain] };
+    if (pr.type === 'idle') this.botSnap = { at: this.at, idle: [...this.botQueue.idle], chain: [...this.botQueue.chain] };
     try { this.d.answer(ME, a); } catch (e) { if (e && e.name === 'PromptError' || /non valid/.test(e && e.message)) return false; throw e; }
+    if (g && g.hit) this.at++;
     this.actions.push(a);
     this.checkStep();
     this.runBot();
+    // rete di sicurezza: se il passo non si può più finire si torna al suo inizio
+    if (this.stuck()) { this.forced = (this.forced || 0) + 1; this.retry(); }
     return true;
+  }
+  stuck() {
+    const pr = this.d.pending, st = this.step; if (this.done || this.failed || !st || st.say || st.ui || this.lesson.exam) return false;
+    const g = this.guide(pr); return !pr || !!(g && pr.type === 'idle' && !g.ids.length);
   }
   // il fantoccio risponde da solo finché non tocca di nuovo al giocatore
   runBot() {
-    for (let i = 0; i < 200 && this.d.pending && this.d.pending.player === BOT; i++) {
-      const a = this.botAnswer(this.d.pending);
-      this.d.answer(BOT, a); this.actions.push(['bot', a]);
+    for (let i = 0; i < 200 && this.d.pending; i++) {
+      const me = this.d.pending.player === ME, a = me ? this.auto() : this.botAnswer(this.d.pending); if (a === undefined) break;
+      this.d.answer(me ? ME : BOT, a); this.actions.push([me ? 'io' : 'bot', a]);
       this.frames.push(this.d.view(ME));
       this.checkStep();
     }
@@ -177,17 +225,18 @@ export class LocalGame {
   canUndo() { return this.d.canCancel(); }
   undo() {
     if (!this.d.canCancel()) return false;
-    const ui = this.ui;
-    const mark = this.d.idleMark.n;
-    const keep = this.d.actions.slice(0, mark);
-    const stepIdx = this.stepIdx, stepLog = this.stepLog;
-    this.build([]);
-    for (const [p, a] of keep) this.d.answer(p, a);
-    this.stepIdx = stepIdx; this.stepLog = Math.min(stepLog, this.d.logs.length);
-    if (this.botSnap) this.botQueue = { idle: [...this.botSnap.idle], chain: [...this.botSnap.chain] };
-    this.ui = ui; this.frames = []; this.undoSeq++;
-    return true;
+    const b = this.botSnap || { at: this.at, ...this.botQueue };
+    return this.rewind({ n: this.d.idleMark.n, step: this.stepIdx, log: this.stepLog, ...b });
   }
+  // rifà la partita da capo fino a un punto già visto
+  rewind(m) {
+    const keep = this.d.actions.slice(0, m.n); this.build([]);
+    for (const [p, a] of keep) this.d.answer(p, a);
+    this.stepIdx = m.step; this.stepLog = Math.min(m.log, this.d.logs.length); this.at = m.at; this.botQueue = { idle: [...m.idle], chain: [...m.chain] };
+    this.done = this.failed = false; this.frames = []; this.undoSeq++; return true;
+  }
+  // torna all'inizio dell'obiettivo in corso
+  retry() { if (!this.mark) return false; this.backs++; this.rewind(this.mark); this.runBot(); return true; }
   // messaggio di stato nello stesso formato di quello del server
   state() {
     const v = this.view();

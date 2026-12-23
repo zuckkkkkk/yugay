@@ -6,7 +6,7 @@ import { replayDuel } from './shared/room.mjs';
 import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake } from './fx.js';
 import * as MD from './mdfx.js';
 import { LocalGame } from './tutorial/runner.mjs';
-import { W, syncWallet, claimLessons, lessonsDone, applyRar } from './rarity.js';
+import { W, syncWallet, claimLessons, lessonsDone, markDone, resetWallet, applyRar } from './rarity.js';
 import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, rarByUid } from './shared/rarity.mjs';
 import { showShop } from './shop.js';
 import { LESSONS, LEVELS, lessonById, nextLesson } from './tutorial/lessons.mjs';
@@ -44,7 +44,7 @@ window.__answer = a => { if (framesBusy()) return false; answer(a); return true;
 // ---------------- schermate ----------------
 const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'shop', 'game'];
 function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
-function logout() { S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
+function logout() { resetWallet(); S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
 function closeWs() { if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
 let backTo = '#/duel';
 function route() {
@@ -188,19 +188,22 @@ async function preFx(nv) {
     const code = NAME2CODE.get(m[2]); if (!code) continue;
     const mats = [...m[3].matchAll(/«([^»]+)»/g)].map(x => NAME2CODE.get(x[1])).filter(Boolean);
     landing.set(m[2], { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]]);
-    await MD.summonScene({ Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]], mats, code, newUid(nv, code));
+    const kind = landing.get(m[2]), snd = play(kind + 'summon', 0, EXTRA_SND[kind][0], EXTRA_SND[kind][1] - .15);
+    await MD.summonScene(kind, mats, code, newUid(nv, code)); if (snd) snd.stop();
   }
   // mostri grandi (Livello 7+) evocati normalmente o specialmente: la carta intera al centro, come nel gioco
   for (const l of lines) {
     const m = l.match(/(?:evoca normalmente|evoca specialmente) «([^»]+)»/);
     if (!m) continue;
     const code = NAME2CODE.get(m[1]), D = code && CARDS[code];
-    if (D && D.kind === 'monster' && (D.level || 0) >= 7 && !landing.has(m[1])) { landing.set(m[1], 'normal'); await MD.cardShow(code, newUid(nv, code)); }
+    if (D && D.kind === 'monster' && (D.level || 0) >= 7 && !landing.has(m[1])) { landing.set(m[1], 'normal'); if (/normalmente/.test(l) && lines.some(x => /offre come tributo/.test(x))) { play('bigtribute'); tribSnd = true; } await MD.cardShow(code, newUid(nv, code)); }
   }
+  // calcolo dei danni: qui la carta attacca davvero
+  if (V.attack && !nv.attack && !lines.some(l => /attacco si interrompe/.test(l))) await attackDash(V.attack);
   // dichiarazione d'attacco diretto
   if (nv.attack && (!V.attack || V.attack.a !== nv.attack.a) && !nv.attack.t) { MD.bigText('DIRECT ATTACK', 'direct', 1000); await sleep(750); }
 }
-let landing = new Map(), lastHold = 0, coinAt = 0;
+let landing = new Map(), landWait = new Map(), lastHold = 0, coinAt = 0;
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.fx.scene')) MD.skipAll(); }, true);
 // finita l'animazione d'entrata si toglie la classe, così la carta torna al suo stato normale (es. bagliore 'usabile')
 const ANIM_CLS = ['anim-ns', 'anim-ss', 'anim-set', 'anim-land', 'anim-flip', 'anim-draw', 'anim-activate'];
@@ -361,7 +364,7 @@ function render() {
     const lb = el('button', 'btn ghost', 'Esci'); lb.onclick = leaveGame; pb.append(lb);
     if (last.status === 'ended' || last.status === 'between') { const rp = el('button', 'btn ghost', 'Replay'); rp.onclick = () => { location.hash = '#/replay'; sendMsg({ t: 'leave' }); }; if (last.status === 'ended') pb.append(rp); }
   } else if (!pr) {
-    st.innerHTML = V.waitingFor !== null ? `In attesa di <b>${esc(P[V.waitingFor].name)}</b>…` : '';
+    st.innerHTML = TUT ? '' : V.waitingFor !== null ? `In attesa di <b>${esc(P[V.waitingFor].name)}</b>…` : '';
   } else if (pr.type === 'idle') {
     st.innerHTML = `<b>${esc(pr.title || '')}</b> · tocca una carta illuminata`;
     const noCard = pr.options.filter(o => !o.uid && o.k !== 'phase');
@@ -705,6 +708,13 @@ function setStatus(s) { $('#status').textContent = s; }
 const KIND = { ns: ['⚔', 'Evoca'], set: ['▣', 'Posiziona'], ss: ['✦', 'Speciale'], xs: ['✦', 'Evoca'], setst: ['▣', 'Posiziona'], act: ['⚡', 'Attiva'], flip: ['⟳', 'Scopri'], pos: ['⇄', 'Posizione'], atk: ['⚔', 'Attacca'] };
 const shortEff = l => { const i = l.lastIndexOf(' ('); let t = i > 0 ? l.slice(0, i) : l; return t.length > 26 ? t.slice(0, 25) + '…' : t; };
 let selEl = null;
+// scritta del pulsante di una mossa
+function actCap(o, nAct = 1) {
+  if (o.k === 'xs') return o.label.replace('Evoca ', '');
+  if (o.k === 'act' && (nAct > 1 || !o.label.startsWith('Attiva '))) return shortEff(o.label);
+  if (o.k === 'ns' && /tribut/.test(o.label)) return 'Evoca (tributi)';
+  return (KIND[o.k] || ['', o.label])[1];
+}
 function selectCard(c, anchor, acts) {
   play('cardpick');
   showDetail(c, true);
@@ -712,11 +722,7 @@ function selectCard(c, anchor, acts) {
   const list = acts || [];
   const nAct = list.filter(o => o.k === 'act').length;
   for (const o of list) {
-    const [ic, nm] = KIND[o.k] || ['•', o.label];
-    let cap = nm;
-    if (o.k === 'xs') cap = o.label.replace('Evoca ', '');
-    if (o.k === 'act' && (nAct > 1 || !o.label.startsWith('Attiva '))) cap = shortEff(o.label);
-    if (o.k === 'ns' && /tribut/.test(o.label)) cap = 'Evoca (tributi)';
+    const [ic] = KIND[o.k] || ['•'], cap = actCap(o, nAct);
     const b = el('button', 'ab ab-' + o.k, `<span class="ic">${ic}</span><span class="cap">${esc(cap)}</span>`);
     b.title = o.label;
     b.onclick = e => { e.stopPropagation(); play('button'); hideBar(); answer(o.id); };
@@ -766,7 +772,7 @@ function showDetail(c, force) {
 let prevLogCount = null, prevPromptKey = '', endPlayed = false;
 let quietSync = false;
 let fxRoom = null, prevField = new Map(), prevLP = null, prevChain = 0, prevPhaseKey = '', prevAtk = '', coinShown = false, prevHand = new Set();
-function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevField = new Map(); prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; prevHand = new Set(); resolving = false; landing = new Map(); MD.finalBlow(false); }
+function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevField = new Map(); prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; atkPend = atkSnd = ''; dashed = null; $('#atkShow')?.remove(); document.querySelectorAll('.atkfly').forEach(e => e.remove()); prevHand = new Set(); resolving = false; landing = new Map(); MD.finalBlow(false); }
 function fxEl(cls, html, x, y) { const e = el('div', 'fx ' + cls, html); if (x !== undefined) { e.style.left = x + 'px'; e.style.top = y + 'px'; } $('#fx').append(e); setTimeout(() => e.remove(), 2200); return e; }
 // suoni presi dal video di Master Duel: per ogni riga nuova del registro, il primo suono che corrisponde
 const ATTR_KEY = { LUCE: 'luce', 'OSCURITÀ': 'oscurita', ACQUA: 'acqua', FUOCO: 'fuoco', TERRA: 'terra', VENTO: 'vento' };
@@ -815,8 +821,22 @@ function soundsFromLog(lines) {
   }
   // le evocazioni dall'Extra Deck hanno già il loro suono lungo: niente "evocazione speciale" in più
   if (out.some(x => /xyz|fusion|synchro|link/.test(x))) { const i = out.indexOf('specialsummon'); if (i >= 0) out.splice(i, 1); }
-  out.slice(0, 4).forEach((x, i) => play(x, i * 0.14));
+  // suoni agganciati alle animazioni: qui si tolgono e li fa partire chi disegna la scena, nel momento giusto
+  const kind = Object.keys(EXTRA_SND).find(k => out.includes(k + 'summon')), take = re => { const i = out.findIndex(x => re.test(x)); return i < 0 ? '' : out.splice(i, 1)[0]; };
+  const kinds = [...landing.values()].filter(k => EXTRA_SND[k]);
+  if (kind) { take(/^(xyz|fusion|synchro|link)summon$/); if (!kinds.length) play(kind + 'summon', 0, EXTRA_SND[kind][1]); } // senza scena (replay veloce): solo l'atterraggio
+  if (kinds.length) take(/^specialsummon$/);
+  atkSnd = take(/attack/); while (take(/^(nextturn|phase|battlephase)$/)); take(/coinflip/);
+  if (tribSnd) { take(/^bigtribute$/); tribSnd = false; }
+  const late = [...landing.values()].includes('normal') ? LAND_S - .05 : 0; // carta grande: il tonfo quando tocca il campo
+  out.slice(0, 4).forEach((x, i) => play(x, late && /summon|tribute/.test(x) ? late : i * 0.14));
 }
+// dove stanno i momenti importanti dentro i file (secondi, misurati sulle onde)
+const LAND_S = .52;                                                                     // la carta arriva sul campo (MD.flyIn)
+const EXTRA_SND = { fusion: [0, 5.2], synchro: [0, 5.85], link: [0, 6.25], xyz: [.85, 6.85] }; // [inizio della scena, atterraggio]
+const COIN_FROM = 2.8, START_HIT = .93;                                                 // moneta che gira; colpo di «DUEL»
+const HIT = { attack_terra: 1.1, attack_acqua: 1.2, attack_vento: 1.3, attack_fuoco: .45, attack_luce: .43, attack_oscurita: 1, bigattack_terra: 1.1, bigattack_acqua: 1.75, bigattack_vento: 1.5, bigattack_fuoco: 1.55, bigattack_luce: 1.2, bigattack_oscurita: 1.5, directattack: .6, bigdirectattack: .8 };
+let atkSnd = '', atkPend = '', dashed = null, tribSnd = false;
 function runFx() {
   if (quietSync) { quietSync = false; resetFx(); prevPhaseKey = V.turn + ':' + V.phase; coinShown = true; endPlayed = !!V.ended; }
   const first = prevLP === null;
@@ -846,7 +866,7 @@ function runFx() {
       const p = prevField.get(uid);
       const c = uidMap.get(uid), nm = c && c.code ? CARDS[c.code].name : null;
       if (!p) {
-        if (nm && landing.has(nm) && (c.loc === 'm' || c.loc === 'emz')) { const k = landing.get(nm); landing.delete(nm); hold = Math.max(hold, MD.flyIn(n.el, c.code, k)); }
+        if (nm && landing.has(nm) && (c.loc === 'm' || c.loc === 'emz')) { const k = landing.get(nm); landing.delete(nm); if (EXTRA_SND[k]) play(k + 'summon', LAND_S - .1, EXTRA_SND[k][1]); hold = Math.max(hold, MD.flyIn(n.el, c.code, k)); }
         else if (c && (c.loc === 's' || c.loc === 'f')) { if (nm && activated.has(nm)) activateFx(n.el); else summonFx(n.el, 'set'); }
         else if (n.back) summonFx(n.el, 'set');
         else summonFx(n.el, nm && normal.has(nm) ? 'normal' : 'special');
@@ -877,7 +897,9 @@ function runFx() {
     // carte nuove in mano
     for (const e of document.querySelectorAll('#myHand .card[data-uid]')) if (!prevHand.has(+e.dataset.uid)) e.classList.add('anim-draw');
   }
-  landing.clear();
+  // il mostro dall'Extra Deck può arrivare un aggiornamento dopo la sua scena (es. Fusione): lo si aspetta ancora un po'
+  for (const [nm, k] of [...landing]) { const w = (landWait.get(nm) || 0) + 1; if (!EXTRA_SND[k] || w > 4) { landing.delete(nm); landWait.delete(nm); } else landWait.set(nm, w); }
+  for (const nm of [...landWait.keys()]) if (!landing.has(nm)) landWait.delete(nm);
   prevField = new Map([...now].map(([k, v]) => [k, { r: v.r, z: v.z, img: v.img, back: v.back, owner: v.el.dataset.owner !== undefined ? +v.el.dataset.owner : undefined }]));
   prevHand = new Set([...document.querySelectorAll('#myHand .card[data-uid]')].map(e => +e.dataset.uid));
   // punti vita
@@ -903,27 +925,22 @@ function runFx() {
   const pk = V.turn + ':' + V.phase;
   if (pk !== prevPhaseKey && V.turn > 0) {
     const turnChanged = prevPhaseKey.split(':')[0] !== String(V.turn);
-    const opp = V.tp !== V.me;
+    const opp = V.tp !== V.me, phSnd = V.phase === 'battle' ? 'battlephase' : 'phase';
     if (turnChanged) {
-      if (V.turn === 1) { const dl = Math.max(0, coinAt + 2300 - Date.now()); setTimeout(() => { MD.bigText('DUEL', 'duel', 1100); play('duelstart'); }, dl); hold = Math.max(hold, dl + 1000); }
-      else { MD.phaseBanner('', opp, 'TURN CHANGE'); hold = Math.max(hold, 850); }
-      setTimeout(() => MD.phaseBanner(V.phase, opp), hold); hold += 850;
-    } else hold = Math.max(hold, MD.phaseBanner(V.phase, opp));
+      if (V.turn === 1) { const pre = START_HIT - .3, dl = Math.max(pre * 1000, coinAt + 2300 - Date.now()); play('duelstart', dl / 1000 - pre); setTimeout(() => MD.bigText('DUEL', 'duel', 1100), dl); hold = Math.max(hold, dl + 1000); }
+      else { play('nextturn'); MD.phaseBanner('', opp, 'TURN CHANGE'); hold = Math.max(hold, 850); }
+      play(phSnd, hold / 1000); setTimeout(() => MD.phaseBanner(V.phase, opp), hold); hold += 850;
+    } else play(phSnd), hold = Math.max(hold, MD.phaseBanner(V.phase, opp));
   }
   prevPhaseKey = pk;
-  // attacco
+  // attacco dichiarato: freccia e riquadro restano finché l'attacco è in corso; la carta parte in attackDash
   const ak = V.attack ? V.attack.a + '>' + V.attack.t : '';
-  if (ak && ak !== prevAtk && !first) {
-    const a = document.querySelector(`#board .card[data-uid="${V.attack.a}"]`);
-    const t = V.attack.t ? document.querySelector(`#board .card[data-uid="${V.attack.t}"]`) : (V.tp === V.me ? $('#oppLP') : $('#myLP'));
-    if (a && t) {
-      const ra = a.getBoundingClientRect(), rt = t.getBoundingClientRect();
-      const dx = (rt.left + rt.width / 2) - (ra.left + ra.width / 2), dy = (rt.top + rt.height / 2) - (ra.top + ra.height / 2);
-      a.animate([{ transform: 'none' }, { transform: `translate(${dx * .1}px, ${dy * .1}px) scale(1.25)`, offset: .3 }, { transform: `translate(${dx * .75}px, ${dy * .75}px) scale(1.15)`, offset: .6 }, { transform: 'none' }], { duration: 750, easing: 'ease-in-out' });
-      setTimeout(() => { const r = t.getBoundingClientRect(); fxEl('slash', '', r.left + r.width / 2, r.top + r.height / 2); }, 430);
-    }
-  }
+  if (atkSnd) { atkPend = atkSnd; atkSnd = ''; }
+  if (ak && ak !== prevAtk && !first) { play('target'); hold = Math.max(hold, 750); }
+  if (!ak && atkPend) { if (prevAtk) play(atkPend, 0, Math.max(0, (HIT[atkPend] || .45) - .1)); atkPend = ''; } // scena saltata
+  showAttack(ak !== prevAtk);
   prevAtk = ak;
+  if (dashed) { const d = dashed; dashed = null; d.back(document.querySelector(`#board .card[data-uid="${d.a}"]`), d.t ? document.querySelector(`#board .card[data-uid="${d.t}"]`) : null); }
   // Final Blow: l'attacco in corso può chiudere il duello
   let lethal = false;
   if (V.attack && !V.ended) {
@@ -934,15 +951,49 @@ function runFx() {
       else if (t.faceup && t.pos !== 'def' && t.atk !== undefined) lethal = a.atk - t.atk >= V.players[def].lp;
     }
   }
+  lastHold = hold;
   MD.finalBlow(lethal);
   if (V.ended) MD.finalBlow(false);
-  lastHold = hold;
   // lancio della moneta
   if (V.coin && !coinShown && V.turn === 0) {
-    coinShown = true; coinAt = Date.now();
+    coinShown = true; coinAt = Date.now(); play('coinflip', 0, COIN_FROM);
     const w = V.players[V.coin.winner].name;
     fxEl('coin', `<div class="disc"><span>TT!</span></div><div class="res">${esc(V.coin.face.toUpperCase())}! Vince ${esc(w)}</div>`);
   } else if (V.turn > 0) coinShown = true;
+}
+// ---------------- attacchi ----------------
+const atkEls = at => { const a = document.querySelector(`#board .card[data-uid="${at.a}"]`), t = at.t ? document.querySelector(`#board .card[data-uid="${at.t}"]`) : (V.tp === V.me ? $('#oppLP') : $('#myLP')).parentElement; return a && t ? { a, t, ra: a.getBoundingClientRect(), rt: t.getBoundingClientRect() } : null; };
+const midOf = r => [r.left + r.width / 2, r.top + r.height / 2];
+// freccia grande dall'attaccante al bersaglio e riquadro "chi attacca chi" con i valori
+function showAttack(fresh) {
+  const e = V.attack && !V.ended && !$('#game').classList.contains('hidden') ? atkEls(V.attack) : null; let box = $('#atkShow');
+  if (!e) { if (box) box.remove(); return; }
+  if (!box) { box = el('div'); box.id = 'atkShow'; document.body.append(box); }
+  const mine = V.tp === V.me, ca = uidMap.get(V.attack.a), ct = V.attack.t ? uidMap.get(V.attack.t) : null, foe = V.players[1 - V.tp];
+  const side = (c, val) => `<div class="as-c">${c ? `<i style="${c.code ? `background-image:url(${cardImg(c.code)})` : ''}"></i>` : '<i class="lp">♥</i>'}<div><b>${c ? c.code ? esc(short(CARDS[c.code].name).split(',')[0]) : 'Mostro coperto' : esc(foe.name)}</b><span>${val}</span></div></div>`;
+  const val = !ct ? 'LP ' + foe.lp : ct.pos === 'def' ? 'DEF ' + (ct.faceup && ct.def !== undefined ? ct.def : '?') : 'ATK ' + ct.atk;
+  const [x1, y1] = midOf(e.ra), [cx, cy] = midOf(e.rt), L = Math.hypot(cx - x1, cy - y1) || 1, cut = Math.min(L * .4, Math.min(e.rt.width, e.rt.height) * .42), x2 = cx - (cx - x1) / L * cut, y2 = cy - (cy - y1) / L * cut;
+  const bend = Math.min(60, L * .14) * (x2 >= x1 ? 1 : -1), qx = (x1 + x2) / 2 + (y2 - y1) / L * bend, qy = (y1 + y2) / 2 - (x2 - x1) / L * bend, d = `M${x1} ${y1} Q${qx} ${qy} ${x2} ${y2}`;
+  box.className = (mine ? 'own' : 'foe') + (fresh ? ' fresh' : '');
+  box.innerHTML = `<svg><defs><marker id="atkHead" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0 0L10 5L0 10L2.6 5z"/></marker></defs><path class="ao" pathLength="100" d="${d}"/><path class="ai" pathLength="100" d="${d}" marker-end="url(#atkHead)"/></svg>
+    <div class="as-box">${side(ca, 'ATK ' + (ca ? ca.atk : '?'))}<em>⚔<small>${ct ? 'attacca' : 'attacco diretto'}</small></em>${side(ct, val)}</div>`;
+}
+addEventListener('resize', () => { if (V && $('#atkShow')) showAttack(false); });
+// la carta prende la rincorsa e si schianta sul bersaglio: finisce nell'istante del colpo (anche del suono), poi il campo si aggiorna
+async function attackDash(at) {
+  const e = atkEls(at); if (!e) return; const snd = atkPend, hit = HIT[snd] || .6, T = Math.min(1.1, Math.max(.6, hit)); atkPend = '';
+  if (snd) play(snd, Math.max(0, T - hit), Math.max(0, hit - T));
+  const [x1, y1] = midOf(e.ra), [x2, y2] = midOf(e.rt), dx = x2 - x1, dy = y2 - y1, def = e.a.classList.contains('def'), h = def ? e.ra.width : e.ra.height, w = h * 59 / 86;
+  const f = el('div', 'atkfly'); f.style.cssText = `left:${x1 - w / 2}px;top:${y1 - h / 2}px;width:${w}px;height:${h}px;background-image:${e.a.style.backgroundImage}`; document.body.append(f); e.a.style.visibility = 'hidden';
+  const tilt = Math.max(-16, Math.min(16, dx / 25));
+  f.animate([{ transform: 'none', easing: 'ease-out' }, { transform: `translate(${-dx * .1}px, ${-dy * .1}px) scale(1.35) rotate(${-tilt * .5}deg)`, offset: .5, easing: 'ease-in-out' }, { transform: `translate(${-dx * .13}px, ${-dy * .13}px) scale(1.4) rotate(${-tilt * .6}deg)`, offset: .72, easing: 'cubic-bezier(.7,0,1,.6)' }, { transform: `translate(${dx * .86}px, ${dy * .86}px) scale(1.2) rotate(${tilt}deg)` }], { duration: T * 1000, fill: 'forwards' });
+  await sleep(T * 1000); fxEl('slash', '', x2, y2); const box = $('#atkShow'); if (box) box.remove();
+  dashed = { a: at.a, t: at.t, back(na, nt) {
+    if (nt) nt.animate([{ translate: '0 0' }, { translate: `${Math.sign(dx) * 7 || 5}px -5px` }, { translate: '-5px 4px' }, { translate: '0 0' }], { duration: 260 });
+    if (!na) { f.remove(); return; } // l'attaccante è stato distrutto: non torna indietro
+    na.style.visibility = 'hidden'; const done = () => { na.style.visibility = ''; f.remove(); };
+    const an = f.animate([{ transform: `translate(${dx * .86}px, ${dy * .86}px) scale(1.2) rotate(${tilt}deg)` }, { transform: `translate(${dx * .5}px, ${dy * .5}px) scale(1.25)`, offset: .4 }, { transform: 'none' }], { duration: 380, easing: 'ease-out', fill: 'forwards' }); an.onfinish = done; setTimeout(done, 600);
+  } };
 }
 function countLP(box, from, to) {
   const t0 = performance.now(), dur = 700;
@@ -1037,7 +1088,7 @@ $('#rpSide').onclick = () => {
 // ---------------- tutorial ----------------
 // Le lezioni girano tutte nel browser: partita locale (tutorial/runner.mjs) contro un fantoccio a mosse fisse,
 // con spiegazioni (riquadro con "Avanti") e obiettivi (in alto) presi da tutorial/lessons.mjs.
-const tutMarkDone = id => { const s = lessonsDone(); s.add(id); localStorage.setItem('tt_tut_done', JSON.stringify([...s])); };
+const tutMarkDone = id => markDone([id]);
 function showTutMap(again) {
   if (!again) syncWallet().then(() => { if (document.body.dataset.screen === 'tutorial') showTutMap(true); });
   const done = lessonsDone(), map = $('#tutMap'); map.innerHTML = '';
@@ -1100,13 +1151,15 @@ window.__tut = () => TUT;
 function pushTut() { if (TUT) onState(TUT.game.state()); }
 function tutSend(o) {
   const g = TUT.game;
-  if (o.t === 'answer') { if (!g.answer(o.a)) toast('In questa lezione fai la mossa indicata in alto'); }
+  if (o.t === 'answer') { const f = g.forced || 0; if (!g.answer(o.a)) { const w = g.now(tutName, actCap); toast(w ? 'Adesso ' + w : 'In questa lezione fai la mossa indicata in alto'); } else if ((g.forced || 0) > f) toast('Così il passo non si poteva finire: riproviamolo dall\'inizio'); }
   else if (o.t === 'undo') g.undo();
+  else if (o.t === 'redo') { g.retry(); }
   else if (o.t === 'surrender') { location.hash = '#/tutorial'; return; }
   else return;
   setTimeout(pushTut, 0);
 }
 function tutUi(name) { if (TUT && TUT.game.uiEvent(name)) setTimeout(pushTut, 350); }
+const tutName = c => short(CARDS[c].name).split(',')[0];
 function tutRender() {
   const g = TUT.game, st = g.step, L = TUT.lesson;
   const goal = $('#tutGoal'), box = $('#tutBox');
@@ -1123,6 +1176,8 @@ function tutRender() {
   } else if (st) {
     box.classList.add('hidden');
     goal.innerHTML = `${head}<div class="tg-g">🎯 ${esc(st.goal)}</div>` + (st.hint ? (TUT.hint ? `<div class="tg-h">${esc(st.hint)}</div>` : '<button class="btn mini tg-hb">Aiutino</button>') : '');
+    const now = g.now(tutName, actCap); if (now) goal.append(el('div', 'tg-n', '👉 Adesso: ' + esc(now)));
+    if (g.mark && g.d.actions.length > g.mark.n) { const b = el('button', 'btn mini tg-r', '↺ ' + (L.exam ? 'Ricomincia' : 'Rifai questo passo')); b.onclick = () => { play('button'); tutSend({ t: 'redo' }); }; goal.append(b); }
     const hb = goal.querySelector('.tg-hb'); if (hb) hb.onclick = () => { TUT.hint = true; tutRender(); };
     goal.classList.remove('hidden');
   }
