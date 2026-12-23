@@ -3,4 +3,4 @@ export const SOUND_NAMES = ['coinflip', 'duelstart', 'draw', 'summon', 'specials
   // apertura delle buste: senza file, sono generati in sound.js
   'packwarp', 'packok', 'packin', 'packthunder', 'packcut', 'packtear', 'packrise', 'packdeal', 'packflip', 'packrattle', 'packsr', 'packur', 'packof'];
 // suoni senza file proprio: usano quello indicato
-export const SOUND_ALIAS = { chain: 'activate', cardpick: 'button', question: 'target', reveal: 'target', flip: 'summondef', flip2: 'summondef', addcounter: 'atkup' };
+export const SOUND_ALIAS = { chain: 'activate', cardpick: 'button', question: 'target', reveal: 'target', flip: 'summondef', flip2: 'summondef', addcounter: 'atkup', packok: 'button' };
