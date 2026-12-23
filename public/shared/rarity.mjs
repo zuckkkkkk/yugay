@@ -36,7 +36,7 @@ export const MIN_MINUTES = 5;  // la partita deve durare almeno così, dall'iniz
 export const PACK_CARDS = 8, PACK_COST = 1, MAX_OPEN = 10;
 export const PACKS = [
   { id: 'teletubbylandia', name: 'Teletubbylandia', sub: 'Zona Demilitarizzata' },
-  { id: 'staple', name: 'Staple', sub: 'Le carte per tutti i mazzi' },
+  { id: 'staple', name: 'Brutte Balotte', sub: 'Le staple per tutti i mazzi' },
 ];
 export const packCards = pack => Object.values(CARDS).filter(c => c.set === pack).map(c => c.num);
 // probabilità di una busta: [[rarità, %], ...]. Dove mancano le overframe la loro quota va alla Platinum.
