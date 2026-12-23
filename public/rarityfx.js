@@ -22,6 +22,8 @@ precision highp float;
 varying vec2 v;
 uniform float uPx, f;
 uniform sampler2D uTex;
+uniform float uOv; // 1 = carta overframe: uTex è la sagoma del soggetto
+float subj;       // quanto questo punto sta sul soggetto che esce dalla cornice
 const vec2 SZ = vec2(421., 613.7);
 const vec4 FR = vec4(14.7, 13.8, 406., 598.3);
 const vec4 AO = vec4(44.2, 105.7, 376.6, 437.4);
@@ -79,6 +81,8 @@ vec2 specks(vec2 p, float cell, float prob, float rmin, float rmax) {
 }
 vec4 ov(vec4 a, vec4 b) { return b + a * (1. - b.a); } // b sopra a (premoltiplicati)
 vec4 pm(vec3 c, float a) { a = sat(a); return vec4(c * a, a); }
+// sul soggetto overframe l'effetto dell'immagine continua anche fuori dalla finestra, più leggero dove c'è da leggere
+float onSubj(vec2 p) { return subj * mix(1., .22, max(bx(p, TO), bx(p, vec4(24., 24., 396., 72.)))); }
 `;
 
 const SH = {};
@@ -281,7 +285,7 @@ vec4 fx(vec2 p) {
   return o;
 }`;
 
-// ANNIVERSARY: righine verticali e brillantini su un velo iridescente, scoperto da due passate; stella nel riquadro del testo
+// OVERFRAME (id an): righine verticali e brillantini su un velo iridescente, scoperto da due passate; stella nel riquadro del testo
 SH.an = `
 // 1 sulle righine chiare, 0 dentro le cellette scure allungate
 float net(vec2 p, float pt) { float c = floor(p.x / pt), x = (fract(p.x / pt) - .5) * pt, H = pt * 1.45, y = (fract(p.y / H + h1(vec2(c, 4.)) ) - .5) * H;
@@ -301,7 +305,7 @@ vec3 silk(float w) {
 // luce iridescente: dove è scura è anche trasparente, così resta sempre un velo chiaro
 vec4 film(float w, float k) { vec3 c = silk(w); float l = max(c.r, max(c.g, c.b)); return vec4(c * l, l * l) * k; }
 vec4 fx(vec2 p) {
-  float b = mBorder(p), ai = bx(p, AI), ar = mArtRing(p), tr = mTextRing(p), at = mAttr(p), sr = bx(p, TO + vec4(3.9, 3.9, -3.9, -3.9)) * star4(p);
+  float fr = 1. - subj, b = mBorder(p) * fr, ai = max(bx(p, AI), onSubj(p)), ar = mArtRing(p) * fr, tr = mTextRing(p) * fr, at = mAttr(p) * fr, sr = bx(p, TO + vec4(3.9, 3.9, -3.9, -3.9)) * star4(p) * fr;
   if (b + ai + ar + tr + at + sr <= 0.) return vec4(0.);
   float T = 6.2832 * f / 75., pt = lod(5.05, 2.7), th = net(p, pt), cr = crisp(pt), t = mix(.6, th, cr); vec2 mv = vec2(cos(T), sin(T)); vec4 o = vec4(0.);
   vec2 k = specks(p, max(9., 3.8 * uPx), .62, .5, 1.75); float tw = .5 + .5 * sin(T * 3. + k.y * 40.);
@@ -325,7 +329,7 @@ vec4 fx(vec2 p) {
   return o;
 }`;
 
-// COLLECTOR'S: cornici in arcobaleno liquido, griglia luminosa e veli di colore sull'immagine
+// STARLIGHT (id cr): cornici in arcobaleno liquido, griglia luminosa e veli di colore sull'immagine
 SH.cr = `
 // colori della cornice: bianco, giallo, arancio, vinaccia, viola scuro, acciaio, ciano, bianco
 vec3 liq(float w) {
@@ -342,7 +346,7 @@ vec3 marble(vec2 p, float k) {
 }
 vec3 tone(float h) { vec3 c = sat(abs(mod(h * 6. + vec3(0., 4., 2.), 6.) - 3.) - 1.); return mix(vec3(1.), c, .66); }
 vec4 fx(vec2 p) {
-  float b = mBorder(p), ai = aw(p), ar = mArtRing(p), tr = mTextRing(p), at = mAttr(p); if (b + ai + ar + tr + at <= 0.) return vec4(0.);
+  float fr = 1. - subj, b = mBorder(p) * fr, ai = max(aw(p), onSubj(p)), ar = mArtRing(p) * fr, tr = mTextRing(p) * fr, at = mAttr(p) * fr; if (b + ai + ar + tr + at <= 0.) return vec4(0.);
   float T = 6.2832 * f / 125.; vec2 mv = vec2(cos(T), sin(T)); vec4 o = vec4(0.);
   if (ai > 0.) {
     vec2 d = p - vec2(210.4, 271.8); float r = length(d) / 190., rr = smoothstep(.06, .98, r), an = atan(d.y, d.x), n = fb(p * .0062 + mv * .5 + 5.);
@@ -363,7 +367,7 @@ vec4 fx(vec2 p) {
 }`;
 
 const MAIN = `
-void main() { vec4 c = fx(vec2(v.x, 1. - v.y) * SZ); gl_FragColor = c; }`;
+void main() { subj = uOv > 0. ? texture2D(uTex, vec2(v.x, 1. - v.y)).g : 0.; gl_FragColor = fx(vec2(v.x, 1. - v.y) * SZ); }`;
 const VERT = 'attribute vec2 a; varying vec2 v; void main() { v = a; gl_Position = vec4(a * 2. - 1., 0., 1.); }';
 
 // ---------- mappa delle schegge (Shatterfoil) ----------
@@ -434,13 +438,26 @@ function program(r, now) {
   if (o.ok) return o; if (o.bad) return null;
   if (!now && (par && !g.getProgramParameter(o.p, par.COMPLETION_STATUS_KHR) || budget-- <= 0)) return null;
   if (!g.getProgramParameter(o.p, g.LINK_STATUS)) { o.bad = true; console.error('rarità', r, g.getProgramInfoLog(o.p), g.getShaderInfoLog(o.sh[1])); return null; }
-  o.px = g.getUniformLocation(o.p, 'uPx'); o.f = g.getUniformLocation(o.p, 'f'); o.ok = true; return o;
+  o.px = g.getUniformLocation(o.p, 'uPx'); o.f = g.getUniformLocation(o.p, 'f'); o.ov = g.getUniformLocation(o.p, 'uOv'); o.ok = true; return o;
 }
 function shardTex() {
   if (shard) return shard; const g = GL, W = 632, H = 921; shard = g.createTexture(); g.bindTexture(g.TEXTURE_2D, shard);
   g.pixelStorei(g.UNPACK_ALIGNMENT, 1); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, W, H, 0, g.RGBA, g.UNSIGNED_BYTE, shardMap(W, H));
   for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.NEAREST); for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE);
   return shard;
+}
+
+// sagome dei soggetti overframe: si caricano la prima volta che servono
+const shapes = new Map();
+function loadShape(code) {
+  let s = shapes.get(code); if (s) return s; shapes.set(code, s = { img: null, tex: null, bad: false });
+  const i = new Image(); s.ready = new Promise(ok => { i.onload = () => { s.img = i; ok(); }; i.onerror = () => { s.bad = true; ok(); }; }); i.src = `img/over/${code}-m.webp`; return s;
+}
+export const overReady = code => loadShape(code).ready;
+function shapeTex(s) {
+  const g = GL; if (s.tex && s.gl === g) return s.tex; s.gl = g; s.tex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, s.tex); g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, s.img);
+  for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.LINEAR); for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE);
+  return s.tex;
 }
 
 // ---------- carte sullo schermo ----------
@@ -451,8 +468,9 @@ const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(es => { 
 const drop = c => { live.delete(c); seen && seen.unobserve(c); sized && sized.unobserve(c); };
 
 // crea il foglio trasparente con l'effetto; va messo dentro un elemento position:relative grande come la carta
-export function rarCanvas(r) {
-  const c = document.createElement('canvas'); c.className = 'rfx'; c.width = c.height = 1; c._r = r; c._new = true; c._vis = true; c._cw = 0;
+// over = codice della carta overframe (per la sua sagoma)
+export function rarCanvas(r, over) {
+  const c = document.createElement('canvas'); c.className = 'rfx'; c.width = c.height = 1; c._r = r; c._over = over || ''; c._new = true; c._vis = true; c._cw = 0;
   live.add(c); seen && seen.observe(c); sized && sized.observe(c); fresh = true; if (!raf) raf = requestAnimationFrame(tick); return c;
 }
 const clock = () => globalThis.__rarT !== undefined ? globalThis.__rarT : performance.now();
@@ -470,8 +488,8 @@ function tick(now) {
     const cw = c._cw || (c._cw = c.clientWidth); if (!cw) continue;
     const r = c._r, f = still ? POSE[r] : frameOf(r, ms), idle = still || isStill(r, f);
     if (idle && c._idle && c._iw === cw) continue; c._idle = idle; c._iw = cw;
-    const w = Math.min(720, Math.max(64, Math.ceil(cw * Math.min(2, devicePixelRatio || 1) * 1.1 / 16) * 16)), h = Math.round(w * 1312 / 900), key = r + w;
-    let j = jobs.get(key); if (!j) { jobs.set(key, j = { r, w, h, f, to: [] }); area += w * h; } j.to.push(c);
+    const w = Math.min(720, Math.max(64, Math.ceil(cw * Math.min(2, devicePixelRatio || 1) * 1.1 / 16) * 16)), h = Math.round(w * 1312 / 900), key = r + c._over + '|' + w;
+    let j = jobs.get(key); if (!j) { jobs.set(key, j = { r, w, h, f, over: c._over, to: [] }); area += w * h; } j.to.push(c);
   }
   if (due) { last = now; fresh = false; } else fresh = false;
   if (!jobs.size) return;
@@ -489,9 +507,9 @@ function paint(jobs, area, now) {
   const H = Math.min(4096, 2 ** Math.ceil(Math.log2(y + sh)));
   if (glc.width < W || glc.height < H) { glc.width = Math.max(glc.width, W); glc.height = Math.max(glc.height, H); }
   for (const j of jobs) {
-    const o = program(j.r, now), vy = glc.height - j.y - j.h; j.ok = !!o && vy >= 0; if (!j.ok) continue;
+    const S = j.over ? loadShape(j.over) : null, o = program(j.r, now), vy = glc.height - j.y - j.h; j.ok = !!o && vy >= 0 && (!S || !!S.img || S.bad); if (!j.ok) continue;
     g.viewport(j.x, vy, j.w, j.h); g.scissor(j.x, vy, j.w, j.h); g.useProgram(o.p); g.uniform1f(o.px, 421 / j.w); g.uniform1f(o.f, j.f);
-    if (j.r === 'shr') g.bindTexture(g.TEXTURE_2D, shardTex()); g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    const ov = !!(S && S.img); if (o.ov) g.uniform1f(o.ov, ov ? 1 : 0); if (ov) g.bindTexture(g.TEXTURE_2D, shapeTex(S)); else if (j.r === 'shr') g.bindTexture(g.TEXTURE_2D, shardTex()); g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
   }
   for (const j of jobs) for (const c of j.to) {
     if (!j.ok) { c._idle = false; continue; }
@@ -501,6 +519,6 @@ function paint(jobs, area, now) {
 }
 
 // disegna una rarità a un fotogramma preciso (anteprime e prove)
-export function drawFrame(r, f, w) {
-  if (!initGL()) return null; const h = Math.round(w * 1312 / 900), c = document.createElement('canvas'); c._r = r; paint([{ r, w, h, f, to: [c] }], w * h, true); return c;
+export function drawFrame(r, f, w, over) {
+  if (!initGL()) return null; const h = Math.round(w * 1312 / 900), c = document.createElement('canvas'); c._r = r; paint([{ r, w, h, f, over, to: [c] }], w * h, true); return c;
 }

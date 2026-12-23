@@ -3,7 +3,8 @@ import { CARDS } from './carddata.mjs';
 import { STARTER, deckProblems, maxCopies, MAIN_MIN, MAIN_MAX, EXTRA_MAX } from './shared/decks.mjs';
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
 import { play } from './sound.js';
-import { W, RAR, RARITIES, owns, buyRarity, loadWallet, applyRar } from './rarity.js';
+import { W, RAR, RARITIES, owned, buyRarity, redeemTicket, loadWallet, syncWallet, applyRar } from './rarity.js';
+import { canHave, MAX_COPIES } from './shared/rarity.mjs';
 
 // ---------------- mazzi dell'utente ----------------
 let myDecks = null;
@@ -26,8 +27,8 @@ export function showHome() {
   $('#pname').textContent = name;
   $('#plv').textContent = (S.me && S.me.level) || 1;
   $('#avatar').textContent = name ? name[0].toUpperCase() : '?';
-  const pts = () => { $('#ppts').textContent = W.points; };
-  pts(); loadWallet().then(pts);
+  const pts = () => { $('#ppts').textContent = W.beers; };
+  pts(); syncWallet().then(pts);
 }
 
 // ---------------- stanze ----------------
@@ -135,16 +136,24 @@ function addCard(code) {
   arr.push(code); B.dirty = true; play('button');
   renderDeck(); renderPool(); selectInfo(code);
 }
-function removeCard(code) {
+// rarità di ogni copia: B.rar[codice] = ['ur', 'c', ...] (quelle che mancano sono Comuni)
+const rarAt = (code, i) => (B.rar[code] || [])[i] || 'c';
+function setRar(code, i, r) {
+  const a = [...(B.rar[code] || [])]; while (a.length <= i) a.push('c'); a[i] = r; while (a.length && a[a.length - 1] === 'c') a.pop();
+  if (a.length) B.rar[code] = a; else delete B.rar[code];
+}
+const usedOf = (code, r) => (B.rar[code] || []).filter(x => x === r).length;
+function removeCard(code, k) {
   const arr = CARDS[code].zone === 'extra' ? B.extra : B.main;
   const i = arr.lastIndexOf(code); if (i < 0) return;
-  arr.splice(i, 1); B.dirty = true; play('carddrop');
+  arr.splice(i, 1); B.dirty = true;
+  const a = B.rar[code]; if (a) { a.splice(k ?? countOf(code), 1); if (!a.some(r => r !== 'c')) delete B.rar[code]; } // con la copia va via anche la sua rarità play('carddrop');
   renderDeck(); renderPool(); selectInfo(code);
 }
-function miniCard(code, badge, onTap, quick) {
+function miniCard(code, badge, onTap, quick, r) {
   const c = el('div', 'mc');
   c.style.backgroundImage = `url(${cardImg(code)})`;
-  if (B && B.rar && B.rar[code]) applyRar(c, code, B.rar[code]);
+  if (r && r !== 'c') applyRar(c, code, r);
   if (badge !== undefined) c.append(el('span', 'mcb', badge));
   if (quick) { const q = el('button', 'mcq', quick[0]); q.title = quick[0] === '+' ? 'Aggiungi' : 'Togli'; q.onclick = e => { e.stopPropagation(); quick[1](); }; c.append(q); }
   c.onclick = () => onTap(code);
@@ -152,8 +161,9 @@ function miniCard(code, badge, onTap, quick) {
 }
 function renderDeck() {
   const main = $('#bMain'), extra = $('#bExtra'); main.innerHTML = ''; extra.innerHTML = '';
-  for (const k of [...B.main].sort(cmp)) main.append(miniCard(k, undefined, selectInfo, ['−', () => removeCard(k)]));
-  for (const k of [...B.extra].sort(cmp)) extra.append(miniCard(k, undefined, selectInfo, ['−', () => removeCard(k)]));
+  for (const [box, list] of [[main, B.main], [extra, B.extra]]) {
+    const n = {}; for (const k of [...list].sort(cmp)) { const i = n[k] = (n[k] ?? -1) + 1; box.append(miniCard(k, undefined, () => selectInfo(k, i), ['−', () => removeCard(k, i)], rarAt(k, i))); }
+  }
   $('#bMainN').textContent = B.main.length; $('#bExtraN').textContent = B.extra.length;
   $('#bMainN').className = B.main.length < MAIN_MIN ? 'bad' : '';
   const errs = deckProblems(B);
@@ -173,14 +183,15 @@ function renderPool() {
   }).sort(cmp);
   for (const k of codes) {
     const left = maxCopies(k) - countOf(k);
-    const m = miniCard(k, left, selectInfo, ['+', () => addCard(k)]);
+    const m = miniCard(k, left, () => selectInfo(k), ['+', () => addCard(k)], rarAt(k, 0));
     if (left <= 0) m.classList.add('maxed');
     pool.append(m);
   }
   if (!codes.length) pool.innerHTML = '<p class="small">Nessuna carta trovata.</p>';
 }
-function selectInfo(code) {
-  B.sel = code;
+// i = quale copia nel mazzo (per la rarità), pv = rarità in anteprima
+function selectInfo(code, i = 0, pv) {
+  B.sel = code; const inDeck = countOf(code); i = Math.min(i, Math.max(0, inDeck - 1));
   const d = CARDS[code];
   let meta = '';
   if (d.kind === 'monster') {
@@ -191,38 +202,43 @@ function selectInfo(code) {
   const mx = maxCopies(code);
   const box = $('#bInfo');
   box.innerHTML = `<div class="bi-head">${esc(d.name)}</div><div class="bi-top"><div class="bi-card" style="background-image:url(${cardImg(code, true)})"></div><div class="bi-rar"></div><div class="bi-meta">${meta}<div class="bi-cnt">Nel mazzo: <b>${countOf(code)}</b> / ${mx}</div>${d.limit ? '<div class="small">Limite scritto sulla carta: ' + d.limit + '</div>' : ''}</div></div><div class="bi-text">${d.text.map(t => '<p>' + esc(t) + '</p>').join('')}</div>`;
-  const cur = B.rar[code] || 'c';
+  const cur = pv || (inDeck ? rarAt(code, i) : 'c');
   applyRar(box.querySelector('.bi-card'), code, cur, true);
-  renderRarRow(box.querySelector('.bi-rar'), code, cur);
+  renderRarRow(box.querySelector('.bi-rar'), code, cur, i, inDeck);
   const row = el('div', 'bi-btns');
   const plus = el('button', 'btn gold', '+1'); plus.onclick = () => addCard(code);
-  const minus = el('button', 'btn', '−1'); minus.onclick = () => removeCard(code);
-  const cov = el('button', 'btn ghost', B.cover === code ? '★ Copertina' : '☆ Copertina'); cov.title = 'Usa come copertina del mazzo'; cov.onclick = () => { B.cover = code; B.dirty = true; selectInfo(code); };
+  const minus = el('button', 'btn', '−1'); minus.onclick = () => removeCard(code, inDeck ? i : undefined);
+  const cov = el('button', 'btn ghost', B.cover === code ? '★ Copertina' : '☆ Copertina'); cov.title = 'Usa come copertina del mazzo'; cov.onclick = () => { B.cover = code; B.dirty = true; selectInfo(code, i, pv); };
   row.append(plus, minus, cov); box.append(row);
   const x = el('button', 'bi-close', '✕'); x.onclick = () => box.classList.remove('open'); box.append(x);
   box.classList.add('open');
 }
-// scelta della rarità della carta (sbloccata con i punti del tutorial)
-function renderRarRow(box, code, cur) {
-  box.innerHTML = `<div class="rr-h"><b>Rarità: ${esc(RAR[cur].name)}</b><span class="pts">💎 ${W.points} punti</span></div>`;
+// Rarità: si toccano per vederle sulla carta; se c'è una copia libera va subito sulla copia scelta del mazzo,
+// altrimenti qui sotto si compra con le birre o si prende con un ticket.
+function renderRarRow(box, code, cur, i, inDeck) {
+  box.innerHTML = `<div class="rr-h"><b>Rarità: ${esc(RAR[cur].name)}</b><span class="beer">🍺 ${W.beers}</span></div>`;
+  const change = r => { setRar(code, i, r); B.dirty = true; renderDeck(); renderPool(); };
+  const canUse = r => inDeck && (r === 'c' || rarAt(code, i) === r || owned(code, r) > usedOf(code, r));
+  if (inDeck > 1) {
+    const t = el('div', 'rr-copies'); for (let k = 0; k < inDeck; k++) { const b = el('button', 'rr-copy' + (k === i ? ' on' : ''), `<span class="rr-sw rsw-${rarAt(code, k)}"></span>Copia ${k + 1}`); b.onclick = () => selectInfo(code, k); t.append(b); } box.append(t);
+  }
   const list = el('div', 'rr-list');
   for (const r of RARITIES) {
-    const have = owns(code, r.id);
-    const b = el('button', 'rr' + (r.id === cur ? ' on' : '') + (have ? '' : ' locked'), `<span class="rr-sw rsw-${r.id}"></span><span class="rr-n">${esc(r.name.replace(' Rara', ''))}</span>${have ? '' : '<span class="rr-c">💎 ' + r.cost + '</span>'}`);
-    b.title = have ? r.name : r.name + ': sblocca con ' + r.cost + ' punti';
-    b.onclick = async () => {
-      if (B.starter) { toast('Questo è il mazzo base: salvane una copia per scegliere le rarità'); return; }
-      if (!have) {
-        if (W.points < r.cost) { toast('Ti servono ' + r.cost + ' punti (ne hai ' + W.points + '). Li guadagni completando le lezioni del Tutorial.'); return; }
-        if (!window.confirm('Sbloccare ' + r.name + ' per «' + short(CARDS[code].name) + '»?\nCosta ' + r.cost + ' punti, te ne restano ' + (W.points - r.cost) + '.')) return;
-        try { await buyRarity(code, r.id); play('button'); } catch (e) { toast(e.message); return; }
-      }
-      if (r.id === 'c') delete B.rar[code]; else B.rar[code] = r.id;
-      B.dirty = true; renderDeck(); renderPool(); selectInfo(code);
-    };
+    if (r.id !== 'c' && !canHave(code, r.id)) continue; const n = owned(code, r.id);
+    const b = el('button', 'rr' + (r.id === cur ? ' on' : '') + (n || r.id === 'c' ? '' : ' locked'), `<span class="rr-sw rsw-${r.id}"></span><span class="rr-n">${esc(r.name.replace(' Rara', ''))}</span>${r.id === 'c' ? '' : n ? `<span class="rr-c">${n}/${MAX_COPIES}</span>` : `<span class="rr-c">🍺${r.cost}</span>`}`);
+    b.onclick = () => { if (canUse(r.id)) { if (rarAt(code, i) !== r.id) change(r.id); selectInfo(code, i); } else selectInfo(code, i, r.id); $('#bInfo').scrollTop = 0; }; // si torna su a vedere la carta
     list.append(b);
   }
-  box.append(list);
+  box.append(list); if (cur === 'c') return;
+  const n = owned(code, cur), r = RAR[cur], tk = W.tickets[cur] || 0, act = el('div', 'rr-act');
+  act.innerHTML = `<p>${inDeck && rarAt(code, i) === cur ? 'In uso su questa copia. ' : 'Anteprima: ' + (n ? inDeck ? 'le tue copie sono già tutte in uso. ' : 'aggiungi la carta al mazzo per usarla. ' : 'non ce l\'hai ancora. ')}Ne hai ${n} su ${MAX_COPIES}.</p>`;
+  if (n < MAX_COPIES) {
+    const get = async f => { try { await f(); play('gainlp'); if (inDeck && canUse(cur) && rarAt(code, i) !== cur) change(cur); selectInfo(code, i, cur); } catch (e) { toast(e.message); } };
+    const b = el('button', 'btn gold', '🍺 ' + r.cost + ' · Compra'); b.disabled = W.beers < r.cost;
+    b.onclick = () => { if (window.confirm(`Comprare 1 copia ${r.name} di «${short(CARDS[code].name)}»?\nCosta ${r.cost} birre, te ne restano ${W.beers - r.cost}.`)) get(() => buyRarity(code, cur)); }; act.append(b);
+    if (tk) { const t = el('button', 'btn', '🎟 Usa ticket (' + tk + ')'); t.onclick = () => { if (window.confirm(`Usare 1 ticket ${r.name} per «${short(CARDS[code].name)}»?`)) get(() => redeemTicket(code, cur)); }; act.append(t); }
+  }
+  list.before(act);
 }
 $('#bSearch').oninput = () => renderPool();
 $('#bFilter').onchange = () => renderPool();

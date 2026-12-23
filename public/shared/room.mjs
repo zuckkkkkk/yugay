@@ -1,6 +1,7 @@
 // Logica di una stanza di gioco, indipendente dal trasporto (Cloudflare o Node).
 // Una stanza contiene un match: duello singolo oppure al meglio dei 3.
 import { Duel, PromptError } from './engine.mjs';
+import { rarByUid } from './rarity.mjs';
 import { deckProblems, deckForEngine, cleanDeck, STARTER } from './decks.mjs';
 
 // ricostruisce un duello da seme + risposte (usato anche dal visore dei replay)
@@ -79,6 +80,7 @@ export class RoomCore {
       duelNo: this.d.score[0] + this.d.score[1], score: [...this.d.score],
       players: this.d.players.map(p => ({ id: p.id, name: p.name, deck: p.deck ? p.deck.name : '' })),
       rar: this.d.players.map(p => (p.deck && p.deck.rar) || {}), decks: this.engineDecks, seed: this.d.seed, chooser: this.d.chooser, rv: this.d.rv, actions: this.d.actions.map(x => [...x]),
+      prize: !this.d.solo && this.d.status === 'ended' ? this.d.players[w].id : null, // chi prende le birre
       winner: w, reason: this.duel.winReason, turns: this.duel.turnCount,
     });
   }
@@ -152,20 +154,20 @@ export class RoomCore {
     }
     return false;
   }
-  // rarità delle carte: le proprie tutte, dell'avversario solo quelle già viste (se no si capirebbe cosa ha nel mazzo)
-  rarFor(seats, shown) {
-    const seen = [new Set(), new Set()], walk = o => { if (!o || typeof o !== 'object') return; const p = o.owner ?? o.p; if (o.code && seen[p]) seen[p].add(o.code); for (const v of Object.values(o)) walk(v); };
-    walk(shown);
-    return this.d.players.map((p, i) => { const r = (p.deck && p.deck.rar) || {}; return seats.includes(i) ? r : Object.fromEntries(Object.entries(r).filter(([k]) => seen[i].has(k))); });
+  // rarità { uid: rarità } delle sole carte che chi guarda vede scoperte (se no si capirebbe cosa c'è nel mazzo)
+  rarFor(shown) {
+    const all = rarByUid(this.duel.cards, this.d.players.map(p => (p.deck && p.deck.rar) || {})), out = {};
+    const walk = o => { if (!o || typeof o !== 'object') return; if (o.code && all[o.uid]) out[o.uid] = all[o.uid]; for (const v of Object.values(o)) walk(v); };
+    walk(shown); return out;
   }
   viewsFor(userId, withFrames) {
     const seats = this.seatsOf(userId);
-    const base = { t: 'state', code: this.d.code, solo: this.d.solo, format: this.d.format, score: this.d.score, status: this.d.status, players: this.names, decks: this.d.players.map(p => p.deck ? p.deck.name : ''), rar: this.rarFor(seats), error: this.d.error, ready: this.d.ready, left: this.d.left, undo: this.d.undoSeq || 0 };
+    const base = { t: 'state', code: this.d.code, solo: this.d.solo, format: this.d.format, score: this.d.score, status: this.d.status, players: this.names, decks: this.d.players.map(p => p.deck ? p.deck.name : ''), error: this.d.error, ready: this.d.ready, left: this.d.left, undo: this.d.undoSeq || 0 };
     if (!this.duel || this.d.status === 'waiting' || this.d.status === 'new') return { ...base, seats, views: null };
     const views = seats.map(s => this.duel.view(s));
     const out = { ...base, seats, views, n: this.duel.actions.length };
     if (withFrames && this.frames.length) out.frames = seats.map(s => this.frames.map(f => f[s]));
-    out.rar = this.rarFor(seats, [out.views, out.frames]);
+    out.rar = this.rarFor([out.views, out.frames]);
     return out;
   }
   summary() { return { code: this.d.code, status: this.d.status, solo: this.d.solo, format: this.d.format, score: this.d.score, players: this.names, host: this.d.players[0] && this.d.players[0].id, created: this.d.created, members: this.members(), left: this.d.left }; }

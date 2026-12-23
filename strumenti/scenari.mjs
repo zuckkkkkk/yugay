@@ -2,6 +2,8 @@
 import { Duel, DECK_TELETUBBYLANDIA } from '../public/shared/engine.mjs';
 import { RoomCore } from '../public/shared/room.mjs';
 import { STARTER } from '../public/shared/decks.mjs';
+import { RAR, OVER, PACKS, grant, openPack, packRates } from '../public/shared/rarity.mjs';
+import { handleData, addReplay } from '../server/store.mjs';
 let fails = 0;
 function setup(seed = 5) {
   const d = new Duel({ seed, names: ['T', 'O'], rv: 2 });
@@ -155,19 +157,52 @@ try {
   check('M: Parola Proibita sceglie il bersaglio', sawT, d);
   check('M: effetti annullati e mostro bloccato', d.isNegated(mon) && d.ppLocked(mon) && !d.canAttack(mon) && d.indestructibleByEffect(mon), d);
 } catch (e) { fails++; console.log('ERR M', e.message); }
-// N) rarità: ognuno vede tutte le proprie, dell'avversario solo quelle delle carte già comparse
+// N) rarità: arrivano solo quelle delle carte che si vedono, copia per copia
 try {
-  const rar = Object.fromEntries([...new Set([...STARTER.main, ...STARTER.extra])].map(k => [k, 'gh'])), deck = { name: 'Prova', main: STARTER.main, extra: STARTER.extra, rar };
+  const rar = Object.fromEntries([...new Set([...STARTER.main, ...STARTER.extra])].map(k => [k, ['gh']])), deck = { name: 'Prova', main: STARTER.main, extra: STARTER.extra, rar };
   const room = RoomCore.create('AAAA', { id: 'a', name: 'A' }, false, 'single', deck); room.join({ id: 'b', name: 'B' }, deck);
-  const v0 = room.viewsFor('a'), n = Object.keys(rar).length;
-  check('N: all\'inizio si vedono solo le proprie rarità', Object.keys(v0.rar[0]).length === n && Object.keys(v0.rar[1]).length === 0, room.duel);
+  const cards = room.duel.cards, v0 = room.viewsFor('a');
+  check('N: all\'inizio nessuna rarità dell\'avversario', !Object.keys(v0.rar).some(u => cards[u].owner === 1), room.duel);
   let ok = true, most = 0;
   for (let i = 0; i < 160 && room.duel.pending; i++) {
     const pr = room.duel.pending, first = pr.options && pr.options.find(o => o.k !== 'phase' && o.k !== 'pos');
-    room.duel.answer(pr.player, pr.type === 'select' ? pr.cards.slice(0, Math.max(pr.min, 1)).map(c => c.uid) : pr.type === 'setpick' ? pr.sets[0] : pr.type === 'zone' || pr.type === 'option' ? 0 : pr.type === 'idle' ? (i % 9 < 7 && first ? first : pr.options.find(o => o.k === 'phase') || pr.options[0]).id : pr.pass ? -1 : 0);
-    const s = room.viewsFor('a'), got = Object.keys(s.rar[1]), txt = JSON.stringify(s.views); most = Math.max(most, got.length);
-    if (got.length === n || got.some(k => !txt.includes(`"code":"${k}"`))) ok = false;
+    room.duel.answer(pr.player, pr.type === 'select' ? pr.cards.slice(0, Math.max(pr.min, 1)).map(c => c.uid) : pr.type === 'setpick' ? pr.sets[0] : pr.type === 'zone' || pr.type === 'option' ? 0 : pr.type === 'idle' ? (i % 9 < 7 && first ? first.id : pr.options.at(-1).id) : -1);
+    const s = room.viewsFor('a'), seen = new Set(), walk = o => { if (o && typeof o === 'object') { if (o.code && o.uid) seen.add(o.uid); Object.values(o).forEach(walk); } }; walk(s.views);
+    const got = Object.keys(s.rar).map(Number), n = {}; most = Math.max(most, got.filter(u => cards[u].owner === 1).length);
+    for (const u of got) { const k = cards[u].owner + cards[u].code; n[k] = (n[k] || 0) + 1; if (!seen.has(u) || n[k] > 1) ok = false; }
   }
-  check('N: poi arrivano solo quelle delle carte viste (' + most + ' su ' + n + ')', ok && most > 0, room.duel);
+  check('N: poi solo quelle delle carte viste, una copia ciascuna (' + most + ' dell\'avversario)', ok && most > 0, room.duel);
 } catch (e) { fails++; console.log('ERR N', e.message); }
+
+// O) birre, buste, frammenti e ticket
+try {
+  const ck = (n, ok) => check('O: ' + n, ok, { logs: [] }), db = new Map(), kv = { get: async k => structuredClone(db.get(k)), put: async (k, v) => { db.set(k, structuredClone(v)); }, delete: async k => { db.delete(k); } };
+  const me = { id: 'a', name: 'A' }, call = async (path, body, m = 'POST') => handleData(kv, me, m, path, body), wal = () => db.get('wallet:a');
+  await call('/api/wallet/claim', { lessons: ['campo', 'fasi', 'inventata', 'campo'] }); const c2 = await call('/api/wallet/claim', { lessons: ['campo', 'esame'] });
+  ck('5 birre a tutorial, una volta sola', c2[1].beers === 15 && c2[1].gained === 5);
+  // partite vere: singola, da soli, al meglio di 3
+  const play = async (solo, format, again) => { const r = RoomCore.create('BBBB', me, solo, format, null); if (solo) r.startMatch(); else r.join({ id: 'b', name: 'B' }, null); for (let i = 0; i < again; i++) { if (i) r.startDuel(0); r.handle({ id: solo ? 'a' : 'b' }, { t: 'surrender' }); for (const x of r.outReplays.splice(0)) { await addReplay(kv, x); await addReplay(kv, x); } } };
+  await play(false, 'single', 1); ck('3 birre a chi vince (una volta per partita)', wal().beers === 18 && !db.get('wallet:b'));
+  await play(true, 'single', 1); ck('niente birre da soli', wal().beers === 18);
+  await play(false, 'bo3', 1); ck('nel match al meglio di 3 niente dopo un duello solo', wal().beers === 18);
+  await play(false, 'bo3', 2); ck('3 birre a match vinto', wal().beers === 21);
+  const op = await call('/api/wallet/open', { pack: 'staple', n: 10 }); ck('10 buste = 10 birre, 8 carte foil l\'una, solo staple', op[0] === 200 && wal().beers === 11 && op[1].opened.length === 10 && op[1].opened.every(p => p.length === 8 && p.every(g => g.r !== 'c' && g.code[0] === 'S')));
+  ck('senza birre non si apre', (await call('/api/wallet/open', { pack: 'staple', n: 10 }))[0] === 200 && (await call('/api/wallet/open', { pack: 'staple', n: 2 }))[0] === 400 && (await call('/api/wallet/open', { pack: 'boh', n: 1 }))[0] === 400);
+  // compra, copie massime, frammenti, ticket
+  db.set('wallet:a', { beers: 500, frags: { gh: 95 } }); for (let i = 0; i < 3; i++) await call('/api/wallet/buy', { code: '22', rarity: 'gh' });
+  ck('si comprano al massimo 3 copie', wal().owned['22'].gh === 3 && wal().beers === 500 - 3 * RAR.gh.cost && (await call('/api/wallet/buy', { code: '22', rarity: 'gh' }))[0] === 400);
+  const w = wal(), g = grant(w, '22', 'gh'); db.set('wallet:a', w); ck('la quarta copia diventa 20 frammenti', g.frag === 20 && w.frags.gh === 115 && w.owned['22'].gh === 3);
+  await call('/api/wallet/ticket', { rarity: 'gh' }); ck('100 frammenti = 1 ticket', wal().frags.gh === 15 && wal().tickets.gh === 1 && (await call('/api/wallet/ticket', { rarity: 'gh' }))[0] === 400);
+  await call('/api/wallet/redeem', { code: 'S01', rarity: 'gh' }); ck('il ticket dà la carta scelta', wal().owned.S01.gh === 1 && wal().tickets.gh === 0 && (await call('/api/wallet/redeem', { code: 'S01', rarity: 'gh' }))[0] === 400);
+  ck('Overframe e Starlight solo dove c\'è l\'overframe', (await call('/api/wallet/buy', { code: 'S01', rarity: 'an' }))[0] === 400 && (await call('/api/wallet/buy', { code: '35', rarity: 'cr' }))[0] === 200);
+  const d = await call('/api/decks/x', { name: 'x', main: [...STARTER.main, 'S01', 'S01'], extra: STARTER.extra, rar: { S01: ['gh', 'gh'], 35: ['cr'], 22: ['pl'] } }, 'PUT'); ck('nel mazzo solo le copie possedute', JSON.stringify(d[1].deck.rar) === '{"35":["cr"],"S01":["gh"]}');
+  // probabilità e garanzie su tante buste
+  let s = 7; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; };
+  const N = 40000, T = { owned: {}, frags: {}, pity: {} }, n = {}, gap = { an: 0, cr: 0 }, worst = { an: 0, cr: 0 }, sum = { an: 0, cr: 0 }; let bad = 0;
+  for (let i = 0; i < N; i++) { const p = openPack(T, 'teletubbylandia', rnd); for (const x of p) { n[x.r] = (n[x.r] || 0) + 1; if (RAR[x.r].over && !OVER.includes(x.code)) bad++; } for (const k of ['an', 'cr']) { gap[k]++; if (p.some(x => x.r === k)) { worst[k] = Math.max(worst[k], gap[k]); sum[k]++; gap[k] = 0; } } }
+  const off = packRates('teletubbylandia').filter(([k, p]) => !RAR[k].pity && Math.abs(n[k] / N / 8 * 100 - p) > Math.max(.06, p * .06) + .35 * (k === 'r'));
+  ck('probabilità come da tabella ' + (off.length ? JSON.stringify(off.map(([k, p]) => [k, p, n[k] / N / 8 * 100])) : ''), !off.length && !bad);
+  ck(`garanzie: Overframe entro ${worst.an} (in media ${(N / sum.an).toFixed(1)}), Starlight entro ${worst.cr} (in media ${(N / sum.cr).toFixed(1)})`, worst.an === 50 && worst.cr === 100);
+  ck('le probabilità fanno 100 in ogni busta', PACKS.every(p => Math.abs(packRates(p.id).reduce((a, x) => a + x[1], 0) - 100) < 1e-9) && !packRates('staple').some(([k]) => RAR[k].over));
+} catch (e) { fails++; console.log('ERR O', e.stack); }
 console.log(fails ? fails + ' PROVE FALLITE' : 'Tutte le prove passate');

@@ -6,7 +6,9 @@ import { replayDuel } from './shared/room.mjs';
 import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake } from './fx.js';
 import * as MD from './mdfx.js';
 import { LocalGame } from './tutorial/runner.mjs';
-import { W, loadWallet, claimLesson, lessonPoints, applyRar } from './rarity.js';
+import { W, syncWallet, claimLessons, lessonsDone, applyRar } from './rarity.js';
+import { LESSON_BEERS, WIN_BEERS, rarByUid } from './shared/rarity.mjs';
+import { showShop } from './shop.js';
 import { LESSONS, LEVELS, lessonById, nextLesson } from './tutorial/lessons.mjs';
 
 const PH = [['draw', 'DP'], ['standby', 'SP'], ['main1', 'M1'], ['battle', 'BP'], ['main2', 'M2'], ['end', 'EP']];
@@ -40,7 +42,7 @@ function answer(a) { if (RP || framesBusy()) return; closePrompt(); sendMsg({ t:
 window.__answer = a => { if (framesBusy()) return false; answer(a); return true; };
 
 // ---------------- schermate ----------------
-const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'game'];
+const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'shop', 'game'];
 function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
 function logout() { S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
 function closeWs() { if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
@@ -64,6 +66,7 @@ function route() {
   else if ((m = h.match(/^#\/mazzi\/([\w-]+)/))) { show('builder'); showBuilder(m[1]); }
   else if (h.startsWith('#/mazzi')) { show('decks'); showDecks(); }
   else if (h.startsWith('#/replay')) { backTo = '#/replay'; show('replays'); showReplays(); }
+  else if (h.startsWith('#/shop')) { show('shop'); showShop(); }
   else if (h.startsWith('#/tutorial')) { show('tutorial'); showTutMap(); }
   else { show('home'); showHome(); }
 }
@@ -120,7 +123,8 @@ async function onState(m) {
   if (m.status === 'waiting') { $('#waitCode').textContent = m.code; $('#copyMsg').textContent = ''; }
   if (m.status === 'new') { sendMsg({ t: 'start' }); return; }
   if (!m.views) return;
-  if (m.code !== fxRoom) { fxRoom = m.code; resetFx(); }
+  if (m.code !== fxRoom) { fxRoom = m.code; resetFx(); rars = {}; }
+  Object.assign(rars, m.rar);
   let k = 0;
   if (m.solo) { k = m.views.findIndex(v => v.prompt); if (k < 0) k = V ? V.me : 0; }
   const fr = m.frames && m.frames[m.solo ? (V ? V.me : k) : 0];
@@ -160,12 +164,13 @@ function logDiff(v) {
   const n = Math.min(v.log.length, Math.max(0, v.logCount - prevLogCount));
   return n ? v.log.slice(-n) : [];
 }
-// di chi è il mostro appena arrivato sul campo (per mostrarne la rarità nella scena)
-function newOwner(nv, code) {
+// quale carta è il mostro appena arrivato sul campo (per mostrarne la rarità nella scena)
+function newUid(nv, code) {
   const all = v => [...v.emz, ...v.players.flatMap(p => p.m)].filter(c => c && c.code === code), old = new Set(all(V).map(c => c.uid)), L = all(nv), c = L.find(x => !old.has(x.uid)) || L[0];
-  return c && c.owner !== undefined ? c.owner : V.me;
+  return c ? c.uid : 0;
 }
-MD.setRarOf((code, p) => last && last.rar ? (last.rar[p] || {})[code] : null);
+let rars = {}; // rarità delle carte viste finora: { uid: rarità }
+MD.setRarOf(uid => rars[uid]);
 async function preFx(nv) {
   if (!V || !nv || prevLogCount === null || quietSync) return;
   const lines = logDiff(nv);
@@ -183,14 +188,14 @@ async function preFx(nv) {
     const code = NAME2CODE.get(m[2]); if (!code) continue;
     const mats = [...m[3].matchAll(/«([^»]+)»/g)].map(x => NAME2CODE.get(x[1])).filter(Boolean);
     landing.set(m[2], { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]]);
-    await MD.summonScene({ Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]], mats, code, newOwner(nv, code));
+    await MD.summonScene({ Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]], mats, code, newUid(nv, code));
   }
   // mostri grandi (Livello 7+) evocati normalmente o specialmente: la carta intera al centro, come nel gioco
   for (const l of lines) {
     const m = l.match(/(?:evoca normalmente|evoca specialmente) «([^»]+)»/);
     if (!m) continue;
     const code = NAME2CODE.get(m[1]), D = code && CARDS[code];
-    if (D && D.kind === 'monster' && (D.level || 0) >= 7 && !landing.has(m[1])) { landing.set(m[1], 'normal'); await MD.cardShow(code, newOwner(nv, code)); }
+    if (D && D.kind === 'monster' && (D.level || 0) >= 7 && !landing.has(m[1])) { landing.set(m[1], 'normal'); await MD.cardShow(code, newUid(nv, code)); }
   }
   // dichiarazione d'attacco diretto
   if (nv.attack && (!V.attack || V.attack.a !== nv.attack.a) && !nv.attack.t) { MD.bigText('DIRECT ATTACK', 'direct', 1000); await sleep(750); }
@@ -219,7 +224,7 @@ function cardEl(c, opts = {}) {
   else if (c && c.counters) e.append(el('div', 'badge', '◆' + c.counters));
   if (c && c.neg) e.append(el('div', 'neg', 'ANNULLATO'));
   if (c && c.uid) { e.dataset.uid = c.uid; if (c.owner !== undefined) e.dataset.owner = c.owner; }
-  if (c && c.code && !e.classList.contains('back') && last && last.rar && c.owner !== undefined) { const r = (last.rar[c.owner] || {})[c.code]; if (r) applyRar(e, c.code, r); }
+  if (c && c.code && rars[c.uid] && !e.classList.contains('back')) applyRar(e, c.code, rars[c.uid]);
   return e;
 }
 
@@ -349,7 +354,8 @@ function render() {
     const mw = last.score[0] > last.score[1] ? 0 : 1;
     let head = won && !last.solo ? 'Hai vinto il duello!' : 'Vince ' + esc(P[V.winner].name);
     if (last.format === 'bo3') head = matchOver ? (mw === meI && !last.solo ? 'Hai vinto il match ' : 'Match a ' + esc(last.players[mw]) + ' ') + last.score[mw] + '–' + last.score[1 - mw] + '!' : head + ' · ' + last.score[meI] + '–' + last.score[op];
-    st.innerHTML = `<b>${head}</b> · ${esc(V.winReason || '')}`;
+    const prize = matchOver && !last.solo && mw === meI ? ` · <b class="beer">+${WIN_BEERS} 🍺</b>` : '';
+    st.innerHTML = `<b>${head}</b>${prize} · ${esc(V.winReason || '')}`;
     const rd = last.ready && last.ready.length ? ' (' + last.ready.length + '/2)' : '';
     const rb = el('button', 'btn gold', (matchOver ? 'Rivincita' : 'Duello successivo') + rd); rb.onclick = () => sendMsg({ t: matchOver ? 'rematch' : 'next' }); pb.append(rb);
     const lb = el('button', 'btn ghost', 'Esci'); lb.onclick = leaveGame; pb.append(lb);
@@ -749,7 +755,7 @@ function showDetail(c, force) {
   if (!c || !c.code) return;
   if (getComputedStyle(d).getPropertyValue('--wide').trim() !== '1' && !force) return;
   d.innerHTML = detailHTML(c.code).replace('class="detail md', 'class="detail col md');
-  const rr = last && last.rar && c.owner !== undefined ? (last.rar[c.owner] || {})[c.code] : null;
+  const rr = rars[c.uid];
   if (rr) { const img = d.querySelector('.dtop img'), w = el('span', 'dimg'); img.replaceWith(w); w.append(img); applyRar(w, c.code, rr, true, img); }
   if (c.atk !== undefined && c.faceup) d.querySelector('.meta').innerHTML += `<br><b>Ora: ATK ${c.atk}${c.def !== null && c.def !== undefined ? ' / DEF ' + c.def : ''}</b>${c.neg ? ' · effetti annullati' : ''}`;
   d.classList.remove('hidden');
@@ -958,7 +964,7 @@ async function openReplay(id) {
   RP = { rec, seat: mine >= 0 ? mine : 0, seq: [], i: 0, playing: false, speed: 1, t: null };
   fxRoom = 'rp:' + id; resetFx();
   buildSeq();
-  last = { t: 'state', solo: false, format: rec.format, score: rec.score || [0, 0], status: 'replay', players: rec.players.map(p => p.name), ready: [], n: 0, rar: rec.rar };
+  last = { t: 'state', solo: false, format: rec.format, score: rec.score || [0, 0], status: 'replay', players: rec.players.map(p => p.name), ready: [], n: 0 };
   showStep(0, true);
   rpPlay(true);
 }
@@ -966,6 +972,7 @@ function buildSeq() {
   const r = RP.rec, seat = RP.seat, seq = [];
   const snap = (d, frame) => { const v = d.view(seat); v.prompt = null; seq.push({ v, frame }); };
   replayDuel({ seed: r.seed, names: r.players.map(p => p.name), decks: r.decks, chooser: r.chooser, actions: r.actions, rv: r.rv }, (d, i) => {
+    if (i === -1) rars = rarByUid(d.cards, r.rar || []);
     if (i === -1) d.onFrame = () => snap(d, true);
     snap(d, false);
   });
@@ -1030,14 +1037,13 @@ $('#rpSide').onclick = () => {
 // ---------------- tutorial ----------------
 // Le lezioni girano tutte nel browser: partita locale (tutorial/runner.mjs) contro un fantoccio a mosse fisse,
 // con spiegazioni (riquadro con "Avanti") e obiettivi (in alto) presi da tutorial/lessons.mjs.
-const tutDone = () => { try { return new Set(JSON.parse(localStorage.getItem('tt_tut_done') || '[]')); } catch { return new Set(); } };
-const tutMarkDone = id => { const s = tutDone(); s.add(id); localStorage.setItem('tt_tut_done', JSON.stringify([...s])); };
+const tutMarkDone = id => { const s = lessonsDone(); s.add(id); localStorage.setItem('tt_tut_done', JSON.stringify([...s])); };
 function showTutMap(again) {
-  if (!again) loadWallet().then(() => { if (document.body.dataset.screen === 'tutorial') showTutMap(true); });
-  const done = tutDone(), map = $('#tutMap'); map.innerHTML = '';
+  if (!again) syncWallet().then(() => { if (document.body.dataset.screen === 'tutorial') showTutMap(true); });
+  const done = lessonsDone(), map = $('#tutMap'); map.innerHTML = '';
   for (const id of W.claimed) done.add(id);
   const playable = LESSONS.filter(l => !l.soon);
-  $('#tutCount').innerHTML = playable.filter(l => done.has(l.id)).length + ' / ' + playable.length + ' completate · 💎 <b>' + W.points + '</b> punti';
+  $('#tutCount').innerHTML = playable.filter(l => done.has(l.id)).length + ' / ' + playable.length + ' completate · 🍺 <b>' + W.beers + '</b>';
   let n = 0;
   for (const lv of LEVELS) {
     const sec = el('section', 'tut-lv lv-' + lv.id);
@@ -1048,7 +1054,7 @@ function showTutMap(again) {
     for (const l of ls) {
       if (!l.soon) n++;
       const t = el('button', 'tut-node' + (done.has(l.id) ? ' done' : '') + (l.soon ? ' soon' : '') + (l.exam ? ' exam' : ''),
-        `<span class="tn-n">${l.soon ? '?' : l.exam ? '★' : n}</span><span class="tn-t">${esc(l.title)}</span>${done.has(l.id) ? '<span class="tn-ok">✓</span>' : ''}${l.soon ? '<span class="tn-soon">Coming soon</span>' : ''}${!l.soon && W.loaded && !W.claimed.includes(l.id) ? '<span class="tn-pts">+' + lessonPoints(l.id) + ' 💎</span>' : ''}`);
+        `<span class="tn-n">${l.soon ? '?' : l.exam ? '★' : n}</span><span class="tn-t">${esc(l.title)}</span>${done.has(l.id) ? '<span class="tn-ok">✓</span>' : ''}${l.soon ? '<span class="tn-soon">Coming soon</span>' : ''}${!l.soon && W.loaded && !W.claimed.includes(l.id) ? '<span class="tn-pts">+' + LESSON_BEERS + ' 🍺</span>' : ''}`);
       t.onclick = () => { play('button'); tutIntro(l); };
       row.append(t);
     }
@@ -1077,7 +1083,7 @@ function brainrot(on) {
 function startTut(id) {
   const L = lessonById(id);
   if (!L || L.soon) { location.hash = '#/tutorial'; return; }
-  wsCode = null; last = null; V = null; lastRevealN = 0; stopFrames(); resetFx(); fxRoom = null;
+  wsCode = null; last = null; V = null; lastRevealN = 0; stopFrames(); resetFx(); fxRoom = null; rars = {};
   TUT = { id, lesson: L, game: new LocalGame(L), hint: !L.exam, savedDone: false };
   document.body.classList.add('tut'); brainrot(true);
   $('#tutEnd').classList.add('hidden'); $('#waitRoom').classList.add('hidden'); $('#sheet').classList.add('hidden');
@@ -1135,7 +1141,7 @@ function tutEndPanel() {
   if (ok && !TUT.savedDone) {
     TUT.savedDone = true; tutMarkDone(L.id);
     const T0 = TUT;
-    claimLesson(L.id).then(g => { if (g && TUT === T0) { T0.gained = '+' + g + ' 💎 punti! <small>(ora ne hai ' + W.points + ')</small>'; const p = end.querySelector('.te-pts'); if (p) { p.innerHTML = T0.gained; p.classList.remove('hidden'); } } }).catch(() => {});
+    claimLessons([L.id]).then(g => { if (g && TUT === T0) { T0.gained = '+' + g + ' 🍺 birre! <small>(ora ne hai ' + W.beers + ')</small>'; const p = end.querySelector('.te-pts'); if (p) { p.innerHTML = T0.gained; p.classList.remove('hidden'); } } }).catch(() => {});
   }
   const nx = nextLesson(L.id);
   end.innerHTML = `<div class="panel center tut-endp ${ok ? 'ok' : 'ko'}"><div class="te-rib">${ok ? 'COMPLETATA!' : 'NON CE L\'HAI FATTA'}</div><h3>${esc(L.title)}</h3><div class="te-pts${TUT.gained ? '' : ' hidden'}">${TUT.gained || ''}</div><p>${ok ? (nx ? 'Prossima lezione: «' + esc(nx.title) + '».' : 'Hai finito tutte le lezioni. Ora sfida i tuoi amici!') : 'Il turno è finito senza vincere. Riprova: puoi usare l\'«Aiutino».'}</p><div class="tut-btns"></div></div>`;

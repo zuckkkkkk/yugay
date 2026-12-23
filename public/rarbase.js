@@ -107,10 +107,22 @@ function paintGhost(g) {
 
 // url = immagine grande della carta, d = { kind, level, sub }, big = la vuole grande; restituisce un file webp.
 // La versione piccola sta sotto i 512 KB da aperta: così il browser la mostra subito, senza un lampo vuoto.
+// d.over = { img, mask }: carta overframe. Le scritte si ricolorano sulla carta normale e poi si riportano sull'overframe
+// solo dove non ci passa sopra il soggetto.
+const open = async url => createImageBitmap(await (await fetch(url)).blob());
 export async function makeBase(url, d, r, big) {
-  const img = await createImageBitmap(await (await fetch(url)).blob());
+  const img = await open(url);
   let cv = sheet(BW, BH); const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, BW, BH); img.close();
   if (r === 'gh') paintGhost(g); if (NAME[r]) paintName(g, r); paintStars(g, d, r); paintAttr(g, r);
+  if (d.over) {
+    const [oi, mi] = await Promise.all([open(d.over.img), open(d.over.mask)]), H = 240, m = sheet(BW, H), q = m.getContext('2d', { willReadFrequently: true });
+    q.drawImage(mi, 0, 0, BW, BH); const M = q.getImageData(0, 0, BW, H).data, N = g.getImageData(0, 0, BW, H).data; g.drawImage(oi, 0, 0, BW, BH); oi.close(); mi.close();
+    // se il soggetto copre un pezzo del nome (la lampadina di Mirco), il nome resta com'è: metà colorato sarebbe brutto
+    let cov = 0; for (let x = 70; x < 740; x++) if (M[(104 * BW + x) * 4 + 1] > 128) cov++; const nm = cov < 40;
+    const id = g.getImageData(0, 0, BW, H), D = id.data, inside = (x, y) => (nm && x >= 62 && x < 750 && y >= 63 && y < 142) || (x >= 752 && x < 838 && y >= 62 && y < 148) || (y >= 160 && y < 220 && x >= 62 && x < 838);
+    for (let y = 62; y < 220; y++) for (let x = 62; x < 838; x++) if (inside(x, y)) { const i = (y * BW + x) * 4, a = 1 - M[i + 1] / 255; for (let k = 0; k < 3; k++) D[i + k] += (N[i + k] - D[i + k]) * a; }
+    g.putImageData(id, 0, 0);
+  }
   if (!big) { const s = sheet(288, 420), q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(cv, 0, 0, 288, 420); cv = s; }
   const type = 'image/webp', quality = big ? .93 : .9;
   return cv.convertToBlob ? cv.convertToBlob({ type, quality }) : new Promise(res => cv.toBlob(res, type, quality));

@@ -2,7 +2,7 @@
 // kv = { get(k), put(k, v), delete(k) } (asincroni). Su Cloudflare è lo storage del Durable Object "Lobby",
 // in locale un file JSON.
 import { cleanDeck, deckProblems } from '../public/shared/decks.mjs';
-import { RAR, isRarity, lessonPoints } from '../public/shared/rarity.mjs';
+import { RAR, cleanRar, canHave, openPack, grant, ownedOf, MAX_COPIES, FRAG_TICKET, LESSON_BEERS, WIN_BEERS, PACKS, PACK_COST, MAX_OPEN } from '../public/shared/rarity.mjs';
 import { LESSON_IDS } from '../public/tutorial/ids.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -13,6 +13,9 @@ const alive = (rec, now) => rec && ((rec.favCount || 0) > 0 || now - rec.created
 const summary = (rec, e) => ({ id: rec.id, created: rec.created, format: rec.format, solo: rec.solo, duelNo: rec.duelNo, score: rec.score, players: rec.players.map(p => ({ name: p.name, deck: p.deck })), winner: rec.winner, reason: rec.reason, turns: rec.turns, fav: !!e.fav, own: !!e.own, expires: e.fav ? null : rec.created + REPLAY_DAYS * DAY });
 
 export async function addReplay(kv, rec) {
+  if (await kv.get('rep:' + rec.id)) return; // già registrato
+  // birre a chi vince una partita 1 contro 1 (nel match al meglio di 3, a match finito); mai da soli
+  if (rec.prize && !rec.solo) { const w = await getWallet(kv, rec.prize); w.beers += WIN_BEERS; await kv.put('wallet:' + rec.prize, w); }
   rec.favCount = 0;
   await kv.put('rep:' + rec.id, rec);
   for (const uid of new Set(rec.players.map(p => p.id))) {
@@ -22,9 +25,10 @@ export async function addReplay(kv, rec) {
   }
 }
 
+const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 async function getWallet(kv, uid) {
   const w = (await kv.get('wallet:' + uid)) || {};
-  return { points: w.points || 0, claimed: w.claimed || [], owned: w.owned || {} };
+  return { beers: w.beers || 0, claimed: w.claimed || [], owned: w.owned || {}, frags: w.frags || {}, tickets: w.tickets || {}, pity: w.pity || {} };
 }
 
 // gestisce /api/decks... e /api/replays... ; ritorna [status, oggetto] oppure null se la rotta non è sua
@@ -36,8 +40,8 @@ export async function handleData(kv, me, method, path, body) {
   if (m && method === 'PUT') {
     const decks = (await kv.get('decks:' + me.id)) || [];
     const d = cleanDeck({ ...body, id: m[1] }); d.updated = now; d.valid = deckProblems(d).length === 0;
-    // solo le rarità sbloccate
-    if (d.rar) { const w = await getWallet(kv, me.id); for (const k of Object.keys(d.rar)) if (!(w.owned[k] || []).includes(d.rar[k])) delete d.rar[k]; if (!Object.keys(d.rar).length) delete d.rar; }
+    // solo le copie che si hanno davvero
+    if (d.rar) { const w = await getWallet(kv, me.id); for (const [k, a] of Object.entries(d.rar)) { const n = {}; d.rar[k] = a.map(r => r === 'c' || (n[r] = (n[r] || 0) + 1) <= ownedOf(w, k, r) ? r : 'c'); } d.rar = cleanRar(d.rar, [...d.main, ...d.extra]); if (!Object.keys(d.rar).length) delete d.rar; }
     const i = decks.findIndex(x => x.id === d.id);
     if (i >= 0) decks[i] = d; else { if (decks.length >= MAX_DECKS) return [400, { error: 'Hai già ' + MAX_DECKS + ' mazzi: cancellane uno' }]; decks.push(d); }
     await kv.put('decks:' + me.id, decks);
@@ -48,25 +52,47 @@ export async function handleData(kv, me, method, path, body) {
     await kv.put('decks:' + me.id, decks);
     return [200, { ok: true }];
   }
-  // ---- punti e rarità ----
+  // ---- birre, rarità e buste ----
   if (path === '/api/wallet' && method === 'GET') return [200, await getWallet(kv, me.id)];
   if (path === '/api/wallet/claim' && method === 'POST') {
-    const id = String(body && body.lesson || '');
-    if (!LESSON_IDS.includes(id)) return [400, { error: 'Lezione sconosciuta' }];
-    const w = await getWallet(kv, me.id);
-    let gained = 0;
-    if (!w.claimed.includes(id)) { gained = lessonPoints(id); w.claimed.push(id); w.points += gained; await kv.put('wallet:' + me.id, w); }
+    const ids = new Set((Array.isArray(body && body.lessons) ? body.lessons : []).map(String).filter(id => LESSON_IDS.includes(id)));
+    const w = await getWallet(kv, me.id), fresh = [...ids].filter(id => !w.claimed.includes(id)), gained = fresh.length * LESSON_BEERS;
+    if (gained) { w.claimed.push(...fresh); w.beers += gained; await kv.put('wallet:' + me.id, w); }
     return [200, { ...w, gained }];
   }
   if (path === '/api/wallet/buy' && method === 'POST') {
     const code = String(body && body.code || ''), r = String(body && body.rarity || '');
-    if (!/^S?\d{2}$/.test(code) || !isRarity(r)) return [400, { error: 'Rarità non valida' }];
+    if (r === 'c' || !canHave(code, r)) return [400, { error: 'Rarità non disponibile per questa carta' }];
     const w = await getWallet(kv, me.id);
-    const own = w.owned[code] || [];
-    if (own.includes(r)) return [200, w];
-    if (w.points < RAR[r].cost) return [400, { error: 'Punti insufficienti: servono ' + RAR[r].cost + ' punti' }];
-    w.points -= RAR[r].cost; w.owned[code] = [...own, r]; await kv.put('wallet:' + me.id, w);
+    if (ownedOf(w, code, r) >= MAX_COPIES) return [400, { error: 'Hai già ' + MAX_COPIES + ' copie di questa carta in questa rarità' }];
+    if (w.beers < RAR[r].cost) return [400, { error: 'Birre insufficienti: ne servono ' + RAR[r].cost }];
+    w.beers -= RAR[r].cost; grant(w, code, r); await kv.put('wallet:' + me.id, w);
     return [200, w];
+  }
+  // 100 frammenti di una rarità = 1 ticket di quella rarità
+  if (path === '/api/wallet/ticket' && method === 'POST') {
+    const r = String(body && body.rarity || ''), w = await getWallet(kv, me.id);
+    if (!RAR[r] || (w.frags[r] || 0) < FRAG_TICKET) return [400, { error: 'Servono ' + FRAG_TICKET + ' frammenti della stessa rarità' }];
+    w.frags[r] -= FRAG_TICKET; w.tickets[r] = (w.tickets[r] || 0) + 1; await kv.put('wallet:' + me.id, w);
+    return [200, w];
+  }
+  // un ticket = una copia a scelta di quella rarità
+  if (path === '/api/wallet/redeem' && method === 'POST') {
+    const code = String(body && body.code || ''), r = String(body && body.rarity || ''), w = await getWallet(kv, me.id);
+    if (r === 'c' || !canHave(code, r)) return [400, { error: 'Rarità non disponibile per questa carta' }];
+    if (!(w.tickets[r] > 0)) return [400, { error: 'Non hai ticket ' + RAR[r].name }];
+    if (ownedOf(w, code, r) >= MAX_COPIES) return [400, { error: 'Hai già ' + MAX_COPIES + ' copie di questa carta in questa rarità' }];
+    w.tickets[r]--; grant(w, code, r); await kv.put('wallet:' + me.id, w);
+    return [200, w];
+  }
+  if (path === '/api/wallet/open' && method === 'POST') {
+    const pack = String(body && body.pack || ''), n = Number(body && body.n);
+    if (!PACKS.some(p => p.id === pack) || !Number.isInteger(n) || n < 1 || n > MAX_OPEN) return [400, { error: 'Busta non valida' }];
+    const w = await getWallet(kv, me.id);
+    if (w.beers < n * PACK_COST) return [400, { error: 'Birre insufficienti: ne servono ' + n * PACK_COST }];
+    w.beers -= n * PACK_COST; const opened = Array.from({ length: n }, () => openPack(w, pack, rnd));
+    await kv.put('wallet:' + me.id, w);
+    return [200, { ...w, opened }];
   }
   // ---- replay ----
   if (path === '/api/replays' && method === 'GET') {

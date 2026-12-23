@@ -31,11 +31,12 @@
   <!-- MENU PRINCIPALE -->
   <section id="home" class="screen menu-screen hidden">
     <div class="bg-art" style="background-image:url(ui/menu-art.webp)"></div>
-    <div class="profile" id="profile"><div class="avatar" id="avatar"></div><div><div class="pname" id="pname"></div><div class="plv">Lv. <b id="plv">1</b><span class="xp"><i></i></span></div><div class="ppts">💎 <b id="ppts">0</b> punti</div></div></div>
+    <div class="profile" id="profile"><div class="avatar" id="avatar"></div><div><div class="pname" id="pname"></div><div class="plv">Lv. <b id="plv">1</b><span class="xp"><i></i></span></div><div class="ppts">🍺 <b id="ppts">0</b> birre</div></div></div>
     <nav class="main-nav">
       <a href="#/duel" class="mn big">DUEL</a>
       <a href="#/mazzi" class="mn">DECK</a>
       <a href="#/tutorial" class="mn">TUTORIAL</a>
+      <a href="#/shop" class="mn">SHOP</a>
     </nav>
     <div class="home-tools"><button class="tbtn" id="home3d"><span>🧊</span>3D sì</button><button class="tbtn" id="homeSnd"><span>🔊</span>Suoni</button><button class="tbtn" id="logout"><span>⏻</span>Esci</button></div>
     <div class="logo small corner">Duelli <span>Teletubbylandia</span></div>
@@ -104,6 +105,12 @@
     <div class="tut-body" id="tutMap"></div>
   </section>
 
+  <!-- SHOP -->
+  <section id="shop" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/" class="back">‹</a><h2>Shop</h2><div class="hinfo beer" id="shopBeers"></div></header>
+    <div class="shop-body" id="shopBody"></div>
+  </section>
+
   <!-- REPLAY -->
   <section id="replays" class="screen sub-screen hidden">
     <header class="subhead"><a href="#/duel" class="back">‹</a><h2>Replay</h2></header>
@@ -143,6 +150,7 @@
   </section>
 
   <!-- pannelli -->
+  <div id="packOpen" class="hidden"></div>
   <div id="sheet" class="overlay hidden"><div class="panel" id="sheetPanel"></div></div>
   <div id="prompt" class="overlay hidden"><div class="panel" id="promptPanel"></div></div>
   <button id="promptPeek" class="btn gold hidden">Torna alla scelta</button>

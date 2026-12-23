@@ -4,11 +4,14 @@ Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle ca
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
 ## Novità in arrivo (dopo la v2.5)
-- **Punti e rarità**: si guadagnano punti 💎 completando le lezioni del Tutorial (100 a lezione, 300 l'esame, una volta sola, salvati sull'account). Nel costruttore mazzi, nella scheda della carta, si sblocca e si sceglie la rarità (13 come nel TCG; la Ultra ha le fasce della Super, la cornice d'argento della Rara e il nome d'oro).
+- **Birre 🍺**: la valuta del gioco. 5 per ogni tutorial completato (una volta sola, valgono anche quelli già segnati), 3 per ogni partita 1 contro 1 vinta (singola, oppure match intero al meglio di 3). Le partite da solo non danno niente. Le assegna il server, salvate sull'account.
+- **Shop** (nuova voce nel menu): due buste separate, Teletubbylandia e Staple, 1 birra l'una, 8 carte tutte foil. Probabilità per carta come da tabella, con la quota delle Comuni passata alle Rare; Overframe garantita entro 50 buste e Starlight entro 100 (solo busta Teletubbylandia: nessuna staple ha l'overframe, lì la loro quota va alla Platinum).
+- **Inventario**: massimo 3 copie della stessa carta nella stessa rarità; ogni copia in più dà 20 frammenti di quella rarità, 100 frammenti = 1 ticket = una copia a scelta in quella rarità.
+- **Rarità**: 13 oltre alla Comune, dalla Rara alla Starlight. Nel costruttore si scelgono copia per copia, si comprano direttamente con le birre o si prendono con un ticket. La Ultra ha le fasce della Super, la cornice d'argento della Rara e il nome d'oro. Overframe (ex Anniversary) e Starlight (ex Collector's) esistono solo per le 17 carte con la versione overframe.
   - Gli effetti sono animati come su Dueling Nexus (stessi tempi, colori e trame, ma disegni rifatti da zero) e si vedono ovunque: costruttore, mano, campo, dettagli, scene di evocazione e di catena. Cambiano anche nome, stelle e attributo; la Ghost trasforma l'immagine in un rilievo.
   - L'avversario vede le rarità delle carte man mano che compaiono.
   - Su un computer lento gli effetti scendono da soli a 15 o 10 fotogrammi al secondo; se il sistema chiede meno animazioni restano fermi.
-  - Codice: `public/shared/rarity.mjs` (elenco e prezzi), `public/rarityfx.js` (effetti animati, uno shader per rarità), `public/rarbase.js` (carte ricolorate), `public/rarity.js` (punti e collegamento), API `/api/wallet` in `server/store.mjs`.
+  - Codice: `public/shared/rarity.mjs` (elenco, prezzi, probabilità, regole di buste e frammenti), `public/shop.js` (shop e apertura), `strumenti/build_over.py` (immagini overframe), `public/rarityfx.js` (effetti animati, uno shader per rarità), `public/rarbase.js` (carte ricolorate), `public/rarity.js` (birre e collegamento), API `/api/wallet` in `server/store.mjs`.
 - Tutorial: opzione "Sono quell'andicappato di Mondini" (video di Temple Run in un angolo durante le lezioni).
 
 ## Novità della v2.5

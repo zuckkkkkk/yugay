@@ -1,21 +1,35 @@
 // Rarità sulle carte: sotto la carta ricolorata (nome, stelle, attributo: rarbase.js), sopra l'effetto animato
 // (rarityfx.js). Qui ci sono anche i punti e le rarità sbloccate.
 // Tutto ricreato da zero: Dueling Nexus e il TCG solo come riferimento.
-import { RAR, RARITIES, lessonPoints } from './shared/rarity.mjs';
-import { api, cardImg } from './util.js';
+import { RAR, RARITIES, OVER, ownedOf } from './shared/rarity.mjs';
+import { api, cardImg, toast } from './util.js';
 import { CARDS } from './carddata.mjs';
 import { rarCanvas } from './rarityfx.js';
 
-// ---------- portafoglio (punti, lezioni già pagate, rarità sbloccate) ----------
-export const W = { points: 0, claimed: [], owned: {}, loaded: false };
-const setW = w => { Object.assign(W, { points: w.points || 0, claimed: w.claimed || [], owned: w.owned || {}, loaded: true }); document.dispatchEvent(new CustomEvent('wallet')); return W; };
+// ---------- portafoglio (birre, lezioni già pagate, rarità sbloccate, garanzie delle buste) ----------
+export const W = { beers: 0, claimed: [], owned: {}, frags: {}, tickets: {}, pity: {}, loaded: false };
+const setW = w => { Object.assign(W, { beers: w.beers || 0, claimed: w.claimed || [], owned: w.owned || {}, frags: w.frags || {}, tickets: w.tickets || {}, pity: w.pity || {}, loaded: true }); document.dispatchEvent(new CustomEvent('wallet')); return W; };
 export async function loadWallet() { try { return setW(await api('/api/wallet')); } catch { return W; } }
-export async function claimLesson(id) { const r = await api('/api/wallet/claim', { lesson: id }); setW(r); return r.gained || 0; }
+// ids = lezioni segnate come completate; ogni lezione paga una volta sola
+export async function claimLessons(ids) { const r = await api('/api/wallet/claim', { lessons: ids }); setW(r); return r.gained || 0; }
 export async function buyRarity(code, rarity) { return setW(await api('/api/wallet/buy', { code, rarity })); }
-export const owns = (code, r) => r === 'c' || (W.owned[code] || []).includes(r);
-export { RAR, RARITIES, lessonPoints };
+export async function openPacks(pack, n) { const r = await api('/api/wallet/open', { pack, n }); setW(r); return r.opened; }
+export async function makeTicket(rarity) { return setW(await api('/api/wallet/ticket', { rarity })); }
+export async function redeemTicket(code, rarity) { return setW(await api('/api/wallet/redeem', { code, rarity })); }
+export const owned = (code, r) => ownedOf(W, code, r); // copie possedute
+// lezioni segnate come completate in questo browser
+export const lessonsDone = () => { try { return new Set(JSON.parse(localStorage.getItem('tt_tut_done') || '[]')); } catch { return new Set(); } };
+// carica il portafoglio e incassa le lezioni completate prima che ci fossero le birre
+export async function syncWallet() {
+  await loadWallet(); const miss = W.loaded ? [...lessonsDone()].filter(id => !W.claimed.includes(id)) : [];
+  if (miss.length) { try { const g = await claimLessons(miss); if (g) toast('+' + g + ' 🍺 per i tutorial già completati'); } catch { /* si riprova la prossima volta */ } }
+  return W;
+}
+export { RAR, RARITIES };
+const overOf = (code, r) => RAR[r] && RAR[r].over && OVER.includes(code) ? code : '';
 
 // ---------- carta di base ricolorata (nome, stelle, attributo): la prepara rarbase.js in sottofondo ----------
+const abs = u => new URL(u, location.href).href;
 const cache = new Map(), waiting = new Map(), queue = [], team = []; let direct = false, serial = 0;
 const baseKey = (code, r, big) => code + '|' + r + '|' + (big ? 'b' : 't');
 function hire() {
@@ -48,7 +62,7 @@ export function baseFor(code, r, big) {
   const { kind, level, sub } = CARDS[code] || {};
   const p = new Promise(res => {
     const done = b => { const u = b ? URL.createObjectURL(b) : null; if (u) cache.set(key, u); waiting.delete(key); res(u); };
-    queue.push({ id: ++serial, url: new URL(cardImg(code, true), location.href).href, d: { kind, level, sub }, r, big: !!big, done });
+    queue.push({ id: ++serial, url: abs(cardImg(code, true)), d: { kind, level, sub, over: overOf(code, r) && { img: abs(`img/over/${code}.webp`), mask: abs(`img/over/${code}-m.webp`) } }, r, big: !!big, done });
   });
   waiting.set(key, p); pump(); return p;
 }
@@ -59,7 +73,7 @@ export function applyRar(el, code, r, big, target) {
   el.querySelectorAll(':scope > .rfx').forEach(x => x.remove());
   for (const c of [...el.classList]) if (c.startsWith('rar-')) el.classList.remove(c);
   if (!r || r === 'c' || !RAR[r]) return el;
-  el.classList.add('rar', 'rar-' + r); el.prepend(rarCanvas(r));
+  el.classList.add('rar', 'rar-' + r); el.prepend(rarCanvas(r, overOf(code, r)));
   if (r === 'sr') return el; // la Super cambia solo l'effetto
   const t = target || el, key = t._base = baseKey(code, r, big), u = cache.get(key);
   const set = u => { if (!u || t._base !== key) return; if (t.tagName === 'IMG') t.src = u; else t.style.backgroundImage = `url(${u})`; };
