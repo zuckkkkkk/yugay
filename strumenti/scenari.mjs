@@ -181,8 +181,10 @@ try {
   await call('/api/wallet/claim', { lessons: ['campo', 'fasi', 'inventata', 'campo'] }); const c2 = await call('/api/wallet/claim', { lessons: ['campo', 'esame'] });
   ck('5 birre a tutorial, una volta sola', c2[1].beers === 15 && c2[1].gained === 5);
   // partite vere: singola, da soli, al meglio di 3
-  const play = async (solo, format, again) => { const r = RoomCore.create('BBBB', me, solo, format, null); if (solo) r.startMatch(); else r.join({ id: 'b', name: 'B' }, null); for (let i = 0; i < again; i++) { if (i) r.startDuel(0); r.handle({ id: solo ? 'a' : 'b' }, { t: 'surrender' }); for (const x of r.outReplays.splice(0)) { await addReplay(kv, x); await addReplay(kv, x); } } };
+  const play = async (solo, format, again, min = 5) => { const r = RoomCore.create('BBBB', me, solo, format, null); if (solo) r.startMatch(); else r.join({ id: 'b', name: 'B' }, null); r.d.started -= min * 60000 + (min < 5 ? 59000 : 0); for (let i = 0; i < again; i++) { if (i) r.startDuel(0); r.handle({ id: solo ? 'a' : 'b' }, { t: 'surrender' }); for (const x of r.outReplays.splice(0)) { await addReplay(kv, x); await addReplay(kv, x); } } };
   await play(false, 'single', 1); ck('3 birre a chi vince (una volta per partita)', wal().beers === 18 && !db.get('wallet:b'));
+  await play(false, 'single', 1, 4); ck('niente birre sotto i 5 minuti', wal().beers === 18);
+  { const r = RoomCore.create('CCCC', me, false, 'single', null); r.join({ id: 'b', name: 'B' }, null); r.d.started -= 400000; r.handle({ id: 'b' }, { t: 'surrender' }); const p1 = r.viewsFor('a').paid; r.handle(me, { t: 'rematch' }); r.handle({ id: 'b' }, { t: 'rematch' }); r.handle({ id: 'b' }, { t: 'surrender' }); ck('la rivincita riparte da zero', p1 && !r.viewsFor('a').paid); }
   await play(true, 'single', 1); ck('niente birre da soli', wal().beers === 18);
   await play(false, 'bo3', 1); ck('nel match al meglio di 3 niente dopo un duello solo', wal().beers === 18);
   await play(false, 'bo3', 2); ck('3 birre a match vinto', wal().beers === 21);

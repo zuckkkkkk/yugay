@@ -3,7 +3,7 @@ import { CARDS } from './carddata.mjs';
 import { $, el, esc, short, cardImg, toast } from './util.js';
 import { play } from './sound.js';
 import { W, RAR, RARITIES, applyRar, syncWallet, openPacks, makeTicket, redeemTicket, owned } from './rarity.js';
-import { PACKS, PACK_COST, MAX_OPEN, FRAG_TICKET, LESSON_BEERS, WIN_BEERS, MAX_COPIES, packRates, packCards, canHave } from './shared/rarity.mjs';
+import { PACKS, PACK_COST, MAX_OPEN, FRAG_TICKET, LESSON_BEERS, WIN_BEERS, MIN_MINUTES, MAX_COPIES, packRates, packCards, canHave } from './shared/rarity.mjs';
 
 const pct = x => x.toLocaleString('it-IT', { maximumFractionDigits: 2 }) + '%';
 const left = (pack, id) => RAR[id].pity - ((W.pity[pack] || {})[id] || 0);
@@ -12,7 +12,7 @@ const FOILS = RARITIES.filter(r => r.id !== 'c');
 export function showShop() { draw(); syncWallet().then(() => { if (document.body.dataset.screen === 'shop') draw(); }); }
 function draw() {
   $('#shopBeers').innerHTML = '🍺 <b>' + W.beers + '</b> birre';
-  const box = $('#shopBody'); box.innerHTML = `<p class="shop-how">Guadagni <b>${LESSON_BEERS} 🍺</b> per ogni tutorial completato e <b>${WIN_BEERS} 🍺</b> per ogni partita 1 contro 1 vinta. Le partite da solo non danno birre.</p>`;
+  const box = $('#shopBody'); box.innerHTML = `<p class="shop-how">Guadagni <b>${LESSON_BEERS} 🍺</b> per ogni tutorial completato e <b>${WIN_BEERS} 🍺</b> per ogni partita 1 contro 1 vinta che dura almeno ${MIN_MINUTES} minuti. Le partite da solo non danno birre.</p>`;
   const row = el('div', 'packs');
   for (const p of PACKS) {
     const g = packRates(p.id).filter(([id]) => RAR[id].pity);

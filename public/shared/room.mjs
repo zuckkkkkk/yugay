@@ -1,7 +1,7 @@
 // Logica di una stanza di gioco, indipendente dal trasporto (Cloudflare o Node).
 // Una stanza contiene un match: duello singolo oppure al meglio dei 3.
 import { Duel, PromptError } from './engine.mjs';
-import { rarByUid } from './rarity.mjs';
+import { rarByUid, MIN_MINUTES } from './rarity.mjs';
 import { deckProblems, deckForEngine, cleanDeck, STARTER } from './decks.mjs';
 
 // ricostruisce un duello da seme + risposte (usato anche dal visore dei replay)
@@ -58,7 +58,7 @@ export class RoomCore {
     this.d.actions = []; this.d.ready = []; this.d.status = 'playing'; this.d.rv = RULES_V;
     this.duel = new Duel({ seed: this.d.seed, names: this.names, decks: this.engineDecks, chooser: this.d.chooser, rv: RULES_V });
   }
-  startMatch() { this.d.score = [0, 0]; this.startDuel(null); }
+  startMatch() { this.d.score = [0, 0]; this.d.started = Date.now(); this.d.paid = false; this.startDuel(null); }
   seatsOf(userId) { const s = []; this.d.players.forEach((p, i) => { if (p.id === userId) s.push(i); }); return s; }
   members() { return [...new Set(this.d.players.map(p => p.id))]; }
   join(user, deck) {
@@ -75,12 +75,14 @@ export class RoomCore {
     const need = this.d.format === 'bo3' ? 2 : 1;
     this.d.status = this.d.score[w] >= need ? 'ended' : 'between';
     this.d.ready = [];
+    // birre: solo a partita finita, mai da soli e solo se è durata abbastanza
+    this.d.paid = !this.d.solo && this.d.status === 'ended' && Date.now() - (this.d.started || this.d.created) >= MIN_MINUTES * 60000;
     this.outReplays.push({
       id: rid(), created: Date.now(), code: this.d.code, format: this.d.format, solo: this.d.solo,
       duelNo: this.d.score[0] + this.d.score[1], score: [...this.d.score],
       players: this.d.players.map(p => ({ id: p.id, name: p.name, deck: p.deck ? p.deck.name : '' })),
       rar: this.d.players.map(p => (p.deck && p.deck.rar) || {}), decks: this.engineDecks, seed: this.d.seed, chooser: this.d.chooser, rv: this.d.rv, actions: this.d.actions.map(x => [...x]),
-      prize: !this.d.solo && this.d.status === 'ended' ? this.d.players[w].id : null, // chi prende le birre
+      prize: this.d.paid ? this.d.players[w].id : null, // chi prende le birre
       winner: w, reason: this.duel.winReason, turns: this.duel.turnCount,
     });
   }
@@ -162,7 +164,7 @@ export class RoomCore {
   }
   viewsFor(userId, withFrames) {
     const seats = this.seatsOf(userId);
-    const base = { t: 'state', code: this.d.code, solo: this.d.solo, format: this.d.format, score: this.d.score, status: this.d.status, players: this.names, decks: this.d.players.map(p => p.deck ? p.deck.name : ''), error: this.d.error, ready: this.d.ready, left: this.d.left, undo: this.d.undoSeq || 0 };
+    const base = { t: 'state', code: this.d.code, solo: this.d.solo, format: this.d.format, score: this.d.score, status: this.d.status, players: this.names, decks: this.d.players.map(p => p.deck ? p.deck.name : ''), error: this.d.error, ready: this.d.ready, left: this.d.left, undo: this.d.undoSeq || 0, paid: !!this.d.paid };
     if (!this.duel || this.d.status === 'waiting' || this.d.status === 'new') return { ...base, seats, views: null };
     const views = seats.map(s => this.duel.view(s));
     const out = { ...base, seats, views, n: this.duel.actions.length };

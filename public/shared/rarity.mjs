@@ -30,6 +30,7 @@ export const canHave = (code, r) => r === 'c' || (!!CARDS[code] && isRarity(r) &
 // ---- birre ----
 export const LESSON_BEERS = 5; // per ogni tutorial completato, una volta sola
 export const WIN_BEERS = 3;    // per ogni partita 1 contro 1 vinta (singola o match al meglio di 3), mai da soli
+export const MIN_MINUTES = 5;  // la partita deve durare almeno così, dall'inizio alla fine, per dare birre
 
 // ---- buste ----
 export const PACK_CARDS = 8, PACK_COST = 1, MAX_OPEN = 10;

@@ -7,7 +7,7 @@ import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShak
 import * as MD from './mdfx.js';
 import { LocalGame } from './tutorial/runner.mjs';
 import { W, syncWallet, claimLessons, lessonsDone, applyRar } from './rarity.js';
-import { LESSON_BEERS, WIN_BEERS, rarByUid } from './shared/rarity.mjs';
+import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, rarByUid } from './shared/rarity.mjs';
 import { showShop } from './shop.js';
 import { LESSONS, LEVELS, lessonById, nextLesson } from './tutorial/lessons.mjs';
 
@@ -354,7 +354,7 @@ function render() {
     const mw = last.score[0] > last.score[1] ? 0 : 1;
     let head = won && !last.solo ? 'Hai vinto il duello!' : 'Vince ' + esc(P[V.winner].name);
     if (last.format === 'bo3') head = matchOver ? (mw === meI && !last.solo ? 'Hai vinto il match ' : 'Match a ' + esc(last.players[mw]) + ' ') + last.score[mw] + '–' + last.score[1 - mw] + '!' : head + ' · ' + last.score[meI] + '–' + last.score[op];
-    const prize = matchOver && !last.solo && mw === meI ? ` · <b class="beer">+${WIN_BEERS} 🍺</b>` : '';
+    const prize = matchOver && !last.solo && mw === meI ? last.paid ? ` · <b class="beer">+${WIN_BEERS} 🍺</b>` : ` · <span class="beer">niente 🍺: meno di ${MIN_MINUTES} minuti</span>` : '';
     st.innerHTML = `<b>${head}</b>${prize} · ${esc(V.winReason || '')}`;
     const rd = last.ready && last.ready.length ? ' (' + last.ready.length + '/2)' : '';
     const rb = el('button', 'btn gold', (matchOver ? 'Rivincita' : 'Duello successivo') + rd); rb.onclick = () => sendMsg({ t: matchOver ? 'rematch' : 'next' }); pb.append(rb);
