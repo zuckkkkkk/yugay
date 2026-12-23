@@ -5,6 +5,7 @@ Si apre dal browser su PC, Android e iPhone e si può "installare" sulla scherma
 
 ## Novità in arrivo (dopo la v2.7)
 - **Birre Match**: nuova modalità nel menu Duel. Si sfida un giocatore registrato mettendo una posta in birre; lui accetta mettendone altrettante (o rifiuta) e chi vince prende tutto il piatto. Al meglio di 1. Le birre si bloccano all'accettazione, si pagano una volta sola e tornano a tutti e due se la partita si rompe. Chi si arrende perde la posta; se tocca all'avversario e non gioca per 30 minuti si può reclamare il piatto. Codice: `server/bets.mjs`, stanze in `public/shared/room.mjs`, menu in `public/menus.js`.
+- **Audio su iPhone e telefoni** (`public/sound.js`): si sente anche con la levetta su silenzioso, si sblocca quando si alza il dito e riparte dopo una chiamata o il blocco schermo. Con i suoni spenti nel gioco la musica delle altre app continua.
 
 ## Novità della v2.7
 - **Overframe rifatte**: aggiornate le immagini di 11 carte (09, 11, 13, 15, 16, 22, 23, 25, 27, 28, 31). `public/sw.js` svuota la memoria delle immagini vecchie nei browser.

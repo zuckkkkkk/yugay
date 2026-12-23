@@ -11,15 +11,47 @@ let muted = localStorage.getItem('tt_mute') === '1';
 
 function ac() {
   if (!ctx) {
+    session();
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain(); master.gain.value = muted ? 0 : volume; master.connect(ctx.destination);
     loadFiles();
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  // su iPhone, dopo una chiamata o il blocco schermo, lo stato è 'interrupted' e non 'suspended'
+  if (ctx.state !== 'running' && ctx.state !== 'closed' && !muted) { const r = ctx.resume(); if (r) r.catch(() => {}); }
   return ctx;
 }
-// il browser permette l'audio solo dopo un gesto dell'utente
-for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => ac(), { once: false, passive: true });
+// iPhone: di base l'audio delle pagine web tace quando la levetta (o il tasto) è su silenzioso. Con la sessione
+// 'playback' si comporta come un video. Dove manca (iOS meno recenti) serve un elemento audio muto che gira.
+// Con i suoni spenti nel gioco si lascia tutto libero, così la musica di altre app continua.
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let quiet = null;
+function session() {
+  try { if (navigator.audioSession) { navigator.audioSession.type = muted ? 'auto' : 'playback'; return; } } catch {}
+  if (!IOS) return;
+  if (muted || document.hidden) { if (quiet) quiet.pause(); return; }
+  if (!quiet) {
+    const n = 4000, b = new DataView(new ArrayBuffer(44 + n)), w = (o, t) => [...t].forEach((c, k) => b.setUint8(o + k, c.charCodeAt(0)));
+    w(0, 'RIFF'); b.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); w(36, 'data'); b.setUint32(40, n, true);
+    for (let k = 0; k < n; k++) b.setUint8(44 + k, 128);
+    quiet = new Audio(URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))); quiet.loop = true; quiet.setAttribute('playsinline', '');
+  }
+  if (quiet.paused) quiet.play().catch(() => {});
+}
+// il browser permette l'audio solo dopo un gesto: col dito vale quando si alza (touchend, pointerup, click), non quando si appoggia
+function unlock(e) {
+  if (e.type === 'pointerdown' && e.pointerType !== 'mouse') return;
+  if (muted) return;
+  if (ctx && ctx.state === 'running' && !(quiet && quiet.paused)) return;
+  const c = ac(); session();
+  try { const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0); } catch {}
+}
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, unlock, { capture: true, passive: true });
+// tornando sull'app l'audio può restare fermo: si riprova, e se l'orologio non cammina si spegne e riaccende
+document.addEventListener('visibilitychange', () => {
+  if (!ctx) return; session(); if (document.hidden || muted) return;
+  ac(); const t = ctx.currentTime;
+  setTimeout(() => { if (!document.hidden && !muted && ctx.state === 'running' && ctx.currentTime === t) ctx.suspend().then(() => ctx.resume()).catch(() => {}); }, 400);
+});
 
 async function loadFiles() {
   let list = null;
@@ -28,13 +60,14 @@ async function loadFiles() {
   await Promise.all(list.map(async f => {
     const name = String(f).replace(/\.(wav|mp3|ogg)$/i, '');
     if (!SOUND_NAMES.includes(name)) return;
-    try { const r = await fetch('suoni/' + f); const buf = await r.arrayBuffer(); files[name] = await ctx.decodeAudioData(buf); } catch {}
+    // decodeAudioData con le funzioni: i Safari meno recenti non hanno la forma con la promessa
+    try { const r = await fetch('suoni/' + f); const buf = await r.arrayBuffer(); files[name] = await new Promise((ok, no) => { const p = ctx.decodeAudioData(buf, ok, no); if (p && p.catch) p.catch(no); }); } catch {}
   }));
 }
 
 export function setVolume(v) { volume = v; localStorage.setItem('tt_vol', v); if (master && !muted) master.gain.value = v; }
 export function getVolume() { return volume; }
-export function toggleMute() { muted = !muted; localStorage.setItem('tt_mute', muted ? '1' : '0'); if (master) master.gain.value = muted ? 0 : volume; return muted; }
+export function toggleMute() { muted = !muted; localStorage.setItem('tt_mute', muted ? '1' : '0'); if (master) master.gain.value = muted ? 0 : volume; session(); if (ctx) { if (muted) ctx.suspend(); else ac(); } return muted; }
 export function isMuted() { return muted; }
 
 // ---- mattoncini di sintesi ----
@@ -128,12 +161,13 @@ let lastPlay = {}, packPlaying = new Set();
 // SALTA o chiusura: i suoni lunghi delle buste si spengono invece di finire da soli
 export function packStop() { for (const [s, g] of packPlaying) { try { g.gain.setTargetAtTime(0, ctx.currentTime, .05); s.stop(ctx.currentTime + .3); } catch {} } packPlaying.clear(); }
 // from / to = pezzo del file da suonare (secondi). Ritorna { stop } per sfumare un suono lungo prima della fine.
-export function play(name, delay = 0, from = 0, to = 0) {
+export function play(name, delay = 0, from = 0, to = 0, late = false) {
   if (muted) return;
   if (!files[name] && SOUND_ALIAS[name]) name = SOUND_ALIAS[name];
   try {
-    const c = ac(); if (c.state !== 'running') return;
-    const now = performance.now();
+    const c = ac(), now = performance.now();
+    // primo tocco: l'audio si accende un attimo dopo, il suono si recupera se è ancora attuale
+    if (c.state !== 'running') { if (!late) Promise.resolve(c.resume()).then(() => { if (c.state === 'running' && performance.now() - now < 350) play(name, delay, from, to, true); }).catch(() => {}); return; }
     if (lastPlay[name + from] && now - lastPlay[name + from] < 60) return;
     lastPlay[name + from] = now;
     const t = c.currentTime + 0.01 + delay;
