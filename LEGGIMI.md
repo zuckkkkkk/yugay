@@ -1,9 +1,10 @@
-# Duelli Teletubbylandia (v2.6)
+# Duelli Teletubbylandia (v2.7)
 
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
-## Novità in arrivo (dopo la v2.6)
+## Novità della v2.7
+- **Overframe rifatte**: aggiornate le immagini di 11 carte (09, 11, 13, 15, 16, 22, 23, 25, 27, 28, 31). `public/sw.js` svuota la memoria delle immagini vecchie nei browser.
 - **Draw, Standby ed End Phase**: prima chi ha il turno e poi l'avversario possono attivare Magie Rapide, Trappole ed effetti rapidi (prima chi aveva il turno non riceveva la domanda). La finestra compare solo se c'è qualcosa da attivare. Regole versione 3 (`phaseWindow` in `public/shared/engine.mjs`): i duelli in corso e i replay salvati restano con le regole con cui sono iniziati.
 
 ## Novità della v2.6
