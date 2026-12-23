@@ -10,7 +10,7 @@ export const REPLAY_DAYS = 3;
 const MAX_DECKS = 40, MAX_REPLAYS = 200;
 
 const alive = (rec, now) => rec && ((rec.favCount || 0) > 0 || now - rec.created < REPLAY_DAYS * DAY);
-const summary = (rec, e) => ({ id: rec.id, created: rec.created, format: rec.format, solo: rec.solo, duelNo: rec.duelNo, score: rec.score, players: rec.players.map(p => ({ name: p.name, deck: p.deck })), winner: rec.winner, reason: rec.reason, turns: rec.turns, fav: !!e.fav, own: !!e.own, expires: e.fav ? null : rec.created + REPLAY_DAYS * DAY });
+const summary = (rec, e) => ({ id: rec.id, created: rec.created, format: rec.format, solo: rec.solo, duelNo: rec.duelNo, bet: rec.bet || 0, score: rec.score, players: rec.players.map(p => ({ name: p.name, deck: p.deck })), winner: rec.winner, reason: rec.reason, turns: rec.turns, fav: !!e.fav, own: !!e.own, expires: e.fav ? null : rec.created + REPLAY_DAYS * DAY });
 
 export async function addReplay(kv, rec) {
   if (await kv.get('rep:' + rec.id)) return; // già registrato
@@ -26,7 +26,7 @@ export async function addReplay(kv, rec) {
 }
 
 const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
-async function getWallet(kv, uid) {
+export async function getWallet(kv, uid) {
   const w = (await kv.get('wallet:' + uid)) || {};
   return { beers: w.beers || 0, claimed: w.claimed || [], owned: w.owned || {}, frags: w.frags || {}, tickets: w.tickets || {}, pity: w.pity || {} };
 }

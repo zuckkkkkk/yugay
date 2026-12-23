@@ -1,13 +1,13 @@
 import { CARDS } from './carddata.mjs';
 import { play, toggleMute, isMuted } from './sound.js';
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
-import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck, loadDecks, shareReplay } from './menus.js';
+import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck, loadDecks, shareReplay, betChallenge, checkBets } from './menus.js';
 import { replayDuel } from './shared/room.mjs';
 import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake } from './fx.js';
 import * as MD from './mdfx.js';
 import { LocalGame } from './tutorial/runner.mjs';
 import { W, syncWallet, claimLessons, lessonsDone, markDone, resetWallet, applyRar } from './rarity.js';
-import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, rarByUid } from './shared/rarity.mjs';
+import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, AFK_MINUTES, rarByUid } from './shared/rarity.mjs';
 import { showShop } from './shop.js';
 import { LESSONS, LEVELS, lessonById, nextLesson } from './tutorial/lessons.mjs';
 
@@ -31,7 +31,7 @@ function connect(code) {
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.t === 'pong') return;
-    if (m.t === 'deleted') { wsCode = null; toast('La stanza è stata chiusa'); goBack(); return; }
+    if (m.t === 'deleted') { wsCode = null; toast(m.msg || 'La stanza è stata chiusa'); goBack(); return; }
     if (m.t === 'error') { toast(m.msg); if (m.fatal) goBack(); return; }
     if (m.t === 'state') onState(m);
   };
@@ -45,7 +45,7 @@ window.__answer = a => { if (framesBusy()) return false; answer(a); return true;
 const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'shop', 'game'];
 function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
 function logout() { resetWallet(); S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
-function closeWs() { if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
+function closeWs() { $('#betRoom').classList.add('hidden'); if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
 let backTo = '#/duel';
 function route() {
   if (!S.token) { show('login'); return; }
@@ -61,14 +61,14 @@ function route() {
   closeWs();
   if ((m = h.match(/^#\/replay\/(\w+)/))) { show('game'); openReplay(m[1]); return; }
   RP = null; stopReplay();
-  if (h.startsWith('#/duel')) { backTo = '#/duel'; show('duelmenu'); }
-  else if ((m = h.match(/^#\/stanze\/(single|bo3)/))) { backTo = h; show('rooms'); showRooms(m[1]); }
+  if (h.startsWith('#/duel')) { backTo = '#/duel'; show('duelmenu'); checkBets(); }
+  else if ((m = h.match(/^#\/stanze\/(single|bo3|birre)/))) { backTo = h; show('rooms'); showRooms(m[1]); }
   else if ((m = h.match(/^#\/mazzi\/([\w-]+)/))) { show('builder'); showBuilder(m[1]); }
   else if (h.startsWith('#/mazzi')) { show('decks'); showDecks(); }
   else if (h.startsWith('#/replay')) { backTo = '#/replay'; show('replays'); showReplays(); }
   else if (h.startsWith('#/shop')) { show('shop'); showShop(); }
   else if (h.startsWith('#/tutorial')) { show('tutorial'); showTutMap(); }
-  else { show('home'); showHome(); }
+  else { show('home'); showHome(); checkBets(); }
 }
 function goBack() { location.hash = backTo || '#/duel'; }
 window.addEventListener('hashchange', route);
@@ -115,10 +115,13 @@ async function onState(m) {
   last = m; window.__last = m;
   const seated = m.seats && m.seats.length > 0;
   if (!seated) {
+    if (m.bet) { if (m.status === 'waiting' && m.bet.foe.id === S.me.id) { if ($('#betRoom').classList.contains('hidden')) betChallenge(m, sendMsg); } else { toast('Questa sfida è riservata a ' + m.bet.foe.name); goBack(); } return; }
     if (m.status === 'waiting') { await loadDecks(); const d = selectedDeck(); sendMsg({ t: 'join', deck: { id: d.id, name: d.name, main: d.main, extra: d.extra, rar: d.rar } }); }
     else { toast('Questa stanza è già piena'); goBack(); }
     return;
   }
+  $('#betRoom').classList.add('hidden'); m.at = Date.now();
+  $('#waitRoom h2').textContent = m.bet ? `Hai sfidato ${m.bet.foe.name} per ${m.bet.beers} 🍺` : 'In attesa dell\'avversario…';
   $('#waitRoom').classList.toggle('hidden', m.status !== 'waiting');
   if (m.status === 'waiting') { $('#waitCode').textContent = m.code; $('#copyMsg').textContent = ''; }
   if (m.status === 'new') { sendMsg({ t: 'start' }); return; }
@@ -345,6 +348,7 @@ function render() {
 
   // barra in basso
   const st = $('#status'), pb = $('#phaseBtns'); pb.innerHTML = '';
+  st.parentElement.classList.toggle('ended', !!V.ended);
   const sc = $('#score');
   if (last.format === 'bo3') { sc.classList.remove('hidden'); sc.textContent = 'Match ' + last.score[meI] + '–' + last.score[op]; } else sc.classList.add('hidden');
   if (RP) {
@@ -357,14 +361,16 @@ function render() {
     const mw = last.score[0] > last.score[1] ? 0 : 1;
     let head = won && !last.solo ? 'Hai vinto il duello!' : 'Vince ' + esc(P[V.winner].name);
     if (last.format === 'bo3') head = matchOver ? (mw === meI && !last.solo ? 'Hai vinto il match ' : 'Match a ' + esc(last.players[mw]) + ' ') + last.score[mw] + '–' + last.score[1 - mw] + '!' : head + ' · ' + last.score[meI] + '–' + last.score[op];
-    const prize = matchOver && !last.solo && mw === meI ? last.paid ? ` · <b class="beer">+${WIN_BEERS} 🍺</b>` : ` · <span class="beer">niente 🍺: meno di ${MIN_MINUTES} minuti</span>` : '';
-    st.innerHTML = `<b>${head}</b>${prize} · ${esc(V.winReason || '')}`;
+    const prize = matchOver && !last.solo && mw === meI ? last.paid ? ` · <b class="beer">+${WIN_BEERS} 🍺</b>` : last.bet ? '' : ` · <span class="beer">niente 🍺: meno di ${MIN_MINUTES} minuti</span>` : '';
+    const pot = last.bet && matchOver ? mw === meI ? ` · <b class="beer">Piatto: +${2 * last.bet.beers} 🍺</b>` : ` · <span class="beer">posta persa: −${last.bet.beers} 🍺</span>` : '';
+    st.innerHTML = `<b>${head}</b>${pot}${prize} · ${esc(V.winReason || '')}`;
     const rd = last.ready && last.ready.length ? ' (' + last.ready.length + '/2)' : '';
-    const rb = el('button', 'btn gold', (matchOver ? 'Rivincita' : 'Duello successivo') + rd); rb.onclick = () => sendMsg({ t: matchOver ? 'rematch' : 'next' }); pb.append(rb);
+    const rb = el('button', 'btn gold', last.bet ? 'Nuova sfida' : (matchOver ? 'Rivincita' : 'Duello successivo') + rd); rb.onclick = () => { if (last.bet) { sendMsg({ t: 'leave' }); location.hash = '#/stanze/birre'; } else sendMsg({ t: matchOver ? 'rematch' : 'next' }); }; pb.append(rb);
     const lb = el('button', 'btn ghost', 'Esci'); lb.onclick = leaveGame; pb.append(lb);
     if (last.status === 'ended' || last.status === 'between') { const rp = el('button', 'btn ghost', 'Replay'); rp.onclick = () => { location.hash = '#/replay'; sendMsg({ t: 'leave' }); }; if (last.status === 'ended') pb.append(rp); }
   } else if (!pr) {
     st.innerHTML = TUT ? '' : V.waitingFor !== null ? `In attesa di <b>${esc(P[V.waitingFor].name)}</b>…` : '';
+    if (last.bet && V.waitingFor !== null) claimButton(pb);
   } else if (pr.type === 'idle') {
     st.innerHTML = `<b>${esc(pr.title || '')}</b> · tocca una carta illuminata`;
     const noCard = pr.options.filter(o => !o.uid && o.k !== 'phase');
@@ -402,7 +408,15 @@ function deckMenu(anchor) {
   }
   placeBar(bar, anchor);
 }
-function surrender() { if (!V || V.ended) return; if (window.confirm(last && last.format === 'bo3' ? 'Vuoi arrenderti? Perdi questo duello del match.' : 'Vuoi davvero arrenderti?')) sendMsg({ t: 'surrender' }); }
+// Birre Match: se l'avversario sparisce, dopo AFK_MINUTES compare il pulsante per prendersi il piatto
+let claimT = null;
+function claimButton(box) {
+  clearTimeout(claimT);
+  const m = last, left = AFK_MINUTES * 60000 - (m.bet.idle + Date.now() - m.at);
+  const add = () => { if (last !== m || !box.isConnected || box.querySelector('.claim')) return; const b = el('button', 'btn gold claim', 'Reclama il piatto'); b.onclick = () => { if (window.confirm(`L'avversario non gioca da più di ${AFK_MINUTES} minuti. Vuoi chiudere la partita e prendere il piatto?`)) sendMsg({ t: 'claim' }); }; box.append(b); };
+  if (left <= 0) add(); else claimT = setTimeout(add, left + 1000);
+}
+function surrender() { if (!V || V.ended) return; if (window.confirm(last && last.bet ? `Vuoi arrenderti? Perdi la posta di ${last.bet.beers} 🍺.` : last && last.format === 'bo3' ? 'Vuoi arrenderti? Perdi questo duello del match.' : 'Vuoi davvero arrenderti?')) sendMsg({ t: 'surrender' }); }
 
 // modalità scelta zona
 function zoneMode(z) {

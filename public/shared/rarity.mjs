@@ -30,6 +30,8 @@ export const canHave = (code, r) => r === 'c' || (!!CARDS[code] && isRarity(r) &
 // ---- birre ----
 export const LESSON_BEERS = 5; // per ogni tutorial completato, una volta sola
 export const WIN_BEERS = 3;    // per ogni partita 1 contro 1 vinta (singola o match al meglio di 3), mai da soli
+export const MAX_BET = 999;     // posta massima di un Birre Match
+export const AFK_MINUTES = 30; // Birre Match: dopo questa attesa si può reclamare la vittoria se l'altro non gioca
 export const MIN_MINUTES = 5;  // la partita deve durare almeno così, dall'inizio alla fine, per dare birre
 
 // ---- buste ----

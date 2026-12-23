@@ -4,7 +4,7 @@ import { STARTER, deckProblems, maxCopies, MAIN_MIN, MAIN_MAX, EXTRA_MAX } from 
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
 import { play } from './sound.js';
 import { W, RAR, RARITIES, owned, buyRarity, redeemTicket, loadWallet, syncWallet, applyRar } from './rarity.js';
-import { canHave, MAX_COPIES } from './shared/rarity.mjs';
+import { canHave, MAX_COPIES, MAX_BET, AFK_MINUTES } from './shared/rarity.mjs';
 
 // ---------------- mazzi dell'utente ----------------
 let myDecks = null;
@@ -34,21 +34,29 @@ export function showHome() {
 // ---------------- stanze ----------------
 let roomsFormat = 'single';
 export async function showRooms(format) {
-  roomsFormat = format === 'bo3' ? 'bo3' : 'single';
-  $('#roomsTitle').textContent = roomsFormat === 'bo3' ? 'Casual Match (al meglio di 3)' : 'Partita singola (al meglio di 1)';
+  roomsFormat = ['bo3', 'birre'].includes(format) ? format : 'single';
+  const birre = roomsFormat === 'birre';
+  $('#betForm').classList.toggle('hidden', !birre); $('#rooms .newgame').classList.toggle('hidden', birre); $('#soloRoom').classList.toggle('hidden', birre);
+  $('#roomsHead').textContent = birre ? 'Le tue sfide' : 'Stanze aperte';
+  $('#roomsTitle').textContent = birre ? 'Birre Match (al meglio di 1)' : roomsFormat === 'bo3' ? 'Casual Match (al meglio di 3)' : 'Partita singola (al meglio di 1)';
   await loadDecks();
   fillDeckSelect();
+  if (birre) fillBet();
   const box = $('#roomList'); box.innerHTML = '<p class="small">Carico…</p>';
   try {
     const { rooms } = await api('/api/rooms');
     box.innerHTML = '';
     const mine = r => r.members && r.members.includes(S.me.id);
-    const list = rooms.filter(r => mine(r) || r.format === roomsFormat);
-    if (!list.length) box.innerHTML = '<p class="small">Nessuna stanza aperta. Creane una e manda il codice a un amico.</p>';
+    const list = rooms.filter(r => birre ? r.bet : !r.bet && (mine(r) || r.format === roomsFormat));
+    if (!list.length) box.innerHTML = '<p class="small">' + (birre ? 'Nessuna sfida in corso.' : 'Nessuna stanza aperta. Creane una e manda il codice a un amico.') + '</p>';
     for (const r of list) {
       const st = { waiting: 'aspetta un avversario', playing: 'in corso', between: 'tra un duello e l\'altro', ended: 'finita', new: 'prova da solo', broken: 'errore' }[r.status] || r.status;
       const d = el('div', 'room', `<div><b>${esc(r.code)}</b> · ${esc(r.players.join(' vs '))}<div class="small">${r.format === 'bo3' ? 'Al meglio dei 3' + (r.score ? ' (' + r.score.join('-') + ')' : '') : 'Al meglio di 1'} · ${st}${r.solo ? ' (da solo)' : ''}</div></div>`);
-      const b = el('button', 'btn', mine(r) ? 'Rientra' : 'Sfida');
+      if (r.bet) {
+        const wait = r.status === 'waiting', me = mine(r);
+        d.firstChild.innerHTML = `<b class="beer">${r.bet.beers} 🍺</b> · ${wait ? me ? 'Hai sfidato ' + esc(r.bet.foe.name) : '<strong>' + esc(r.players[0]) + ' ti sfida!</strong>' : esc(r.players.join(' vs '))}<div class="small">${wait ? me ? 'aspetta che accetti' : 'piatto: ' + 2 * r.bet.beers + ' 🍺' : st + ' · piatto: ' + 2 * r.bet.beers + ' 🍺'}</div>`;
+      }
+      const b = el('button', 'btn', mine(r) ? 'Rientra' : r.bet ? 'Vedi la sfida' : 'Sfida');
       b.onclick = () => { location.hash = '#/r/' + r.code; };
       const btns = el('div', 'roombtns'); btns.append(b);
       if (r.solo && mine(r)) {
@@ -65,8 +73,8 @@ export async function showRooms(format) {
     }
   } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
 }
-function fillDeckSelect() {
-  const s = $('#deckSel'); s.innerHTML = '';
+function fillDeckSelect(s = $('#deckSel')) {
+  s.innerHTML = '';
   const cur = selectedDeck();
   for (const d of allDecks()) {
     const bad = !d.starter && deckProblems(d).length > 0;
@@ -80,6 +88,46 @@ async function createRoom(solo) {
   try { const r = await api('/api/rooms', { solo, format: solo ? 'single' : roomsFormat, deck: deckPayload(selectedDeck()) }); location.hash = '#/r/' + r.code; }
   catch (e) { toast(e.message); }
 }
+// ---- Birre Match ----
+async function fillBet() {
+  const s = $('#betFoe'), cur = s.value;
+  await Promise.all([loadWallet(), api('/api/players').then(({ players }) => { s.innerHTML = ''; for (const u of players) { const o = el('option', '', esc(u.name)); o.value = u.id; s.append(o); } if (players.some(u => u.id === cur)) s.value = cur; }).catch(e => toast(e.message))]);
+  betUpd();
+}
+function betUpd() {
+  const n = +$('#betN').value, ok = Number.isInteger(n) && n >= 1 && n <= Math.min(MAX_BET, W.beers);
+  $('#betInfo').textContent = !W.beers ? 'Non hai birre: ne guadagni con i tutorial e vincendo partite.' : ok ? `Metti ${n} 🍺 a testa: chi vince prende ${2 * n} 🍺. Ne hai ${W.beers}. Le birre si bloccano quando la sfida viene accettata.` : `Hai ${W.beers} 🍺: scegli una posta da 1 a ${Math.min(MAX_BET, W.beers)}.`;
+  $('#betGo').disabled = !ok || !$('#betFoe').value;
+}
+$('#betN').oninput = betUpd;
+for (const [id, k] of [['#betLess', -1], ['#betMore', 1]]) $(id).onclick = () => { $('#betN').value = Math.max(1, Math.min(Math.max(1, W.beers), (Math.round(+$('#betN').value) || 0) + k)); betUpd(); };
+$('#betGo').onclick = async () => {
+  $('#betGo').disabled = true;
+  try { const r = await api('/api/rooms', { bet: { foe: $('#betFoe').value, beers: +$('#betN').value }, deck: deckPayload(selectedDeck()) }); location.hash = '#/r/' + r.code; }
+  catch (e) { toast(e.message); }
+  betUpd();
+};
+// schermata di chi riceve la sfida: posta, scelta del mazzo, accetta o rifiuta
+export async function betChallenge(m, send) {
+  const p = $('#betPanel'); p.innerHTML = '<p class="small">Carico…</p>'; $('#betRoom').classList.remove('hidden');
+  await Promise.all([loadDecks(), loadWallet()]);
+  const n = m.bet.beers, ok = W.beers >= n;
+  p.innerHTML = `<h2>${esc(m.players[0])} ti sfida!</h2><div class="bc-pot">🍺 ${n}</div><p>Mettete ${n} 🍺 a testa e chi vince ne prende <b>${2 * n}</b>. Tu ne hai ${W.beers}.</p>${ok ? '' : `<p class="err">Ti mancano ${n - W.beers} birre per accettare.</p>`}<div class="deckpick"><span>Mazzo:</span><select></select></div><p class="small">Al meglio di 1. Se ti arrendi perdi la posta. Se tocca a te e non giochi per ${AFK_MINUTES} minuti, l'avversario può prendersi il piatto.</p>`;
+  fillDeckSelect(p.querySelector('select'));
+  const yes = el('button', 'btn gold big', 'Accetta'), no = el('button', 'btn ghost', 'Rifiuta'), later = el('button', 'btn ghost', 'Ci penso');
+  yes.disabled = !ok;
+  yes.onclick = () => { yes.disabled = true; setTimeout(() => { yes.disabled = !ok; }, 2500); send({ t: 'join', deck: deckPayload(selectedDeck()) }); };
+  no.onclick = () => { if (window.confirm('Rifiutare la sfida di ' + m.players[0] + '?')) send({ t: 'decline' }); };
+  later.onclick = () => { location.hash = '#/stanze/birre'; };
+  const row = el('div', 'bc-btns'); row.append(yes, no, later); p.append(row);
+}
+// sfide ricevute: numero sul tasto DUEL e sulla modalità, controllato mentre si è nei menu
+export async function checkBets() {
+  if (!S.token) return;
+  let n = 0; try { n = (await api('/api/rooms')).rooms.filter(r => r.bet && r.status === 'waiting' && !r.members.includes(S.me.id)).length; } catch { return; }
+  for (const b of document.querySelectorAll('.betBadge')) { b.classList.toggle('hidden', !n); b.textContent = n === 1 ? '1 sfida 🍺' : n + ' sfide 🍺'; }
+}
+setInterval(() => { if (!document.hidden && ['home', 'duelmenu'].includes(document.body.dataset.screen)) checkBets(); }, 20000);
 $('#newRoom').onclick = () => createRoom(false);
 $('#soloRoom').onclick = () => createRoom(true);
 $('#joinBtn').onclick = () => { const c = $('#joinCode').value.trim().toUpperCase(); if (/^[A-Z]{4}$/.test(c)) location.hash = '#/r/' + c; else toast('Il codice è di 4 lettere'); };
@@ -276,7 +324,7 @@ export async function showReplays() {
       const left = r.expires ? Math.max(0, Math.ceil((r.expires - Date.now()) / 3600000)) : null;
       const d = el('div', 'room replay-row');
       d.innerHTML = `<div><b>${esc(a.name)}</b> <span class="small">(${esc(a.deck || '')})</span> vs <b>${esc(b.name)}</b> <span class="small">(${esc(b.deck || '')})</span>
-        <div class="small">${fmtDate(r.created)} · ${r.format === 'bo3' ? 'Match al meglio dei 3, duello ' + r.duelNo : 'Al meglio di 1'} · vince ${esc(win)} · ${r.turns} turni${r.own ? '' : ' · condiviso con te'}${left !== null ? ' · scade tra ' + (left > 24 ? Math.round(left / 24) + ' giorni' : left + ' ore') : ''}</div></div>`;
+        <div class="small">${fmtDate(r.created)} · ${r.bet ? 'Birre Match da ' + r.bet + ' 🍺' : r.format === 'bo3' ? 'Match al meglio dei 3, duello ' + r.duelNo : 'Al meglio di 1'} · vince ${esc(win)} · ${r.turns} turni${r.own ? '' : ' · condiviso con te'}${left !== null ? ' · scade tra ' + (left > 24 ? Math.round(left / 24) + ' giorni' : left + ' ore') : ''}</div></div>`;
       const btns = el('div', 'rbtns');
       const pl = el('button', 'btn gold', '▶ Guarda'); pl.onclick = () => { location.hash = '#/replay/' + r.id; };
       const fv = el('button', 'btn' + (r.fav ? ' on' : ''), r.fav ? '★' : '☆'); fv.title = r.fav ? 'Togli dai preferiti' : 'Tieni per sempre (preferito)';

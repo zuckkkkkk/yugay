@@ -4,6 +4,7 @@ import { RoomCore } from '../public/shared/room.mjs';
 import { STARTER } from '../public/shared/decks.mjs';
 import { RAR, OVER, PACKS, grant, openPack, packRates } from '../public/shared/rarity.mjs';
 import { handleData, addReplay } from '../server/store.mjs';
+import { betOp, readBet, playersFor, runMsg, settleBet } from '../server/bets.mjs';
 let fails = 0;
 function setup(seed = 5) {
   const d = new Duel({ seed, names: ['T', 'O'], rv: 2 });
@@ -247,4 +248,34 @@ try {
   });
   test('vecchi replay', () => { const { d } = turn((d, T) => toHand(d, T, '06'), 2); check('P: con le regole vecchie (rv 2) nulla cambia', idleOf(d) && d.phase === 'main1', d); });
 }
+// Q) Birre Match: posta bloccata all'accettazione, piatto pagato una volta sola, rimborso, attesa troppo lunga
+try {
+  const ck = (n, ok) => check('Q: ' + n, ok, { logs: [] }), db = new Map(), kv = { get: async k => structuredClone(db.get(k)), put: async (k, v) => { db.set(k, structuredClone(v)); }, delete: async k => { db.delete(k); } };
+  const users = { a: { name: 'A' }, b: { name: 'B' }, c: { name: 'C' } }, U = id => ({ id, name: users[id].name }), call = b => betOp(kv, b), B = id => db.get('wallet:' + id).beers;
+  const bad = async f => { try { await f(); return false; } catch { return true; } };
+  const set = (a, b) => { db.set('wallet:a', { beers: a }); db.set('wallet:b', { beers: b }); db.set('wallet:c', { beers: 50 }); };
+  const room = (n = 10) => RoomCore.create('QQQQ', U('a'), false, 'single', null, readBet({ foe: 'b', beers: n }, U('a'), users));
+  set(30, 20);
+  ck('si sfidano solo giocatori registrati, mai se stessi', await bad(() => readBet({ foe: 'zz', beers: 1 }, U('a'), users)) && await bad(() => readBet({ foe: 'a', beers: 1 }, U('a'), users)) && await bad(() => readBet({ foe: 'constructor', beers: 1 }, U('a'), users)) && playersFor(users, U('a')).map(x => x.id).join() === 'b,c');
+  let posta = true; for (const n of [0, -5, 1.5, NaN, 1e9, 'x']) if (!await bad(() => readBet({ foe: 'b', beers: n }, U('a'), users))) posta = false; ck('posta solo intera e positiva', posta);
+  ck('niente sfida se uno dei due non ha le birre', !!(await call({ op: 'check', stake: 25, host: U('a'), foe: U('b') })).error && !!(await call({ op: 'check', stake: 25, host: U('b'), foe: U('a') })).error && (await call({ op: 'check', stake: 20, host: U('a'), foe: U('b') })).ok);
+  let r = room();
+  ck('la sfida la vede solo lo sfidato', RoomCore.listed(r.summary(), 'a') && RoomCore.listed(r.summary(), 'b') && !RoomCore.listed(r.summary(), 'c'));
+  ck('un altro giocatore non può entrare', await bad(() => runMsg(r, U('c'), { t: 'join' }, call)) && B('c') === 50 && B('a') === 30);
+  const two = await Promise.allSettled([runMsg(r, U('b'), { t: 'join' }, call), runMsg(r, U('b'), { t: 'join' }, call)]);
+  ck('accettando si bloccano 10 birre a testa, una volta sola', two.filter(x => x.status === 'fulfilled').length === 1 && r.d.status === 'playing' && B('a') === 20 && B('b') === 10);
+  ck('il piatto non si tocca durante la partita', !(await settleBet(r, call)) && B('a') === 20);
+  await runMsg(r, U('a'), { t: 'surrender' }, call); const copy = new RoomCore(structuredClone(r.d)); await settleBet(r, call); await settleBet(copy, call); await settleBet(r, call);
+  ck('chi vince prende tutto (20), una volta sola', B('b') === 30 && B('a') === 20);
+  ck('replay con la posta', r.outReplays[0].bet === 10); ck('niente rivincita automatica', await bad(() => runMsg(r, U('a'), { t: 'rematch' }, call)));
+  set(30, 20); r = room(); db.get('wallet:a').beers = 5;
+  ck('se intanto chi sfida ha speso le birre non si parte e nessuno paga', await bad(() => runMsg(r, U('b'), { t: 'join' }, call)) && r.d.status === 'waiting' && B('a') === 5 && B('b') === 20);
+  await runMsg(r, U('b'), { t: 'decline' }, call); ck('la sfida si può rifiutare', r.deleteMe && /B ha rifiutato/.test(r.deleteWhy));
+  set(30, 20); r = room(); await runMsg(r, U('b'), { t: 'join' }, call); r.d.status = 'broken'; await settleBet(r, call); await settleBet(r, call); ck('se la partita si rompe tornano le poste', B('a') === 30 && B('b') === 20);
+  r = room(); await runMsg(r, U('b'), { t: 'join' }, call); const P = r.duel.pending.player, on = U('ab'[P]), off = U('ab'[1 - P]);
+  const early = await bad(() => runMsg(r, off, { t: 'claim' }, call)); r.d.last -= 31 * 60000; const mine = await runMsg(r, on, { t: 'claim' }, call);
+  ck('il piatto si reclama solo dopo 30 minuti e solo se tocca all\'altro', early && !mine && r.d.status === 'playing' && await runMsg(r, off, { t: 'claim' }, call) && r.duel.winner === 1 - P);
+  await settleBet(r, call); ck('e va a chi aspettava', B(off.id) === { a: 40, b: 30 }[off.id]);
+  const again = new RoomCore(structuredClone(r.d)); ck('la partita reclamata si ricostruisce uguale', again.duel.winner === 1 - P && /non ha più giocato/.test(again.duel.winReason));
+} catch (e) { fails++; console.log('ERR Q', e.stack); }
 console.log(fails ? fails + ' PROVE FALLITE' : 'Tutte le prove passate');

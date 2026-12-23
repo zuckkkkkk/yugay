@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { RoomCore } from '../public/shared/room.mjs';
 import { login, verifyToken } from '../server/auth.mjs';
 import { handleData, addReplay } from '../server/store.mjs';
+import { betOp, readBet, playersFor, runMsg, settleBet } from '../server/bets.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.join(ROOT, 'public');
@@ -32,11 +33,12 @@ let kvT = null;
 const kvSave = () => { clearTimeout(kvT); kvT = setTimeout(() => fs.writeFileSync(kvFile, JSON.stringify(Object.fromEntries(kvMap))), 300); };
 const kv = { get: async k => structuredClone(kvMap.get(k)), put: async (k, v) => { kvMap.set(k, structuredClone(v)); kvSave(); }, delete: async k => { kvMap.delete(k); kvSave(); } };
 async function afterHandle(code) {
-  const room = rooms.get(code);
+  const room = rooms.get(code); if (!room) return false;
+  await settleBet(room, b => betOp(kv, b));
   for (const rec of room.outReplays.splice(0)) await addReplay(kv, rec);
   if (room.deleteMe) {
     rooms.delete(code); save();
-    for (const c of sockets.get(code) || []) { wsSend(c.sock, '{"t":"deleted"}'); try { c.sock.end(); } catch {} }
+    for (const c of sockets.get(code) || []) { wsSend(c.sock, JSON.stringify({ t: 'deleted', msg: room.deleteWhy })); try { c.sock.end(); } catch {} }
     sockets.delete(code);
     return false;
   }
@@ -74,7 +76,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/rooms' && req.method === 'GET') {
         const list = [...rooms.values()].map(r => ({ ...r.summary(), members: [...new Set(r.d.players.map(x => x.id))] }))
-          .filter(x => ((x.status === 'waiting' && !x.solo) || x.members.includes(me.id)) && !x.left.includes(me.id)).sort((a, b) => b.created - a.created);
+          .filter(x => RoomCore.listed(x, me.id)).sort((a, b) => b.created - a.created);
         return send(res, 200, { rooms: list });
       }
       const dm = p.match(/^\/api\/rooms\/([A-Z]{4})\/delete$/);
@@ -85,10 +87,16 @@ const server = http.createServer(async (req, res) => {
         await afterHandle(dm[1]);
         return send(res, 200, { ok: true });
       }
+      if (p === '/api/players' && req.method === 'GET') return send(res, 200, { players: playersFor(users(), me) });
       if (p === '/api/rooms' && req.method === 'POST') {
         const b = await readBody(req);
+        let bet;
+        if (b.bet) {
+          try { bet = readBet(b.bet, me, users()); } catch (e) { return send(res, 400, { error: e.message }); }
+          const c = await betOp(kv, { op: 'check', stake: bet.beers, host: me, foe: bet.foe }); if (c.error) return send(res, 400, { error: c.error });
+        }
         let code; do code = newCode(); while (rooms.has(code));
-        try { rooms.set(code, RoomCore.create(code, me, !!b.solo, b.format, b.deck)); } catch (e) { return send(res, 400, { error: e.message }); }
+        try { rooms.set(code, RoomCore.create(code, me, !!b.solo, b.format, b.deck, bet)); } catch (e) { return send(res, 400, { error: e.message }); }
         save();
         return send(res, 200, { code });
       }
@@ -125,6 +133,7 @@ server.on('upgrade', async (req, sock) => {
   const conn = { sock, user };
   if (!sockets.has(code)) sockets.set(code, new Set());
   sockets.get(code).add(conn);
+  if (room.betDue()) await afterHandle(code); // piatto rimasto da pagare o da restituire
   wsSend(sock, JSON.stringify(room.viewsFor(user.id)));
   let buf = Buffer.alloc(0);
   sock.on('data', chunk => {
@@ -144,8 +153,10 @@ server.on('upgrade', async (req, sock) => {
       let msg; try { msg = JSON.parse(payload.toString()); } catch { continue; }
       if (msg.t === 'ping') { wsSend(sock, '{"t":"pong"}'); continue; }
       if (!rooms.has(code)) { wsSend(sock, '{"t":"deleted"}'); continue; }
-      try { if (room.handle(user, msg)) afterHandle(code).then(ok => { if (ok) broadcast(code); }); }
-      catch (e) { wsSend(sock, JSON.stringify({ t: 'error', msg: e.message })); wsSend(sock, JSON.stringify(room.viewsFor(user.id))); }
+      runMsg(room, user, msg, b => betOp(kv, b)).then(ok => ok && afterHandle(code)).then(ok => { if (ok) broadcast(code); }).catch(async e => {
+        if (room.betDue()) { await afterHandle(code); broadcast(code); }
+        wsSend(sock, JSON.stringify({ t: 'error', msg: e.message })); wsSend(sock, JSON.stringify(room.viewsFor(user.id)));
+      });
     }
   });
   const bye = () => sockets.get(code)?.delete(conn);
