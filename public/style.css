@@ -1143,7 +1143,7 @@ body.tut #undoBtn { z-index: 19; }
 .shop-h { margin: 26px 0 6px; }
 .packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; }
 .pack { display: flex; gap: 18px; align-items: center; padding: 16px; border-radius: 12px; border: 1px solid #ffffff2e; background: #0b1238b0; }
-.pack-img { flex: none; width: clamp(120px, 15vw, 190px); aspect-ratio: 620 / 1151; border: 0; padding: 0; background: center / 100% 100% no-repeat; border-radius: 4px; cursor: pointer; filter: drop-shadow(0 10px 18px #000a); transition: transform .2s; }
+.pack-img { flex: none; width: clamp(120px, 15vw, 190px); aspect-ratio: 720 / 1337; border: 0; padding: 0; background: center / 100% 100% no-repeat; border-radius: 4px; cursor: pointer; filter: drop-shadow(0 10px 18px #000a); transition: transform .2s; }
 .pack-img:hover { transform: translateY(-4px) rotate(-1.5deg); }
 .pack-t { flex: 1; min-width: 0; } .pack-t h3 { margin: 0 0 4px; font-size: 1.35em; } .pack-t p { margin: 0 0 10px; color: #cfd6ff; font-size: .9em; }
 .pack-t ul { list-style: none; margin: 0 0 12px; padding: 0; font-size: .86em; display: grid; gap: 6px; } .pack-t li { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
@@ -1159,8 +1159,8 @@ body.tut #undoBtn { z-index: 19; }
 #packOpen { position: fixed; inset: 0; z-index: 60; background: radial-gradient(circle at 50% 45%, #24307a, #070a1e 70%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px); overflow: hidden; }
 #packOpen.hidden { display: none; }
 .po-n { font-weight: 800; font-size: 1.1em; } .po-hint { color: #cfd6ff; } .open .po-hint { display: none; }
-.po-pack { position: relative; height: min(64vh, 560px); aspect-ratio: 620 / 1151; border: 0; background: none; padding: 0; cursor: pointer; animation: poIn .5s ease-out, poFloat 2.4s ease-in-out .5s infinite; filter: drop-shadow(0 0 30px #8fb4ff88); }
-.po-pack i { position: absolute; inset: 0; background: center / 100% 100% no-repeat; } .po-pack i:first-child { clip-path: inset(0 0 91.5% 0); } .po-pack i:last-child { clip-path: inset(8.5% 0 0 0); }
+.po-pack { position: relative; height: min(64vh, 560px); aspect-ratio: 720 / 1337; border: 0; background: none; padding: 0; cursor: pointer; animation: poIn .5s ease-out, poFloat 2.4s ease-in-out .5s infinite; filter: drop-shadow(0 0 30px #8fb4ff88); }
+.po-pack i { position: absolute; inset: 0; background: center / 100% 100% no-repeat; } .po-pack i:first-child { clip-path: inset(0 0 93.8% 0); } .po-pack i:last-child { clip-path: inset(6.2% 0 0 0); }
 @keyframes poIn { from { opacity: 0; transform: translateY(40px) scale(.8); } } @keyframes poFloat { 50% { transform: translateY(-8px) rotate(.8deg); } }
 .open .po-pack { position: absolute; pointer-events: none; animation: poGone .75s ease-in forwards; } .open .po-pack i:first-child { animation: poTear .5s ease-out forwards; }
 @keyframes poTear { to { transform: translate(60%, -60%) rotate(35deg); opacity: 0; } } @keyframes poGone { 45% { opacity: 1; transform: scale(1.04); } to { opacity: 0; transform: scale(1.35); visibility: hidden; } }

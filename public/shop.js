@@ -20,6 +20,7 @@ function draw() {
     const btns = t.querySelector('.pack-b');
     for (const n of [1, MAX_OPEN]) { const b = el('button', 'btn' + (n === 1 ? ' gold' : ''), `Apri ${n} · 🍺 ${n * PACK_COST}`); b.disabled = W.loaded && W.beers < n * PACK_COST; b.onclick = () => buy(p, n); btns.append(b); }
     const i = el('button', 'btn ghost', 'Probabilità'); i.onclick = () => rates(p); btns.append(i);
+    const im = t.querySelector('.pack-img'), v = el('button', 'btn ghost', 'Guarda il retro'); v.onclick = () => { const r = im.classList.toggle('back'); im.style.backgroundImage = `url(ui/busta-${p.id}${r ? '-retro' : ''}.webp)`; v.textContent = r ? 'Guarda il fronte' : 'Guarda il retro'; }; btns.append(v);
     t.querySelector('.pack-img').onclick = () => buy(p, 1); row.append(t);
   }
   box.append(row, el('h3', 'shop-h', 'Frammenti e ticket'), el('p', 'shop-how', `Di ogni carta tieni al massimo ${MAX_COPIES} copie per rarità: quelle in più diventano 20 frammenti. Con ${FRAG_TICKET} frammenti della stessa rarità prendi un ticket, che vale una carta a tua scelta in quella rarità.`));
