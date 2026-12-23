@@ -1,3 +1,4 @@
+import { ARCHETYPES, topRarity, canHave } from '../public/shared/rarity.mjs';
 // Prove di regole su situazioni preparate a mano. uso: node strumenti/scenari.mjs
 import { Duel, DECK_TELETUBBYLANDIA } from '../public/shared/engine.mjs';
 import { RoomCore } from '../public/shared/room.mjs';
@@ -297,4 +298,14 @@ try {
   db.set('wallet:c', { beers: 25, claimed: ['campo'] }); db.set('ul:c', [{ id: 'z' }]); db.set('rep:z', rep('z', 1, { players: [{ id: 'a', name: 'A' }, { id: 'c', name: 'C' }], bet: 20, prize: null })); ck('le birre vinte con le poste non contano', await xp('c') === 50);
   await betOp(kv, { op: 'hold', id: 'x', stake: 4, host: { id: 'a', name: 'A' }, foe: { id: 'b', name: 'B' } }); await betOp(kv, { op: 'settle', id: 'x', winner: 'a' }); ck('un Birre Match non cambia l\'esperienza', await xp('a') === 210 && await xp('b') === 170 && db.get('wallet:a').beers === 8);
 } catch (e) { fails++; console.log('ERR R', e.stack); }
+// S) profilo e album
+try {
+  const ck = (n, ok) => check('S: ' + n, ok, { logs: [] }), db = new Map(), kv = { get: async k => structuredClone(db.get(k)), put: async (k, v) => { db.set(k, structuredClone(v)); }, delete: async k => { db.delete(k); } };
+  const call = async (id, path, body) => (await handleData(kv, { id, name: id }, body ? 'POST' : 'GET', path, body || {}))[1];
+  ck('profilo vuoto', (await call('a', '/api/profile')).avatar === '');
+  await call('a', '/api/profile', { avatar: '27', cover: '12', motto: '  ciao   a tutti ' + 'x'.repeat(90) }); const o = await call('b', '/api/profile/a'); ck('gli altri vedono immagine e frase (massimo 60 caratteri)', o.avatar === '27' && o.cover === '12' && o.motto.startsWith('ciao a tutti') && o.motto.length === 60);
+  const z = await call('b', '/api/profile', { avatar: 'constructor', cover: 'T01', motto: null }); ck('immagini non valide rifiutate', z.avatar === '' && z.cover === '' && z.motto === ''); ck('si cambia solo il proprio profilo', (await call('b', '/api/profile/a')).avatar === '27');
+  ck('album: solo archetipi, niente staple né token', ARCHETYPES.length === 1 && ARCHETYPES[0].id === 'teletubbylandia' && ARCHETYPES[0].cards.length === 35);
+  ck('rarità massima: Starlight con la overframe, se no Platinum', topRarity('27') === 'cr' && topRarity('01') === 'pl' && ARCHETYPES[0].cards.every(c => canHave(c, topRarity(c))));
+} catch (e) { fails++; console.log('ERR S', e.stack); }
 console.log(fails ? fails + ' PROVE FALLITE' : 'Tutte le prove passate');

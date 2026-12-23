@@ -33,7 +33,7 @@
   <!-- MENU PRINCIPALE -->
   <section id="home" class="screen menu-screen hidden">
     <div class="bg-art" style="background-image:url(ui/menu-art.webp)"></div>
-    <div class="profile" id="profile"><div class="avatar" id="avatar"></div><div><div class="pname" id="pname"></div><div class="plv">Lv. <b id="plv">1</b><span class="xp"><i id="pxpBar"></i></span><span id="pxp"></span></div><div class="ppts">🍺 <b id="ppts">0</b> birre</div></div></div>
+    <a class="profile" id="profile" href="#/profilo" title="Profilo e album"><div class="avatar" id="avatar"></div><div><div class="pname" id="pname"></div><div class="plv">Lv. <b id="plv">1</b><span class="xp"><i id="pxpBar"></i></span><span id="pxp"></span></div><div class="ppts">🍺 <b id="ppts">0</b> birre</div></div></a>
     <nav class="main-nav">
       <a href="#/duel" class="mn big">DUEL<span class="betBadge hidden"></span></a>
       <a href="#/mazzi" class="mn">DECK</a>
@@ -118,6 +118,12 @@
   <section id="shop" class="screen sub-screen hidden">
     <header class="subhead"><a href="#/" class="back">‹</a><h2>Shop</h2><div class="hinfo beer" id="shopBeers"></div></header>
     <div class="shop-body" id="shopBody"></div>
+  </section>
+
+  <!-- PROFILO E ALBUM -->
+  <section id="profilo" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/" class="back" id="profBack">‹</a><h2 id="profHead">Profilo</h2></header>
+    <div class="shop-body" id="profBody"></div>
   </section>
 
   <!-- REPLAY -->

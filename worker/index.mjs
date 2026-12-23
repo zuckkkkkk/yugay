@@ -63,7 +63,7 @@ export default {
         }
         return json({ error: 'Riprova' }, 500);
       }
-      if (p.startsWith('/api/decks') || p.startsWith('/api/replays') || p.startsWith('/api/wallet')) {
+      if (p.startsWith('/api/decks') || p.startsWith('/api/replays') || p.startsWith('/api/wallet') || p.startsWith('/api/profile')) {
         const [status, out] = await lobbyCall(env, '/data', { me, method: req.method, path: p, body });
         return json(out, status);
       }

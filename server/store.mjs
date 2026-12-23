@@ -3,6 +3,7 @@
 // in locale un file JSON.
 import { cleanDeck, deckProblems } from '../public/shared/decks.mjs';
 import { RAR, cleanRar, canHave, openPack, grant, ownedOf, MAX_COPIES, FRAG_DUP, FRAG_TICKET, PACK_CARDS, LESSON_BEERS, WIN_BEERS, PACKS, PACK_COST, MAX_OPEN } from '../public/shared/rarity.mjs';
+import { CARDS } from '../public/carddata.mjs';
 import { XP_BEER } from '../public/shared/level.mjs';
 import { LESSON_IDS } from '../public/tutorial/ids.mjs';
 
@@ -70,6 +71,14 @@ export async function handleData(kv, me, method, path, body) {
     await kv.put('decks:' + me.id, decks);
     return [200, { ok: true }];
   }
+  // ---- profilo: immagine e sfondo (illustrazioni delle carte) e una frase; degli altri si vede lo stesso ----
+  if (path === '/api/profile' && method === 'POST') {
+    const art = c => (typeof c === 'string' && Object.hasOwn(CARDS, c) && CARDS[c].set !== 'token' ? c : ''), b = body || {};
+    const p = { avatar: art(b.avatar), cover: art(b.cover), motto: String(b.motto || '').replace(/\s+/g, ' ').trim().slice(0, 60) };
+    await kv.put('prof:' + me.id, p); return [200, p];
+  }
+  const pm = path.match(/^\/api\/profile(?:\/([^/]{1,60}))?$/);
+  if (pm && method === 'GET') { let id = me.id; try { if (pm[1]) id = decodeURIComponent(pm[1]); } catch { return [400, { error: 'Non valido' }]; } return [200, (await kv.get('prof:' + id)) || { avatar: '', cover: '', motto: '' }]; }
   // ---- birre, rarità e buste ----
   if (path === '/api/wallet' && method === 'GET') return [200, await getWallet(kv, me.id)];
   if (path === '/api/wallet/claim' && method === 'POST') {

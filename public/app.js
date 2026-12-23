@@ -6,6 +6,8 @@ import { replayDuel } from './shared/room.mjs';
 import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake } from './fx.js';
 import * as MD from './mdfx.js';
 import { LocalGame } from './tutorial/runner.mjs';
+import { showProfile, setAvatar, avatarOf, forgetProfiles } from './profile.js';
+import { renderCampo, clearCampo } from './campo3d.js';
 import { XP_BEER } from './shared/level.mjs';
 import { W, loadWallet, syncWallet, claimLessons, lessonsDone, markDone, resetWallet, applyRar } from './rarity.js';
 import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, AFK_MINUTES, rarByUid } from './shared/rarity.mjs';
@@ -43,10 +45,10 @@ function answer(a) { if (RP || framesBusy()) return; closePrompt(); sendMsg({ t:
 window.__answer = a => { if (framesBusy()) return false; answer(a); return true; };
 
 // ---------------- schermate ----------------
-const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'shop', 'game'];
+const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'shop', 'profilo', 'game'];
 function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
-function logout() { resetWallet(); S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
-function closeWs() { $('#betRoom').classList.add('hidden'); if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
+function logout() { resetWallet(); forgetProfiles(); S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
+function closeWs() { clearCampo(); $('#betRoom').classList.add('hidden'); if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
 let backTo = '#/duel';
 function route() {
   if (!S.token) { show('login'); return; }
@@ -67,6 +69,7 @@ function route() {
   else if ((m = h.match(/^#\/mazzi\/([\w-]+)/))) { show('builder'); showBuilder(m[1]); }
   else if (h.startsWith('#/mazzi')) { show('decks'); showDecks(); }
   else if (h.startsWith('#/replay')) { backTo = '#/replay'; show('replays'); showReplays(); }
+  else if (h.startsWith('#/profilo')) { show('profilo'); showProfile(h.split('/')[2]); }
   else if (h.startsWith('#/shop')) { show('shop'); showShop(); }
   else if (h.startsWith('#/tutorial')) { show('tutorial'); showTutMap(); }
   else { show('home'); showHome(); checkBets(); }
@@ -250,7 +253,7 @@ function render() {
   $('#oppName').textContent = P[op].name;
   $('#myLP').textContent = P[meI].lp; $('#oppLP').textContent = P[op].lp;
   $('#myNmx').textContent = $('#myName').textContent; $('#oppNmx').textContent = P[op].name;
-  $('#myAv').textContent = (P[meI].name || '?')[0].toUpperCase(); $('#oppAv').textContent = (P[op].name || '?')[0].toUpperCase();
+  const drawAv = () => { const ids = !TUT && last && last.ids || []; setAvatar($('#myAv'), P[meI].name, avatarOf(ids[meI], drawAv)); setAvatar($('#oppAv'), P[op].name, avatarOf(ids[op], drawAv)); }; drawAv();
   $('.pl.me').classList.toggle('turn', V.tp === meI); $('.pl.opp').classList.toggle('turn', V.tp === op);
   $('#phases').innerHTML = PH.map(([k, l]) => `<span class="ph ${V.phase === k ? 'on' : ''}">${l}</span>`).join('');
 
@@ -332,7 +335,8 @@ function render() {
   if (P[meI].gy.some(c => actsBy.has(c.uid))) { const z = [...gyz].find(z => z.style.gridRow === '4' && z.style.gridColumn === '7'); if (z) { z.querySelector('.card')?.classList.add('act'); z.onclick = () => openPile('Il tuo Cimitero', P[meI].gy, actsBy); } }
   if (P[meI].ban.some(c => actsBy.has(c.uid))) { const z = [...gyz].find(z => z.style.gridRow === '3' && z.style.gridColumn === '7'); if (z) { z.querySelector('.card')?.classList.add('act'); z.onclick = () => openPile('Le tue carte bandite', P[meI].ban, actsBy); } }
   if (pr && pr.type === 'zone') for (const o of pr.zones) { const z = g.querySelector(`[data-zone="${zkey(o)}"]`); if (z) z.classList.add('pick'); }
-  $('#board').innerHTML = ''; $('#board').append(g);
+  for (const x of [...$('#board').children]) if (!x.classList.contains('campo3d')) x.remove();
+  $('#board').append(g); renderCampo(V, $('#board'));
   window.__V = V;
 
   // catena

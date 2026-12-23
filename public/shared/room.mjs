@@ -192,7 +192,7 @@ export class RoomCore {
   }
   viewsFor(userId, withFrames) {
     const seats = this.seatsOf(userId);
-    const base = { t: 'state', code: this.d.code, solo: this.d.solo, format: this.d.format, score: this.d.score, status: this.d.status, players: this.names, decks: this.d.players.map(p => p.deck ? p.deck.name : ''), error: this.d.error, ready: this.d.ready, left: this.d.left, undo: this.d.undoSeq || 0, paid: !!this.d.paid };
+    const base = { t: 'state', code: this.d.code, solo: this.d.solo, format: this.d.format, score: this.d.score, status: this.d.status, players: this.names, ids: this.d.players.map(p => p.id), decks: this.d.players.map(p => p.deck ? p.deck.name : ''), error: this.d.error, ready: this.d.ready, left: this.d.left, undo: this.d.undoSeq || 0, paid: !!this.d.paid };
     if (this.d.bet) base.bet = { beers: this.d.bet.beers, foe: this.d.bet.foe, state: this.d.bet.state, idle: Date.now() - (this.d.last || Date.now()) };
     if (!this.duel || this.d.status === 'waiting' || this.d.status === 'new') return { ...base, seats, views: null };
     const views = seats.map(s => this.duel.view(s));

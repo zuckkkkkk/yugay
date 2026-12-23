@@ -4,6 +4,7 @@ import { STARTER, deckProblems, maxCopies, MAIN_MIN, MAIN_MAX, EXTRA_MAX } from 
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
 import { play } from './sound.js';
 import { W, RAR, RARITIES, owned, buyRarity, redeemTicket, loadWallet, syncWallet, applyRar } from './rarity.js';
+import { setAvatar, myProfile } from './profile.js';
 import { levelOf } from './shared/level.mjs';
 import { canHave, MAX_COPIES, MAX_BET, AFK_MINUTES } from './shared/rarity.mjs';
 
@@ -26,7 +27,7 @@ const deckPayload = d => ({ id: d.id, name: d.name, main: d.main, extra: d.extra
 export function showHome() {
   const name = S.me ? S.me.name : '';
   $('#pname').textContent = name;
-  $('#avatar').textContent = name ? name[0].toUpperCase() : '?';
+  setAvatar($('#avatar'), name); if (S.me) myProfile().then(p => setAvatar($('#avatar'), name, p.avatar));
   const pts = () => { const l = levelOf(W.xp); $('#ppts').textContent = W.beers; $('#plv').textContent = l.level; $('#pxpBar').style.width = 100 * l.cur / l.need + '%'; $('#pxp').textContent = l.cur + ' / ' + l.need + ' EXP'; };
   pts(); syncWallet().then(pts);
 }

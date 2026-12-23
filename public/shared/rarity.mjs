@@ -41,6 +41,11 @@ export const PACKS = [
   { id: 'staple', name: 'Brutte Balotte', sub: 'Le staple per tutti i mazzi' },
 ];
 export const packCards = pack => Object.values(CARDS).filter(c => c.set === pack).map(c => c.num);
+// archetipi (le staple non lo sono): ognuno ha il suo album nel profilo. Un nuovo mazzo entra da solo, con il nome della sua busta
+export const ARCHETYPES = [...new Set(Object.values(CARDS).map(c => c.set))].filter(s => s && s !== 'staple' && s !== 'token')
+  .map(id => { const cards = packCards(id).sort(); return { id, name: (PACKS.find(p => p.id === id) || {}).name || id[0].toUpperCase() + id.slice(1), cards, cover: cards.find(c => OVER.includes(c)) || cards[0] }; });
+// la rarità più alta che una carta può avere
+export const topRarity = code => RARITIES.filter(r => r.id !== 'c' && canHave(code, r.id)).pop().id;
 // probabilità di una busta: [[rarità, %], ...]. Dove mancano le overframe la loro quota va alla Platinum.
 export function packRates(pack) {
   const over = packCards(pack).some(c => OVER.includes(c)); let extra = 0; const out = [];
