@@ -1,7 +1,7 @@
 // Shop: buste (1 birra l'una, 8 carte foil), frammenti e ticket. Le carte le estrae il server.
 import { CARDS } from './carddata.mjs';
 import { $, el, esc, short, cardImg, toast } from './util.js';
-import { play, packMusic } from './sound.js';
+import { play, packMusic, packStop } from './sound.js';
 import { packScene } from './packfx.js';
 import { W, RAR, RARITIES, applyRar, syncWallet, openPacks, makeTicket, redeemTicket, owned } from './rarity.js';
 import { PACKS, PACK_COST, MAX_OPEN, FRAG_TICKET, LESSON_BEERS, WIN_BEERS, MIN_MINUTES, MAX_COPIES, packRates, packCards, canHave } from './shared/rarity.mjs';
@@ -60,7 +60,7 @@ async function buy(p, n) {
   busy = true; try { const packs = await openPacks(p.id, n); draw(); showPack(p, packs); } catch (e) { toast(e.message); } busy = false;
 }
 const O = $('#packOpen'); let scene = null, run = 0;
-const close = () => { run++; if (scene) { scene.stop(); scene = null; } packMusic(false); O.classList.add('hidden'); O.innerHTML = ''; };
+const close = () => { run++; if (scene) { scene.stop(); scene = null; } packMusic(false); packStop(); O.classList.add('hidden'); O.innerHTML = ''; };
 window.addEventListener('hashchange', close);
 // livello di spettacolo della carta: 0 normale, 1 oro, 2 blu, 3 arcobaleno
 const tier = r => RAR[r].over ? 3 : rank(r) >= TOP ? 2 : rank(r) >= rank('ur') ? 1 : 0;
@@ -74,7 +74,7 @@ function showPack(p, packs) {
   close(); O.classList.remove('hidden', 'sum', 'open'); O.classList.add('po-fx'); const id = run, live = () => id === run, wait = ms => new Promise(r => setTimeout(r, ms));
   O.innerHTML = '<div class="po-n"></div><div class="po-cards"></div><div class="po-btns"></div><button class="btn po-skip">SALTA ▸▸</button>';
   const head = O.querySelector('.po-n'), cards = O.querySelector('.po-cards'), btns = O.querySelector('.po-btns'), skip = O.querySelector('.po-skip'), many = packs.length > 1; let k = 0, all = [], going = 0;
-  const btn = (t, cls, fn) => { const b = el('button', 'btn ' + cls, t); b.onclick = e => { e.stopPropagation(); play('button'); fn(); }; btns.append(b); return b; };
+  const btn = (t, cls, fn, snd = 'button') => { const b = el('button', 'btn ' + cls, t); b.onclick = e => { e.stopPropagation(); play(snd); fn(); }; btns.append(b); return b; };
   const build = () => {
     cards.innerHTML = ''; btns.innerHTML = ''; going = 0; cards.classList.add('wait'); head.textContent = many ? `${k + 1}/${packs.length}` : p.name;
     // ogni tanto una carta rara si nasconde dietro un retro normale, e la sorpresa arriva quando si gira
@@ -84,17 +84,17 @@ function showPack(p, packs) {
   const last = () => k === packs.length - 1;
   const end = () => {
     btns.innerHTML = ''; skip.classList.toggle('hidden', last());
-    if (!last()) btn('AVANTI', 'po-open', next); else if (many) btn('RIEPILOGO', 'po-open', () => summary(p, packs));
+    if (!last()) btn('AVANTI', 'po-open', next, 'packin'); else if (many) btn('RIEPILOGO', 'po-open', () => summary(p, packs));
     else { if (W.beers >= PACK_COST) btn('Aprine un\'altra · 🍺 ' + PACK_COST, 'gold', () => buy(p, 1)); btn('Chiudi', '', close); }
   };
-  const next = async () => { const n = run; btns.innerHTML = ''; cards.classList.add('leave'); scene.still(); play('packin'); await wait(260); if (n !== run) return; k++; build(); cards.classList.remove('leave', 'on'); scene.next(k); };
+  const next = async () => { const n = run; btns.innerHTML = ''; cards.classList.add('leave'); scene.still(); await wait(260); if (n !== run) return; k++; build(); cards.classList.remove('leave', 'on'); scene.next(k); };
   const flip = c => {
-    if (!c.classList.contains('down') || cards.classList.contains('wait')) return; if (c.t) c.dataset.t = c.t; c.classList.remove('down', 'wig', 'twitch', 'deal'); play('packflip');
+    if (!c.classList.contains('down') || cards.classList.contains('wait')) return; if (c.t) c.dataset.t = c.t; c.classList.remove('down', 'wig', 'twitch', 'deal'); play(['packflip', 'packsr', 'packur', 'packof'][c.t]); // i suoni delle rare contengono già il giro della carta
     if (c.t) {
       const r = c.firstChild.getBoundingClientRect(), o = O.getBoundingClientRect(), z = [1, 1.5, 1.85, 2.15][c.t], over = r.width * (z - 1) / 2 + 8;
       const dx = Math.max(0, over - (r.left - o.left)) - Math.max(0, r.right - o.left + over - o.width), hy = r.height * (z - 1) / 2 + 8, dy = Math.max(0, hy - (r.top - o.top)) - Math.max(0, r.bottom - o.top + hy - o.height);
-      c.style.setProperty('--z', z); c.style.setProperty('--dx', dx + 'px'); c.style.setProperty('--dy', dy + 'px'); c.classList.add('big'); play(['', 'packsr', 'packur', 'packof'][c.t]);
-      setTimeout(() => { if (live()) scene.glow(r.left - o.left + r.width / 2 + dx, r.top - o.top + r.height / 2 + dy, r.width, c.t); }, 90);
+      c.style.setProperty('--z', z); c.style.setProperty('--dx', dx + 'px'); c.style.setProperty('--dy', dy + 'px'); c.classList.add('big');
+      setTimeout(() => { if (live()) scene.glow(r.left - o.left + r.width / 2 + dx, r.top - o.top + r.height / 2 + dy, r.width, c.t); }, 170);
     }
     if (all.every(x => !x.classList.contains('down'))) { scene.still(); setTimeout(() => { if (live() && all.includes(c)) end(); }, [300, 850, 1000, 1500][c.t]); }
   };
@@ -106,13 +106,13 @@ function showPack(p, packs) {
     for (const c of list.filter(down).sort((a, b) => a.t - b.t)) { if (!ok()) return; if (!down(c)) continue; if (c.t > 1) { c.classList.remove('wig'); c.classList.add('twitch'); play('packrattle'); await wait(c.t === 3 ? 650 : 420); if (!ok()) return; } flip(c); await wait([330, 850, 1050, 1600][c.t]); }
   };
   skip.onclick = e => {
-    e.stopPropagation(); play('button'); if (many) { summary(p, packs); return; }
+    e.stopPropagation(); packStop(); play('button'); if (many) { summary(p, packs); return; }
     going = 2; if (cards.classList.contains('wait')) { scene.skipTo(0); deal(true); } scene.still(); all.filter(down).forEach(c => c.classList.remove('down', 'wig', 'twitch')); end();
   };
   const deal = quick => { cards.classList.remove('wait'); cards.classList.add('on'); all.forEach((c, i) => { c.style.setProperty('--i', i); if (!quick) c.classList.add('deal'); }); };
   build(); packMusic(true);
   scene = packScene(O, { image: `ui/busta-${p.id}.webp`, levels: packs.map(x => Math.max(...x.map(g => tier(g.r)))), art: packs.map(x => { const g = x.find(y => RAR[y.r].over); return g ? `img/over/${g.code}.webp` : null; }), onCards: async () => {
-    const list = all; scene.cards(list); deal(); list.forEach((_, i) => setTimeout(() => { if (live() && all === list && !going) play('packdeal'); }, i * 70)); await wait(850); if (live() && all === list && !going && list.some(down)) btn('GIRA', 'po-open', reveal);
+    const list = all; scene.cards(list); deal(); await wait(850); if (live() && all === list && !going && list.some(down)) btn('GIRA', 'po-open', reveal, 'packok');
   } });
   O.onclick = () => { if (!scene) return; if (scene.state === 'idle') scene.tap(); };
 }

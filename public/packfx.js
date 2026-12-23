@@ -71,7 +71,7 @@ export function packScene(host, { image, levels, art, onState, onCards }) {
   function allPacks(t, sp, white, gone = 0) { const s = slots(); for (const row of [0, 1]) s.forEach((p, i) => { if (p.row !== row) return; const g = inn(seg(gone, i * .035, i * .035 + .3)); pack(mix(W / 2, p.x, sp) + g * W * 1.3, mix(H * .48, p.y, sp), p.w * mix(1.15, 1, sp), { spin: Math.min(1, .06 + sp * 1.3), white, level: sp > .6 ? levels[i] : 0, t: t + i, refl: 1 - white }); }); }
   function sparks(x, y, r, a, t) { b.save(); b.translate(x, y); b.globalCompositeOperation = 'lighter'; b.strokeStyle = '#ffdc8a'; b.lineWidth = 1.3; for (let i = 0; i < 46; i++) { const an = i * 2.399, l = r * (.7 + .5 * Math.abs(Math.sin(i * 7.7 + t * 6))); b.globalAlpha = a * (.25 + .5 * Math.abs(Math.sin(i * 3.1))); b.beginPath(); b.moveTo(Math.cos(an) * r * .35, Math.sin(an) * r * .35); b.lineTo(Math.cos(an) * l, Math.sin(an) * l); b.stroke(); } b.restore(); }
   // ---------- fulmini ----------
-  function addBolt(x, y, red) { const pts = []; for (let i = 0; i <= 9; i++) pts.push([x + (i === 9 ? 0 : rnd(-.022, .022) * W * (1 - i / 14)), y * i / 9]); bolts.push({ x, y, red, pts, t: now() }); play('packthunder'); for (let i = 0; i < 26; i++) shard(x, y, red ? ['#ff2b45', '#ff5cc8', '#ffffff'] : ['#22e4ff', '#4aa0ff', '#ffffff']); }
+  function addBolt(x, y, red) { const pts = []; for (let i = 0; i <= 9; i++) pts.push([x + (i === 9 ? 0 : rnd(-.022, .022) * W * (1 - i / 14)), y * i / 9]); bolts.push({ x, y, red, pts, t: now() }); for (let i = 0; i < 26; i++) shard(x, y, red ? ['#ff2b45', '#ff5cc8', '#ffffff'] : ['#22e4ff', '#4aa0ff', '#ffffff']); }
   function shard(x, y, cols) { const a = rnd(-Math.PI, 0), v = rnd(.1, .55) * H; parts.push({ x, y, vx: Math.cos(a) * v * 1.3, vy: Math.sin(a) * v, g: H * .9, life: rnd(.4, .9), age: 0, s: rnd(3, 8), c: cols[rnd(cols.length) | 0], k: 'shard', r: rnd(TAU) }); }
   function drawBolts() {
     b.save(); b.globalCompositeOperation = 'lighter';
@@ -92,6 +92,7 @@ export function packScene(host, { image, levels, art, onState, onCards }) {
   const floorGlow = (a, level) => { if (a <= 0) return; b.save(); b.globalCompositeOperation = 'lighter'; const y0 = H * .72, n = 12; for (let i = 0; i < n; i++) { const hx = i / (n - 1), R = W / n * 1.9; b.save(); b.translate(hx * W, H * 1.02); b.scale(R, H - y0); const g = b.createRadialGradient(0, 0, 0, 0, 0, 1), h = hueAt(level, hx), L = level === 1 ? 40 : 50; g.addColorStop(0, `hsla(${h},95%,${L}%,${.5 * a})`); g.addColorStop(.5, `hsla(${h},95%,${L}%,${.2 * a})`); g.addColorStop(1, `hsla(${h},95%,${L}%,0)`); b.fillStyle = g; b.fillRect(-1, -1, 2, 1); b.restore(); } b.restore(); };
   // ---------- primo piano per Overframe e Starlight ----------
   function cutin(t) {
+    if (t > 1.95) { b.fillStyle = `rgba(255,255,255,${.85 * (1 - seg(t, 1.95, 2.3))})`; b.fillRect(0, 0, W, H); return; }
     const i = arts[k], y0 = H * .5, bh = Math.min(H * .36, W * .72) * out(seg(t, .3, .5)), dark = seg(t, 0, .12) * (1 - seg(t, .42, .7) * .45); b.fillStyle = `rgba(0,0,0,${dark})`; b.fillRect(0, 0, W, H);
     if (t > .3) { const edge = (s, d) => { for (let j = 0; j <= 40; j++) { const q = s > 0 ? j : 40 - j; b.lineTo(q / 40 * W, y0 + s * (bh + d + (q % 2 ? 9 : -5) * Math.sin(q * 12.9 + Math.floor(t * 14)) * H / 500)); } }; b.save(); b.beginPath(); edge(-1, 9); edge(1, 9); b.closePath(); b.fillStyle = '#ffe98a'; b.fill(); b.beginPath(); edge(-1, 0); edge(1, 0); b.closePath(); b.clip(); b.fillStyle = '#fff'; b.fillRect(0, 0, W, H);
       if (i && i.c) { const S = [50, 40, 800, 880], F = 880 / 800, z = mix(1.12, 1.02, seg(t, .3, 2)), c = mix(W * .16, 0, out(seg(t, .3, .7))); b.globalAlpha = .65; b.fillStyle = '#120a26'; b.fillRect(0, 0, W, H); const q = Math.max(W, bh * 2) * 1.15; b.globalAlpha = .4; b.drawImage(i.c, 130, 260, 640, 640, W / 2 - q / 2, y0 - q * .42, q, q); b.globalAlpha = 1; const w = Math.min(W, bh * 2.25) * z, h = w * F, m = canvas(w / 2, h / 2), x = m.getContext('2d'); x.drawImage(i.c, ...S, 0, 0, m.width, m.height); if (w < W * .98) { x.globalCompositeOperation = 'destination-in'; const g = x.createLinearGradient(0, 0, m.width, 0); g.addColorStop(0, 'transparent'); g.addColorStop(.16, '#000'); g.addColorStop(.84, '#000'); g.addColorStop(1, 'transparent'); x.fillStyle = g; x.fillRect(0, 0, m.width, m.height); } b.drawImage(m, W / 2 - w / 2 + c, y0 - h * .45, w, h); }
@@ -103,8 +104,10 @@ export function packScene(host, { image, levels, art, onState, onCards }) {
   const go = s => { state = s; t0 = now(); fired = 0; onState && onState(s, k); };
   const once = (i, t, at, fn) => { if (fired === i && t >= at) { fired++; fn(); } };
   let plan = [];
-  function strike() { const l = lv(), n = l === 0 ? 0 : Math.random() < (l === 1 ? .6 : .85) ? (l === 1 ? 2 : 4) : 0; plan = Array.from({ length: n }, (_, i) => [.34 + i * .15, W / 2 + (i % 2 ? 1 : -1) * W * rnd(.2, .32), H * (i > 1 ? rnd(.68, .8) : rnd(.54, .62)), l > 1 && i % 3 === 2]); play('packin'); go('strike'); }
-  function burst() { play('packtear'); play('packrise', .75); go('burst'); }
+  // lead = secondi già passati dall'inizio del suono di arrivo (tempi misurati: tuono a 1,08, strappo a 1,84 o 2,02 con i fulmini)
+  let lead = 0;
+  function strike(from = 0) { lead = from; const l = lv(), n = l === 0 ? 0 : Math.random() < (l === 1 ? .6 : .85) ? (l === 1 ? 2 : 4) : 0; plan = Array.from({ length: n }, (_, i) => [1.08 - from + i * .12, W / 2 + (i % 2 ? 1 : -1) * W * rnd(.2, .32), H * (i > 1 ? rnd(.68, .8) : rnd(.54, .62)), l > 1 && i % 3 === 2]); go('strike'); }
+  function burst() { play('packtear'); play('packrise', .88); go('burst'); }
 
   function draw() {
     const n = now(), t = (n - t0) / 1000, dt = Math.min(.1, (n - last) / 1000); last = n; const cx = W / 2, cy = H * .47, pw = packW(), ph = pw * 1337 / 720, l = lv(); b.globalAlpha = 1; b.globalCompositeOperation = 'source-over';
@@ -113,16 +116,16 @@ export function packScene(host, { image, levels, art, onState, onCards }) {
       if (t > .42) { const s = io(seg(t, .42, many ? 1.15 : .8)), white = 1 - io(seg(t, .8, 1.15)); const gl = (1 - seg(t, .9, 1.4)) * seg(t, .5, .7); if (gl) { b.save(); b.globalCompositeOperation = 'lighter'; b.globalAlpha = gl * .9; b.drawImage(dot('#ffe9b0'), cx - ph * .85, cy - ph * .85, ph * 1.7, ph * 1.7); b.restore(); sparks(cx, cy, ph * .75, gl, t); } if (many) allPacks(t, s, white); else pack(cx, cy, pw, { spin: Math.max(.02, s), white, level: t > 1 ? l : 0, t, refl: seg(t, .8, 1.1) }); }
       if (t >= 1.45) go('idle');
     } else if (state === 'idle') { paintBg(); if (many) allPacks(t + 1.45, 1, 0); else pack(cx, cy, pw, { level: l, t: t + 1.45 }); openText(t, seg(t, 0, .3)); }
-    else if (state === 'leave') { paintBg(); allPacks(t, 1, 0, t); if (t > .72) strike(); }
+    else if (state === 'leave') { paintBg(); allPacks(t, 1, 0, t); if (t > .72) strike(.72); }
     else if (state === 'strike') {
-      paintBg(); const inX = many ? (1 - out(seg(t, 0, .25))) * W * .7 : 0; plan.forEach((p, i) => once(i, t, p[0], () => addBolt(p[1], p[2], p[3]))); const end = plan.length ? 1.5 : .75; floorGlow(seg(t, end - .25, end), l); drawBolts(); const sh = bolts.some(x => n - x.t < 120) ? 3 : 0; pack(cx + inX + rnd(-sh, sh), cy, pw, { level: l, t: t + 3 }); if (t >= end) { if (l === 3) { play('packcut'); go('cutin'); } else burst(); }
-    } else if (state === 'cutin') { paintBg(); floorGlow(1, l); pack(cx, cy, pw, { level: l, t, refl: 1 - seg(t, 0, .1) }); cutin(t); if (t >= 2) burst(); }
+      paintBg(); const inX = many ? (1 - out(seg(t, 0, .25))) * W * .7 : 0; plan.forEach((p, i) => once(i, t, p[0], () => { if (!i) play('packthunder'); addBolt(p[1], p[2], p[3]); })); const end = (plan.length ? 2.02 : 1.84) - lead; floorGlow(seg(t, end - .25, end), l); drawBolts(); const sh = bolts.some(x => n - x.t < 120) ? 3 : 0; pack(cx + inX + rnd(-sh, sh), cy, pw, { level: l, t: t + 3 }); if (t >= end) { if (l === 3) { play('packcut'); go('cutin'); } else burst(); }
+    } else if (state === 'cutin') { paintBg(); floorGlow(1, l); pack(cx, cy, pw, { level: l, t, refl: 1 - seg(t, 0, .1) }); cutin(t); if (t >= 2.52) burst(); }
     else if (state === 'burst') {
       paintBg(); const c = io(seg(t, .72, 1.05)) * (1 - io(seg(t, 2.75, 3.1))); floorGlow((1 - seg(t, .8, 1.1)), l); curtain(t, c, l);
-      const y = mix(cy, H * .985 - ph / 2, io(seg(t, .6, 1.02))) + inn(seg(t, 2.35, 2.7)) * ph * 1.2, ty = y - ph / 2 + ph * TEAR, shot = seg(t, 1.38, 1.5) * (1 - seg(t, 2, 2.2));
+      const y = mix(cy, H * .985 - ph / 2, io(seg(t, .6, 1.02))) + inn(seg(t, 2.35, 2.7)) * ph * 1.2, ty = y - ph / 2 + ph * TEAR, shot = seg(t, 1.5, 1.62) * (1 - seg(t, 2.1, 2.3));
       if (t < 2.75) { cone(cx, ty, pw, seg(t, .06, .16) * (1 + .5 * shot)); pack(cx, y, pw, { cut: t > .1, white: (1 - seg(t, .1, .5)) * .9, refl: 1 - seg(t, .1, .7) }); if (shot) { b.save(); b.globalCompositeOperation = 'lighter'; b.globalAlpha = shot; b.drawImage(dot('#d8fbff'), cx - pw * 1.5, ty - pw * 1.2, pw * 3, pw * 2.2); b.restore(); }
         // le carte, ancora bianche, schizzano fuori dall'alto
-        for (let i = 0; i < 8; i++) { const q = seg(t, 1.42 + i * .075, 1.62 + i * .075); if (q > 0 && q < 1) { b.fillStyle = `rgba(255,255,255,${.95 - q * .3})`; const w = pw * .8; b.fillRect(cx - w / 2, mix(ty - w * .2, -w * 1.5, q * q * .6 + q * .4), w, w * 1.45); } } }
+        for (let i = 0; i < 8; i++) { const q = seg(t, 1.55 + i * .07, 1.75 + i * .07); if (q > 0 && q < 1) { b.fillStyle = `rgba(255,255,255,${.95 - q * .3})`; const w = pw * .8; b.fillRect(cx - w / 2, mix(ty - w * .2, -w * 1.5, q * q * .6 + q * .4), w, w * 1.45); } } }
       const s = seg(t, .08, .62); if (s > 0 && s < 1 && img.naturalWidth) { b.save(); b.translate(cx + pw * .16 * s, cy - ph / 2 - ph * .28 * out(s)); b.rotate(.16 + s * .35); b.globalAlpha = 1 - s * s; b.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight * TEAR, -pw / 2, 0, pw, ph * TEAR); b.fillStyle = `rgba(255,255,255,${.8 - s * .4})`; b.fillRect(-pw / 2, 0, pw, ph * TEAR); b.restore(); }
       const fl = (1 - seg(t, .05, .55)) * seg(t, 0, .05); if (fl) { b.fillStyle = `rgba(255,255,255,${fl * .8})`; b.fillRect(0, 0, W, H); } const e = seg(t, 0, .3); if (e < 1) { const y = cy - ph * .42, x = e * W; b.save(); b.globalCompositeOperation = fl > .5 ? 'source-over' : 'lighter'; const g = b.createLinearGradient(0, 0, x + 40, 0); g.addColorStop(0, 'rgba(60,220,215,0)'); g.addColorStop(1, 'rgba(60,220,215,.95)'); b.fillStyle = g; b.fillRect(0, y - 1.5, x, 3); b.drawImage(dot('#35d8d0'), x - W * .07, y - H * .05, W * .14, H * .1); b.restore(); }
       if (t >= 3.15) { go('cards'); onCards && onCards(k); }
@@ -138,21 +141,23 @@ export function packScene(host, { image, levels, art, onState, onCards }) {
   let dirty = true;
   function drawFront(dt, n) {
     if (!parts.length && !rings.length) { if (dirty) { f.clearRect(0, 0, W, H); dirty = false; } return; } dirty = true; f.clearRect(0, 0, W, H); f.save(); f.globalCompositeOperation = 'lighter';
-    parts = parts.filter(p => (p.age += dt) < p.life); for (const p of parts) { p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; const q = p.age / p.life, a = q < .15 ? q / .15 : 1 - (q - .15) / .85; f.globalAlpha = a;
-      if (p.k === 'shard') { f.save(); f.translate(p.x, p.y); f.rotate(p.r + p.age * 5); f.fillStyle = p.c; f.beginPath(); f.moveTo(-p.s / 2, 0); f.lineTo(0, -p.s / 1.4); f.lineTo(p.s / 2, 0); f.lineTo(0, p.s / 1.8); f.fill(); f.restore(); } else if (p.k === 'blade') { f.globalAlpha = a * .3; f.drawImage(dot(p.c), p.x - p.s / 2, p.y - 13, p.s, 26); } else { const s = p.s * (p.k === 'star' ? .5 + .5 * a : 1); f.drawImage(p.k === 'star' ? star(p.c) : dot(p.c), p.x - s / 2, p.y - s / 2, s, s); } }
+    parts = parts.filter(p => (p.age += dt) < p.life); for (const p of parts) { p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.age < 0) continue; const q = p.age / p.life, a = q < .15 ? q / .15 : 1 - (q - .15) / .85; f.globalAlpha = a;
+      if (p.k === 'shard') { f.save(); f.translate(p.x, p.y); f.rotate(p.r + p.age * 5); f.fillStyle = p.c; f.beginPath(); f.moveTo(-p.s / 2, 0); f.lineTo(0, -p.s / 1.4); f.lineTo(p.s / 2, 0); f.lineTo(0, p.s / 1.8); f.fill(); f.restore(); } else if (p.k === 'ray') { f.save(); f.translate(p.x, p.y); f.rotate(Math.atan2(p.vy, p.vx)); f.drawImage(dot(p.c), -p.s / 2, -3, p.s, 6); f.restore(); } else if (p.k === 'blade') { f.globalAlpha = a * .3; f.drawImage(dot(p.c), p.x - p.s / 2, p.y - 13, p.s, 26); } else { const s = p.s * (p.k === 'star' ? .5 + .5 * a : 1); f.drawImage(p.k === 'star' ? star(p.c) : dot(p.c), p.x - s / 2, p.y - s / 2, s, s); } }
     rings = rings.filter(r => n - r.t < r.d); for (const r of rings) { const q = (n - r.t) / r.d, e = out(q), R = r.R * mix(.35, 1, e), a = 1 - q ** 3; if (q < 0) continue; const g = f.createRadialGradient(r.x, r.y, R * .55, r.x, r.y, R); g.addColorStop(0, 'transparent'); g.addColorStop(.85, `hsla(${r.h + q * r.dh},100%,60%,.10)`); g.addColorStop(1, `hsla(${r.h + q * r.dh},100%,65%,.38)`); f.globalAlpha = a; f.fillStyle = g; f.beginPath(); f.arc(r.x, r.y, R, 0, TAU); f.fill(); for (const [w, o] of [[9, .18], [4, .4], [1.6, .95]]) { f.globalAlpha = a * o; f.lineWidth = w; f.strokeStyle = `hsl(${r.h + q * r.dh},100%,78%)`; f.stroke(); } }
     f.restore();
   }
   const onSize = () => { size(); rows = null; }; window.addEventListener('resize', onSize); size(); onState && onState('warp', 0); draw();
   return {
     get state() { return state; },
-    tap() { if (state !== 'idle') return; play('packok'); if (many) go('leave'); else strike(); },
-    next(i) { k = i; bolts = []; parts = []; rings = []; rows = null; cards = null; strike(); },
+    tap() { if (state !== 'idle') return; play(many ? 'packaway' : 'packin'); if (many) go('leave'); else strike(); },
+    next(i) { k = i; bolts = []; parts = []; rings = []; rows = null; cards = null; strike(.26); },
     skipTo(i) { k = i; bolts = []; parts = []; rings = []; rows = null; cards = null; go('cards'); },
     cards(list) { cards = list; rows = null; t0 = now(); },
     still() { cards = null; },
     // bagliore attorno a una carta che si scopre (x, y, larghezza rispetto alla scena)
-    glow(x, y, w, level) { const big = level > 1, n = level === 1 ? 46 : 70; for (let i = 0; i < n; i++) { const a = rnd(TAU), v = rnd(.5, 2.6) * w; parts.push({ x: x + Math.cos(a) * w * .5, y: y + Math.sin(a) * w * .8, vx: Math.cos(a) * v, vy: Math.sin(a) * v - w * .5, g: w * 1.6, life: rnd(.5, 1.3), age: 0, s: rnd(5, 13), c: level === 3 ? `hsl(${(i * 47 % 360 / 30 | 0) * 30},100%,70%)` : big && i % 3 ? '#cfe9ff' : '#ffe680' }); } if (big) { rings.push({ x, y, R: w * 1.9, t: now() + 60, d: 620, h: 205, dh: level === 3 ? 150 : 0 }); if (level === 3) { rings.push({ x, y, R: w * 2.8, t: now() + 220, d: 800, h: 290, dh: 160 }); rings.push({ x, y, R: w * 3.7, t: now() + 380, d: 900, h: 40, dh: 160 }); } } },
+    glow(x, y, w, level) { const big = level > 1, n = level === 1 ? 46 : 70; for (let i = 0; i < n; i++) { const a = rnd(TAU), v = rnd(.5, 2.6) * w; parts.push({ x: x + Math.cos(a) * w * .5, y: y + Math.sin(a) * w * .8, vx: Math.cos(a) * v, vy: Math.sin(a) * v - w * .5, g: w * 1.6, life: rnd(.5, 1.3), age: 0, s: rnd(5, 13), c: level === 3 ? `hsl(${(i * 47 % 360 / 30 | 0) * 30},100%,70%)` : big ? (i % 3 ? '#ffe680' : '#cfe9ff') : i % 3 ? '#8ff3ec' : '#ffe680' }); }
+      if (level === 1) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + rnd(-.15, .15), v = rnd(1.6, 2.6) * w; parts.push({ x: x + Math.cos(a) * w * .8, y: y + Math.sin(a) * w * 1.1, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0, life: rnd(.35, .6), age: -rnd(.12), s: w * rnd(.25, .5), c: '#3fb4ff', k: 'ray' }); }
+      if (big) { rings.push({ x, y, R: w * 1.9, t: now() + 60, d: 620, h: 205, dh: level === 3 ? 150 : 0 }); if (level === 3) { rings.push({ x, y, R: w * 2.8, t: now() + 220, d: 800, h: 290, dh: 160 }); rings.push({ x, y, R: w * 3.7, t: now() + 380, d: 900, h: 40, dh: 160 }); } } },
     stop() { alive = false; cancelAnimationFrame(raf); window.removeEventListener('resize', onSize); back.remove(); front.remove(); },
   };
 }

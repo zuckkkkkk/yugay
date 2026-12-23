@@ -25,11 +25,11 @@ async function loadFiles() {
   let list = null;
   try { const r = await fetch('suoni/elenco.json', { cache: 'no-store' }); if (r.ok) list = await r.json(); } catch {}
   if (!Array.isArray(list)) return;
-  for (const f of list) {
+  await Promise.all(list.map(async f => {
     const name = String(f).replace(/\.(wav|mp3|ogg)$/i, '');
-    if (!SOUND_NAMES.includes(name)) continue;
+    if (!SOUND_NAMES.includes(name)) return;
     try { const r = await fetch('suoni/' + f); const buf = await r.arrayBuffer(); files[name] = await ctx.decodeAudioData(buf); } catch {}
-  }
+  }));
 }
 
 export function setVolume(v) { volume = v; localStorage.setItem('tt_vol', v); if (master && !muted) master.gain.value = v; }
@@ -84,12 +84,12 @@ const SYN = {
   // ---- apertura delle buste: sintetizzati qui, accordati su tempi, note e bande misurate in Master Duel ----
   packwarp: t => { noise(t, .75, { f0: 300, f1: 7000, peak: .4, q: .7, a: .55 }); tone('sawtooth', 90, 420, t, .5, .35, .10); tone('sine', 220, 1500, t, .55, .3, .12); noise(t + .78, .7, { f0: 5000, f1: 500, peak: .5, q: .5 }); tone('sine', 95, 38, t + .78, .008, .9, .75); bells([1046, 1568, 2093, 3136], t + .85, 1.3, .22); },
   packok: t => { noise(t, .2, { f0: 7000, f1: 9500, peak: .3, q: 1.6, a: .02 }); tone('sine', 1400, 1410, t, .003, .07, .2); tone('sine', 8400, 11400, t, .01, .24, .12); parts([[4190, 1], [4450, .9], [4975, .7], [5496, .6], [8382, .6]], t, .004, .3, .3); },
+  packaway: t => SYN.packin(t),
   packin: t => { noise(t, .26, { f0: 900, f1: 4200, peak: .34, q: .8, a: .09 }); tone('sine', 140, 80, t + .16, .01, .16, .3); },
   packthunder: t => { noise(t, .06, { f0: 6500, f1: 2500, peak: .7, q: .5 }); for (let i = 0; i < 6; i++) noise(t + .03 + i * .045 + Math.random() * .02, .035, { f0: 2500 + Math.random() * 5000, f1: 1800, peak: .3, q: 1 }); noise(t, .8, { type: 'lowpass', f0: 1100, f1: 90, peak: .85, q: .4 }); tone('sine', 85, 34, t, .006, .75, .7); },
   packcut: t => { layers(t, [[.02, [2, 2, 4, 16, 22, 18]], [.1, [15, 14, 15, 27, 31, 25]], [.3, [18, 18, 19, 28, 34, 32]], [.36, [19, 19, 17, 28, 30, 25]], [.42, [28, 29, 32, 33, 36, 33]], [.6, [30, 27, 28, 28, 32, 33]], [.8, [28, 26, 27, 30, 36, 33]], [.95, [27, 25, 24, 26, 27, 26]], [1.2, [28, 27, 24, 29, 31, 29]], [1.5, [28, 27, 25, 22, 27, 27]], [1.58, [10, 10, 8, 5, 8, 10]], [1.62, [27, 27, 25, 21, 26, 27]], [1.68, [10, 10, 8, 5, 6, 8]], [1.74, [28, 28, 26, 21, 26, 27]], [1.82, [8, 8, 6, 3, 4, 6]]], -4); parts([[223, 1], [296, 1], [325, .8], [366, .8], [460, .6], [589, 1], [1351, .5], [1670, .5], [3498, .5], [4916, .5]], t + .36, .02, 1.1, .32); tone('sine', 100, 44, t + .36, .008, 1.1, .6); },
   packtear: t => { layers(t, [[.02, [6, 4, 3, 14, 15, 14]], [.06, [12, 8, 7, 18, 18, 17]], [.18, [10, 9, 10, 14, 20, 20]], [.28, [2, 2, 0, 6, 10, 11]], [.5, [-6, -6, -6, -4, -1, 1]]], 13); tone('sine', 120, 45, t + .02, .006, .35, .4); parts([[4210, 1], [8440, .35], [8391, .2], [4617, .22], [7017, .25], [524, .5], [2124, .1]], t + .12, .012, .6, .45); },
   packrise: t => { layers(t, [[.04, [9, 7, 2, 0, -4, -6]], [.35, [13, 14, 15, 8, 8, 10]], [.55, [13, 14, 14, 12, 3, -1]], [.75, [14, 17, 15, 15, 9, -1]], [.86, [15, 15, 15, 15, 17, 18]], [1.1, [14, 15, 12, 14, 17, 19]], [1.29, [13, 13, 13, 12, 16, 17]], [1.45, [13, 14, 10, 11, 8, 9]], [1.65, [15, 13, 12, 9, 4, -6]], [2, [15, 15, 16, 15, 9, 3]], [2.37, [17, 18, 15, 17, 12, 5]], [2.55, [16, 16, 13, 20, 20, 11]], [2.72, [12, 14, 10, 14, 13, 6]]], 12); tone('sine', 105, 44, t, .006, .6, .4); tone('triangle', 560, 1350, t + .12, .05, .34, .2); for (const m of [1, 1.12, 1.26, 1.41, 1.59, 1.78, 2, 2.52]) tone('triangle', 520 * m, 1900 * m, t + 1.35, 1.1, .16, .04); },
-  packdeal: t => { noise(t, .055, { f0: 3800, f1: 1800, peak: .34, q: 1.1 }); },
   packflip: t => { noise(t, .15, { f0: 2600, f1: 5200, peak: .8, q: .5, a: .11 }); noise(t + .1, .06, { f0: 2500, f1: 2300, peak: .22, q: 5, a: .015 }); },
   packrattle: t => { for (let i = 0; i < 4; i++) noise(t + i * .1, .04, { type: 'highpass', f0: 5200, f1: 6200, peak: .34, q: .8, a: .018 }); },
   packsr: t => { layers(t, [[.05, [-4, -4, -4, -4, 0, 0]], [.14, [4, 4, 3, 2, 5, 7]], [.3, [4, 4, 4, 8, 12, 14]], [.54, [2, 2, 1, 3, 9, 7]], [.9, [-6, -6, -6, -6, -2, -4]]], 14); parts([[439, 1], [527, .7], [879, .5], [1320, .3], [2646, .5], [4172, 1], [4688, .6], [4720, .5], [5276, .5], [7901, .5], [8446, .6], [8496, .8], [9539, .4], [10559, .6], [10641, .6], [10705, .9]], t + .06, .05, .7, .75); for (let i = 0; i < 9; i++) tone('sine', 5200 + (i * 1797) % 5600, 5100 + (i * 1797) % 5600, t + .16 + i * .07, .004, .24, .04); },
@@ -111,17 +111,22 @@ function layers(t, pts, vol = 0) {
 }
 
 // sottofondo dell'apertura buste: battito basso a coppie e un tappeto di due note
-let mus = 0, musT = 0, musN = 0;
+let mus = 0, musT = 0, musN = 0, musSrc = null;
 export function packMusic(on) {
-  clearInterval(mus); mus = 0; if (!on) return; musT = 0; musN = 0;
-  mus = setInterval(() => { if (muted || !ctx || ctx.state !== 'running') return; const c = ctx.currentTime; if (musT < c) musT = c + .05; while (musT < c + .6) { beat(musT, musN++); musT += .5; } }, 200);
+  clearInterval(mus); mus = 0; if (musSrc) { try { musSrc.stop(); } catch {} musSrc = null; } if (!on) return; musT = 0; musN = 0;
+  mus = setInterval(() => { if (muted || !ctx || ctx.state !== 'running' || musSrc) return;
+    // il file dura 8 s più un pezzetto ripetuto in coda: si gira all'interno, così non si sente la giunta
+    if (files.packmusic) { musSrc = ctx.createBufferSource(); musSrc.buffer = files.packmusic; musSrc.loop = true; musSrc.loopStart = .2; musSrc.loopEnd = 8.2; musSrc.connect(master); musSrc.start(); return; }
+    const c = ctx.currentTime; if (musT < c) musT = c + .05; while (musT < c + .6) { beat(musT, musN++); musT += .5; } }, 200);
 }
 function beat(t, n) {
   tone('sine', 92, 62, t, .012, .2, .3); tone('sine', 82, 58, t + .15, .012, .26, .22); noise(t + .15, .07, { f0: 420, f1: 260, peak: .07, q: 1.4 });
   if (n % 8 === 0) for (const f of n % 16 ? [196, 294, 466] : [196, 393, 589]) tone('triangle', f, f, t, .7, 3.6, .035);
 }
 
-let lastPlay = {};
+let lastPlay = {}, packPlaying = new Set();
+// SALTA o chiusura: i suoni lunghi delle buste si spengono invece di finire da soli
+export function packStop() { for (const [s, g] of packPlaying) { try { g.gain.setTargetAtTime(0, ctx.currentTime, .05); s.stop(ctx.currentTime + .3); } catch {} } packPlaying.clear(); }
 export function play(name, delay = 0) {
   if (muted) return;
   if (!files[name] && SOUND_ALIAS[name]) name = SOUND_ALIAS[name];
@@ -131,7 +136,9 @@ export function play(name, delay = 0) {
     if (lastPlay[name] && now - lastPlay[name] < 60) return;
     lastPlay[name] = now;
     const t = c.currentTime + 0.01 + delay;
-    if (files[name]) { const s = c.createBufferSource(); s.buffer = files[name]; s.connect(master); s.start(t); return; }
+    if (files[name]) { const s = c.createBufferSource(); s.buffer = files[name];
+      if (name.startsWith('pack')) { const g = c.createGain(), e = [s, g]; s.connect(g); g.connect(master); packPlaying.add(e); s.onended = () => packPlaying.delete(e); } else s.connect(master);
+      s.start(t); return; }
     const f = SYN[name] || SYN[name.replace(/^big|_.*$/g, '')]; if (f) f(t);
   } catch {}
 }
