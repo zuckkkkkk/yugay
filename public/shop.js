@@ -1,7 +1,8 @@
 // Shop: buste (1 birra l'una, 8 carte foil), frammenti e ticket. Le carte le estrae il server.
 import { CARDS } from './carddata.mjs';
 import { $, el, esc, short, cardImg, toast } from './util.js';
-import { play } from './sound.js';
+import { play, packMusic } from './sound.js';
+import { packScene } from './packfx.js';
 import { W, RAR, RARITIES, applyRar, syncWallet, openPacks, makeTicket, redeemTicket, owned } from './rarity.js';
 import { PACKS, PACK_COST, MAX_OPEN, FRAG_TICKET, LESSON_BEERS, WIN_BEERS, MIN_MINUTES, MAX_COPIES, packRates, packCards, canHave } from './shared/rarity.mjs';
 
@@ -56,36 +57,67 @@ let busy = false;
 const rank = r => RARITIES.findIndex(x => x.id === r), TOP = rank('scr');
 async function buy(p, n) {
   if (busy) return; if (W.beers < n * PACK_COST) { toast('Ti servono ' + n * PACK_COST + ' birre (ne hai ' + W.beers + ')'); return; }
-  busy = true; try { const packs = await openPacks(p.id, n); draw(); showPack(p, packs, 0); } catch (e) { toast(e.message); } busy = false;
+  busy = true; try { const packs = await openPacks(p.id, n); draw(); showPack(p, packs); } catch (e) { toast(e.message); } busy = false;
 }
-const O = $('#packOpen'), close = () => { O.classList.add('hidden'); O.innerHTML = ''; };
+const O = $('#packOpen'); let scene = null, run = 0;
+const close = () => { run++; if (scene) { scene.stop(); scene = null; } packMusic(false); O.classList.add('hidden'); O.innerHTML = ''; };
 window.addEventListener('hashchange', close);
+// livello di spettacolo della carta: 0 normale, 1 oro, 2 blu, 3 arcobaleno
+const tier = r => RAR[r].over ? 3 : rank(r) >= TOP ? 2 : rank(r) >= rank('ur') ? 1 : 0;
 function cardBox(g, cls) {
   const c = el('div', 'pk ' + cls + (rank(g.r) >= TOP ? ' top' : '')), f = el('div', 'pk-f'), tag = g.frag ? `<em class="fr">+${g.frag} frammenti</em>` : g.n === 1 ? '<em>NUOVA</em>' : `<em class="x">${g.n}/${MAX_COPIES}</em>`;
   f.style.backgroundImage = `url(${cardImg(g.code)})`; applyRar(f, g.code, g.r);
   const i = el('div', 'pk-i'); i.append(f, el('div', 'pk-b')); c.append(i, el('div', 'pk-l', `<b>${esc(RAR[g.r].name)}</b>${tag}`)); c.title = CARDS[g.code].name + ' · ' + RAR[g.r].name; return c;
 }
-function showPack(p, packs, k) {
-  const more = packs.length - k - 1; O.classList.remove('hidden');
-  O.innerHTML = `<div class="po-n">${packs.length > 1 ? 'Busta ' + (k + 1) + ' di ' + packs.length : esc(p.name)}</div><button class="po-pack" aria-label="Strappa la busta"><i style="background-image:url(ui/busta-${p.id}.webp)"></i><i style="background-image:url(ui/busta-${p.id}.webp)"></i></button><div class="po-hint">Tocca la busta per aprirla</div><div class="po-cards"></div><div class="po-btns"></div><div class="po-flash"></div>`;
-  const cards = O.querySelector('.po-cards'), btns = O.querySelector('.po-btns'), all = packs[k].map(g => { const c = cardBox(g, 'down'); c.onclick = () => flip(c); cards.append(c); return c; });
-  const btn = (t, cls, fn) => { const b = el('button', 'btn ' + cls, t); b.onclick = () => { play('button'); fn(); }; btns.append(b); return b; };
+// Apertura come in Master Duel: la scena (packfx.js) porta alle carte coperte, poi si girano le normali e per ultime le rare
+function showPack(p, packs) {
+  close(); O.classList.remove('hidden', 'sum', 'open'); O.classList.add('po-fx'); const id = run, live = () => id === run, wait = ms => new Promise(r => setTimeout(r, ms));
+  O.innerHTML = '<div class="po-n"></div><div class="po-cards"></div><div class="po-btns"></div><button class="btn po-skip">SALTA ▸▸</button>';
+  const head = O.querySelector('.po-n'), cards = O.querySelector('.po-cards'), btns = O.querySelector('.po-btns'), skip = O.querySelector('.po-skip'), many = packs.length > 1; let k = 0, all = [], going = 0;
+  const btn = (t, cls, fn) => { const b = el('button', 'btn ' + cls, t); b.onclick = e => { e.stopPropagation(); play('button'); fn(); }; btns.append(b); return b; };
+  const build = () => {
+    cards.innerHTML = ''; btns.innerHTML = ''; going = 0; cards.classList.add('wait'); head.textContent = many ? `${k + 1}/${packs.length}` : p.name;
+    // ogni tanto una carta rara si nasconde dietro un retro normale, e la sorpresa arriva quando si gira
+    all = packs[k].map(g => { const c = cardBox(g, 'down'); c.t = tier(g.r); c.dataset.t = c.t && Math.random() < .15 ? 0 : c.t; c.onclick = e => { e.stopPropagation(); flip(c); }; c.addEventListener('animationend', e => { if (e.target === c) c.classList.remove(e.animationName === 'pkDeal' ? 'deal' : e.animationName === 'pkBig' ? 'big' : 'wig'); }); return c; });
+    const mixed = all.slice(); for (let i = mixed.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [mixed[i], mixed[j]] = [mixed[j], mixed[i]]; } all = mixed; cards.append(...all);
+  };
+  const last = () => k === packs.length - 1;
   const end = () => {
-    btns.innerHTML = '';
-    if (more) { btn('Prossima busta', 'gold', () => showPack(p, packs, k + 1)); btn('Vai al riepilogo', '', () => summary(p, packs)); }
-    else if (packs.length > 1) btn('Riepilogo', 'gold', () => summary(p, packs));
+    btns.innerHTML = ''; skip.classList.toggle('hidden', last());
+    if (!last()) btn('AVANTI', 'po-open', next); else if (many) btn('RIEPILOGO', 'po-open', () => summary(p, packs));
     else { if (W.beers >= PACK_COST) btn('Aprine un\'altra · 🍺 ' + PACK_COST, 'gold', () => buy(p, 1)); btn('Chiudi', '', close); }
   };
-  const flip = c => { if (!c.classList.contains('down')) return; c.classList.remove('down'); play(c.classList.contains('top') ? 'specialsummon' : 'draw'); if (all.every(x => !x.classList.contains('down'))) end(); };
-  O.querySelector('.po-pack').onclick = () => {
-    if (O.classList.contains('open')) return; O.classList.add('open'); play('shuffle');
-    btn('Gira tutte', 'gold', () => { btns.innerHTML = ''; all.filter(c => c.classList.contains('down')).forEach((c, i) => setTimeout(() => flip(c), i * 170)); });
-    if (packs.length > 1) btn('Vai al riepilogo', 'ghost', () => summary(p, packs));
+  const next = async () => { const n = run; btns.innerHTML = ''; cards.classList.add('leave'); scene.still(); play('packin'); await wait(260); if (n !== run) return; k++; build(); cards.classList.remove('leave', 'on'); scene.next(k); };
+  const flip = c => {
+    if (!c.classList.contains('down') || cards.classList.contains('wait')) return; if (c.t) c.dataset.t = c.t; c.classList.remove('down', 'wig', 'twitch', 'deal'); play('packflip');
+    if (c.t) {
+      const r = c.firstChild.getBoundingClientRect(), o = O.getBoundingClientRect(), z = [1, 1.5, 1.85, 2.15][c.t], over = r.width * (z - 1) / 2 + 8;
+      const dx = Math.max(0, over - (r.left - o.left)) - Math.max(0, r.right - o.left + over - o.width), hy = r.height * (z - 1) / 2 + 8, dy = Math.max(0, hy - (r.top - o.top)) - Math.max(0, r.bottom - o.top + hy - o.height);
+      c.style.setProperty('--z', z); c.style.setProperty('--dx', dx + 'px'); c.style.setProperty('--dy', dy + 'px'); c.classList.add('big'); play(['', 'packsr', 'packur', 'packof'][c.t]);
+      setTimeout(() => { if (live()) scene.glow(r.left - o.left + r.width / 2 + dx, r.top - o.top + r.height / 2 + dy, r.width, c.t); }, 90);
+    }
+    if (all.every(x => !x.classList.contains('down'))) { scene.still(); setTimeout(() => { if (live() && all.includes(c)) end(); }, [300, 850, 1000, 1500][c.t]); }
   };
-  O.classList.remove('open', 'sum');
+  const down = c => c.classList.contains('down');
+  const reveal = async () => {
+    if (going) return; going = 1; const list = all, ok = () => live() && all === list && going === 1; btns.innerHTML = ''; scene.still();
+    for (const c of list) { if (!ok()) return; if (!down(c)) continue; if (c.t) { c.classList.add('wig'); play('packrattle'); await wait(430); } else { flip(c); await wait(330); } }
+    await wait(180);
+    for (const c of list.filter(down).sort((a, b) => a.t - b.t)) { if (!ok()) return; if (!down(c)) continue; if (c.t > 1) { c.classList.remove('wig'); c.classList.add('twitch'); play('packrattle'); await wait(c.t === 3 ? 650 : 420); if (!ok()) return; } flip(c); await wait([330, 850, 1050, 1600][c.t]); }
+  };
+  skip.onclick = e => {
+    e.stopPropagation(); play('button'); if (many) { summary(p, packs); return; }
+    going = 2; if (cards.classList.contains('wait')) { scene.skipTo(0); deal(true); } scene.still(); all.filter(down).forEach(c => c.classList.remove('down', 'wig', 'twitch')); end();
+  };
+  const deal = quick => { cards.classList.remove('wait'); cards.classList.add('on'); all.forEach((c, i) => { c.style.setProperty('--i', i); if (!quick) c.classList.add('deal'); }); };
+  build(); packMusic(true);
+  scene = packScene(O, { image: `ui/busta-${p.id}.webp`, levels: packs.map(x => Math.max(...x.map(g => tier(g.r)))), art: packs.map(x => { const g = x.find(y => RAR[y.r].over); return g ? `img/over/${g.code}.webp` : null; }), onCards: async () => {
+    const list = all; scene.cards(list); deal(); list.forEach((_, i) => setTimeout(() => { if (live() && all === list && !going) play('packdeal'); }, i * 70)); await wait(850); if (live() && all === list && !going && list.some(down)) btn('GIRA', 'po-open', reveal);
+  } });
+  O.onclick = () => { if (!scene) return; if (scene.state === 'idle') scene.tap(); };
 }
 function summary(p, packs) {
-  const L = packs.flat().sort((a, b) => rank(b.r) - rank(a.r)); O.classList.remove('hidden'); O.classList.add('open', 'sum');
+  const L = packs.flat().sort((a, b) => rank(b.r) - rank(a.r)); close(); O.onclick = null; O.classList.remove('hidden', 'po-fx'); O.classList.add('sum');
   O.innerHTML = `<div class="po-n">Riepilogo · ${packs.length} buste</div><div class="po-cards"></div><div class="po-btns"></div>`; const g = O.querySelector('.po-cards'); for (const c of L) g.append(cardBox(c, ''));
   const b = el('button', 'btn gold', 'Chiudi'); b.onclick = close; O.querySelector('.po-btns').append(b);
 }

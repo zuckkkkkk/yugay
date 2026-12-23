@@ -81,7 +81,34 @@ const SYN = {
   coinflip: t => { for (let i = 0; i < 8; i++) tone('sine', 2600 + (i % 2) * 500, 2600 + (i % 2) * 500, t + i * 0.12, 0.002, 0.08, 0.12); tone('triangle', 1800, 1800, t + 1.1, 0.002, 0.4, 0.25); },
   duelwin: t => { [523, 659, 784, 1046].forEach((f, i) => chord([f, f * 1.5], t + i * 0.16, 'triangle', 0.01, 0.6, 0.35)); },
   duellose: t => { [392, 349, 311, 262].forEach((f, i) => tone('triangle', f, f * 0.98, t + i * 0.25, 0.01, 0.5, 0.3)); },
+  // ---- apertura delle buste: ricostruiti da zero sui tempi e sulle frequenze di quelli di Master Duel ----
+  packwarp: t => { noise(t, .75, { f0: 300, f1: 7000, peak: .4, q: .7, a: .55 }); tone('sawtooth', 90, 420, t, .5, .35, .10); tone('sine', 220, 1500, t, .55, .3, .12); noise(t + .78, .7, { f0: 5000, f1: 500, peak: .5, q: .5 }); tone('sine', 95, 38, t + .78, .008, .9, .75); bells([1046, 1568, 2093, 3136], t + .85, 1.3, .22); },
+  packok: t => { tone('sine', 1400, 1420, t, .003, .16, .22); noise(t, .1, { f0: 5000, f1: 8000, peak: .2, q: 1.5 }); bells([2800, 4200, 5600], t + .02, .5, .14); },
+  packin: t => { noise(t, .26, { f0: 900, f1: 4200, peak: .34, q: .8, a: .09 }); tone('sine', 140, 80, t + .16, .01, .16, .3); },
+  packthunder: t => { noise(t, .06, { f0: 6500, f1: 2500, peak: .7, q: .5 }); for (let i = 0; i < 6; i++) noise(t + .03 + i * .045 + Math.random() * .02, .035, { f0: 2500 + Math.random() * 5000, f1: 1800, peak: .3, q: 1 }); noise(t, .8, { type: 'lowpass', f0: 1100, f1: 90, peak: .85, q: .4 }); tone('sine', 85, 34, t, .006, .75, .7); },
+  packcut: t => { for (const [d, f] of [[.02, 1], [.14, 1.25]]) { noise(t + d, .28, { f0: 9000 * f, f1: 1300, peak: .55, q: 1.1 }); tone('sawtooth', 3200 * f, 420, t + d, .004, .16, .09); } noise(t + .3, 1, { type: 'lowpass', f0: 2600, f1: 90, peak: .8, q: .4 }); tone('sine', 110, 36, t + .3, .006, 1, .85); bells([523, 784, 1046, 1568, 2093], t + .32, 1.7, .34); noise(t + 1.55, .4, { f0: 600, f1: 8000, peak: .3, q: .6, a: .3 }); },
+  packtear: t => { noise(t, .34, { f0: 2200, f1: 6200, peak: .75, q: .7, a: .012 }); for (let i = 0; i < 9; i++) noise(t + i * .026, .02, { f0: 3500 + i * 380, f1: 3500, peak: .4, q: 2 }); tone('sine', 120, 45, t + .02, .006, .45, .6); bells([2100, 2790, 4200, 5600, 7000], t + .08, .95, .2); },
+  packrise: t => { tone('sine', 105, 44, t, .006, .6, .6); tone('triangle', 450, 1500, t, .05, .5, .16); noise(t, 2.5, { f0: 500, f1: 5200, peak: .26, q: .5, a: 2.1 }); noise(t + .62, .8, { f0: 5200, f1: 9000, peak: .42, q: .5, a: .12 }); for (const m of [1, 1.26, 1.5, 2, 3]) tone('sawtooth', 420 * m, 1500 * m, t + 1.1, 1.3, .16, .035); tone('sine', 70, 140, t + 1.1, 1.2, .3, .3); },
+  packdeal: t => { noise(t, .055, { f0: 3800, f1: 1800, peak: .34, q: 1.1 }); },
+  packflip: t => { noise(t, .2, { f0: 2400, f1: 5600, peak: .62, q: .55, a: .075 }); tone('sine', 210, 120, t + .05, .01, .09, .16); },
+  packrattle: t => { for (let i = 0; i < 4; i++) noise(t + i * .096, .055, { f0: 7600, f1: 6200, peak: .42, q: .9, a: .014 }); },
+  packsr: t => { noise(t + .06, .5, { f0: 7000, f1: 3000, peak: .22, q: .5 }); bells([1175, 1760, 2349, 2960, 4699, 5920], t + .08, 1.5, .55); for (let i = 0; i < 7; i++) tone('sine', 3200 + (i * 797) % 3400, 3000 + (i * 797) % 3400, t + .18 + i * .075, .003, .28, .045); tone('sine', 150, 70, t + .05, .008, .35, .4); },
+  packur: t => { noise(t + .04, .75, { f0: 3800, f1: 420, peak: .62, q: .45 }); tone('sine', 98, 36, t + .04, .006, 1.1, .85); bells([587, 784, 1046, 1568, 2093, 3136, 4186], t + .07, 2.3, .85); chord([293, 440, 587], t + .07, 'triangle', .02, 1.7, .32); for (let i = 0; i < 10; i++) tone('sine', 2600 + (i * 911) % 4200, 2500 + (i * 911) % 4200, t + .2 + i * .085, .003, .32, .045); },
+  packof: t => { SYN.packur(t); noise(t + .3, 1.3, { f0: 900, f1: 9000, peak: .22, q: .5, a: .5 }); [[587, .34], [740, .46], [880, .58], [1175, .7]].forEach(([f, d]) => { tone('triangle', f, f, t + d, .01, 1.2, .15); tone('sawtooth', f, f, t + d, .02, .8, .035); }); tone('sine', 73, 73, t + .7, .01, 1.4, .5); },
 };
+// campanellini: note con la coda lunga e gli acuti che si spengono prima
+function bells(freqs, t, d, peak) { freqs.forEach((f, i) => { tone('sine', f, f, t + i * .012, .003, d * (1 - i / freqs.length * .55), peak / freqs.length); tone('sine', f * 2.76, f * 2.76, t + i * .012, .002, d * .22, peak / freqs.length * .3); }); }
+
+// sottofondo dell'apertura buste: battito basso a coppie e un tappeto di due note
+let mus = 0, musT = 0, musN = 0;
+export function packMusic(on) {
+  clearInterval(mus); mus = 0; if (!on) return; musT = 0; musN = 0;
+  mus = setInterval(() => { if (muted || !ctx || ctx.state !== 'running') return; const c = ctx.currentTime; if (musT < c) musT = c + .05; while (musT < c + .6) { beat(musT, musN++); musT += .5; } }, 200);
+}
+function beat(t, n) {
+  tone('sine', 92, 62, t, .012, .2, .3); tone('sine', 82, 58, t + .15, .012, .26, .22); noise(t + .15, .07, { f0: 420, f1: 260, peak: .07, q: 1.4 });
+  if (n % 8 === 0) for (const f of n % 16 ? [139, 208, 277] : [155, 233, 294]) tone('triangle', f, f, t, .7, 3.6, .035);
+}
 
 let lastPlay = {};
 export function play(name, delay = 0) {
