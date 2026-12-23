@@ -4,7 +4,7 @@ Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle ca
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
 ## Novità in arrivo (dopo la v2.5)
-- **Punti e rarità**: si guadagnano punti 💎 completando le lezioni del Tutorial (100 a lezione, 300 l'esame, una volta sola, salvati sull'account). Nel costruttore mazzi, nella scheda della carta, si sblocca e si sceglie la rarità (13 come nel TCG; la Ultra ha l'effetto della Super e il nome d'oro).
+- **Punti e rarità**: si guadagnano punti 💎 completando le lezioni del Tutorial (100 a lezione, 300 l'esame, una volta sola, salvati sull'account). Nel costruttore mazzi, nella scheda della carta, si sblocca e si sceglie la rarità (13 come nel TCG; la Ultra ha le fasce della Super, la cornice d'argento della Rara e il nome d'oro).
   - Gli effetti sono animati come su Dueling Nexus (stessi tempi, colori e trame, ma disegni rifatti da zero) e si vedono ovunque: costruttore, mano, campo, dettagli, scene di evocazione e di catena. Cambiano anche nome, stelle e attributo; la Ghost trasforma l'immagine in un rilievo.
   - L'avversario vede le rarità delle carte man mano che compaiono.
   - Su un computer lento gli effetti scendono da soli a 15 o 10 fotogrammi al secondo; se il sistema chiede meno animazioni restano fermi.

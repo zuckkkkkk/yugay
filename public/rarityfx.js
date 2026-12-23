@@ -11,8 +11,8 @@ export const LOOP = {
 };
 // tratti del ciclo in cui l'effetto è fermo: si disegna una volta sola
 const STILL = {
-  r: [[12, 42]], sr: [[12.6, 40], [55.6, 75]], ur: [[12.6, 40], [55.6, 75]], gr: [[12.6, 40], [55.6, 75]],
-  scr: [[0, 7], [68, 75]], pr: [[0, 7], [43, 44.5], [73.5, 75]], ult: [[0, 8.5], [60.2, 75]],
+  r: [[12.5, 42]], sr: [[12.6, 40], [55.6, 75]], ur: [[16.5, 38.4], [59.5, 73.4]], gr: [[15.7, 38.4], [58.7, 73.4]],
+  scr: [[0, 7], [68, 75]], pr: [[0, 6.8], [74, 75]], ult: [[0, 8.2], [60.2, 75]],
 };
 // fotogramma "in posa" per chi ha chiesto meno animazioni
 const POSE = { r: 5, sr: 47, ur: 47, shr: 20, stf: 0, scr: 22, pr: 20, ult: 33, gr: 47, gh: 60, an: 17, pl: 17, cr: 60 };
@@ -84,26 +84,39 @@ vec4 pm(vec3 c, float a) { a = sat(a); return vec4(c * a, a); }
 const SH = {};
 
 // RARA: cornice d'argento, lampo bianco che corre solo lungo la cornice
-SH.r = `
-vec4 fx(vec2 p) {
-  float b = mBorder(p); if (b <= 0.) return vec4(0.);
+const SILVER = `
+vec3 silver(vec2 p) {
   vec2 q = min(p, SZ - p) / vec2(14.8, 14.5); float e = sat(min(q.x, q.y)), side = q.x < q.y ? p.y : p.x + 700.;
   float n = .6 * ns(vec2(side * .021, 3.)) + .4 * ns(vec2(side * .06, 17.));
   vec3 m = mix(vec3(.545, .57, .645), vec3(.29, .315, .39), pow(e, 1.15)) * (.70 + .62 * n);
-  m += .10 * smoothstep(.10, .0, e); m *= 1. - .55 * smoothstep(.84, .95, e);
-  float s = p.x + p.y, L = 130. * f - 203., d = L - s;
-  float g = f < 12.5 ? pow(sat(1. - d / 195.), .85) * edge(d) : 0.;
-  return pm(mix(m, vec3(.985, .985, .955), g), b);
+  m += .10 * smoothstep(.10, .0, e); return m * (1. - .55 * smoothstep(.84, .95, e));
+}
+// lampo col fronte netto in L e la coda che sfuma dietro
+float flash(float s, float L) { float d = L - s; return pow(sat(1. - d / 195.), .85) * edge(d); }
+`;
+SH.r = SILVER + `
+vec4 fx(vec2 p) {
+  float b = mBorder(p); if (b <= 0.) return vec4(0.);
+  return pm(mix(silver(p), vec3(.985, .985, .955), f < 12.5 ? flash(p.x + p.y, 130. * f - 203.) : 0.), b);
 }`;
 
-// SUPER / ULTRA: fasce arcobaleno in diagonale dentro l'immagine (una, poi due)
+// SUPER: fasce arcobaleno in diagonale dentro l'immagine (una, poi due)
 const BANDS = `
+// fronte delle tre fasce: la prima entra dall'angolo già alla fine del giro prima
+vec3 lead() { return 105. + 68.5 * vec3(f > 66. ? f - 75. : f, f - 40., f - 43.); }
 float band(float s, float L) { float u = (s - L + 137.) / 137.; return u > 0. ? sin(1.5708 * min(1., u / .87)) * edge(L - s) : 0.; }
-float bands(float s) { float a = band(s, 105. + 68.5 * f); return max(a, max(band(s, 105. + 68.5 * (f - 40.)), band(s, 105. + 68.5 * (f - 43.)))); }
+float bands(float s) { vec3 l = lead(); return max(band(s, l.x), max(band(s, l.y), band(s, l.z))); }
 `;
 SH.sr = BANDS + `
 vec4 fx(vec2 p) { return pm(pal(p.x / 635. - f / 75. + .15), bands(p.x + p.y) * bx(p, AI)); }`;
-SH.ur = SH.sr;
+
+// ULTRA (scelta di Federico): fasce della Super più cornice d'argento della Rara, col lampo che corre insieme alle fasce
+SH.ur = SILVER + BANDS + `
+vec4 fx(vec2 p) {
+  float s = p.x + p.y; vec3 l = lead();
+  float g = max(flash(s, l.x), max(flash(s, l.y), flash(s, l.z)));
+  return ov(pm(pal(p.x / 635. - f / 75. + .15), bands(s) * bx(p, AI)), pm(mix(silver(p), vec3(.985, .985, .955), g), mBorder(p)));
+}`;
 
 // SHATTERFOIL: schegge di vetro irregolari su tutta la carta; ognuna si accende, passa da rosa a viola a ciano e si spegne
 SH.shr = `
