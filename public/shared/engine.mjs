@@ -26,7 +26,7 @@ const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main
 export class Duel {
   constructor({ seed, names, decks, chooser, rv, tutorial }) {
     this.chooser = chooser ?? null;
-    this.rv = rv || 1; // versione regole: 2 = scelta materiali libera con conferma (v2.3)
+    this.rv = rv || 1; // versione regole: 2 = scelta materiali libera con conferma (v2.3); 3 = effetti rapidi in Draw, Standby ed End Phase per entrambi (v2.7)
     this.seed = seed >>> 0;
     this.rng = mulberry32(this.seed);
     this.names = names || ['Giocatore 1', 'Giocatore 2'];
@@ -683,6 +683,14 @@ export class Duel {
     return true;
   }
 
+  // Draw, Standby ed End Phase: prima il giocatore di turno, poi l'avversario, finché passano tutti e due di fila
+  *phaseWindow() {
+    for (let q = this.tp, passes = 0; passes < 2;) {
+      if (yield* this.openWindow(q, PHASE_NAMES[this.phase] + (q === this.tp ? '' : ' dell\'avversario') + ': vuoi attivare qualcosa?')) { q = this.tp; passes = 0; }
+      else { q = 1 - q; passes++; }
+    }
+  }
+
   // ---------- evocazioni ----------
   *placeMonster(c, p, { pos = 'atk', faceup = true, zones, title } = {}) {
     const zs = zones || this.freeMZones(p, c);
@@ -1059,6 +1067,7 @@ export class Duel {
     this.setPhase('draw');
     if (this.turnCount > 1) this.draw(p, 1);
     yield* this.settle();
+    if (this.rv >= 3) yield* this.phaseWindow();
     this.setPhase('standby');
     // ritorni nella Standby Phase (Aperitivo Fantasma)
     for (const q of [0, 1]) for (const c of [...this.P[q].ban]) {
@@ -1066,7 +1075,7 @@ export class Duel {
     }
     this.pushEv({ type: 'standby', card: null, rp: p });
     yield* this.settle();
-    yield* this.openWindow(1 - p);
+    if (this.rv >= 3) yield* this.phaseWindow(); else yield* this.openWindow(1 - p);
     return yield* this.turnFromMain(p);
   }
   *turnFromMain(p) {
@@ -1078,7 +1087,7 @@ export class Duel {
       if (next === 'main2') { this.setPhase('main2'); yield* this.mainPhase(); }
     }
     this.setPhase('end');
-    yield* this.openWindow(1 - p);
+    if (this.rv >= 3) yield* this.phaseWindow(); else yield* this.openWindow(1 - p);
     yield* this.endPhase();
   }
   *returnToField(c) {

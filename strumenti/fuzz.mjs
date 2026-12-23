@@ -11,7 +11,7 @@ for (let s = S0; s < S0 + N; s++) {
   let d, steps = 0, idleCount = 0, lastTurn = 0;
   try {
     const decks = s % 2 ? [STAPLE_DECK, STAPLE_DECK] : undefined;
-    d = new Duel({ seed: s, names: ['A', 'B'], decks, rv: s % 3 === 0 ? 1 : 2 });
+    d = new Duel({ seed: s, names: ['A', 'B'], decks, rv: 1 + s % 3 });
     while (d.pending && steps < 3000 && d.turnCount < 40) {
       steps++;
       if (d.canCancel() && r() < 0.25) {

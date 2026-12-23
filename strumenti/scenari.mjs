@@ -207,4 +207,44 @@ try {
   ck(`garanzie: Overframe entro ${worst.an} (in media ${(N / sum.an).toFixed(1)}), Starlight entro ${worst.cr} (in media ${(N / sum.cr).toFixed(1)})`, worst.an === 50 && worst.cr === 100);
   ck('le probabilità fanno 100 in ogni busta', PACKS.every(p => Math.abs(packRates(p.id).reduce((a, x) => a + x[1], 0) - 100) < 1e-9) && !packRates('staple').some(([k]) => RAR[k].over));
 } catch (e) { fails++; console.log('ERR O', e.stack); }
+// P) Effetti rapidi in Draw, Standby ed End Phase (rv 3): prima chi ha il turno, poi l'avversario
+{
+  const turn = (prep, rv = 3) => {
+    const d = new Duel({ seed: 21, names: ['T', 'O'], rv });
+    while (d.pending && d.pending.type === 'option') d.answer(d.pending.player, 0);
+    const T = d.tp, O = 1 - T; clearHand(d, T); clearHand(d, O); prep(d, T, O);
+    d.turnCount = 3; d.events = []; d.gen = (function* () { yield* d.turn(); })(); d.pending = null; d.advance(undefined);
+    return { d, T, O };
+  };
+  const at = (d, ph, p) => d.phase === ph && d.pending.type === 'chain' && d.pending.player === p;
+  const can = (d, code) => d.pending.options.some(o => d.cards[o.uid].code === code);
+  const setST = (d, p, code) => { const c = fieldST(d, p, code, false); c.setTurn = 1; return c; };
+  const test = (name, fn) => { try { fn(); } catch (e) { fails++; console.log('ERR P', name, e.stack); } };
+  test('mano', () => {
+    const { d, T } = turn((d, T) => toHand(d, T, '06'));
+    check('P: Si Esce Stasera? dalla mano nella propria Draw Phase', at(d, 'draw', T) && can(d, '06'), d); pass(d);
+    check('P: e nella propria Standby Phase', at(d, 'standby', T) && can(d, '06'), d);
+    pick(d, /Si Esce/); auto(d);
+    check('P: attivata in Standby, il mostro è sul Terreno e si arriva in Main Phase', d.monsters(T).length === 1 && idleOf(d) && d.phase === 'main1', d);
+  });
+  test('avversario', () => {
+    const { d, T, O } = turn((d, T, O) => { setST(d, O, '06'); setST(d, T, '06'); });
+    const seq = []; for (let i = 0; i < 12 && !(idleOf(d) && seq.push('main')); i++) { seq.push(d.phase + (d.pending.player === T ? 'T' : 'O')); pass(d); }
+    check('P: Magia Rapida coperta: Draw e Standby per tutti e due, prima chi ha il turno (' + seq.join(' ') + ')', seq.join(' ') === 'drawT drawO standbyT standbyO main', d);
+    pick(d, /Fine turno/); const end = []; for (let i = 0; i < 6 && d.pending && d.pending.type === 'chain'; i++) { end.push(d.phase + (d.pending.player === T ? 'T' : 'O')); pass(d); }
+    check('P: End Phase per tutti e due (' + end.join(' ') + ')', end.join(' ') === 'main1O endT endO', d);
+  });
+  test('risposta', () => {
+    const { d, T, O } = turn((d, T, O) => { setST(d, O, '06'); setST(d, T, '06'); });
+    pass(d); pick(d, /Si Esce/); // l'avversario attiva nella Draw Phase
+    check('P: chi ha il turno può rispondere in catena', d.pending.type !== 'idle' && d.phase === 'draw', d);
+    for (let i = 0; i < 12 && !(d.pending.type === 'chain' && d.pending.player === T && !d.chain.length); i++) { if (d.pending.type === 'chain' || d.pending.type === 'trigger') pass(d); else { const pr = d.pending; d.answer(pr.player, pr.type === 'select' ? [pr.cards[0].uid] : 0); } }
+    check('P: dopo la catena la parola torna a chi ha il turno, ancora in Draw Phase', at(d, 'draw', T), d);
+  });
+  test('limiti', () => {
+    const { d, T } = turn((d, T, O) => { toHand(d, O, '06'); const c = setST(d, T, '06'); c.setTurn = 3; });
+    check('P: niente finestra per la mano dell\'avversario o per una carta posizionata in questo turno', idleOf(d) && d.phase === 'main1', d);
+  });
+  test('vecchi replay', () => { const { d } = turn((d, T) => toHand(d, T, '06'), 2); check('P: con le regole vecchie (rv 2) nulla cambia', idleOf(d) && d.phase === 'main1', d); });
+}
 console.log(fails ? fails + ' PROVE FALLITE' : 'Tutte le prove passate');

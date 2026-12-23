@@ -3,6 +3,9 @@
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
+## Novità in arrivo (dopo la v2.6)
+- **Draw, Standby ed End Phase**: prima chi ha il turno e poi l'avversario possono attivare Magie Rapide, Trappole ed effetti rapidi (prima chi aveva il turno non riceveva la domanda). La finestra compare solo se c'è qualcosa da attivare. Regole versione 3 (`phaseWindow` in `public/shared/engine.mjs`): i duelli in corso e i replay salvati restano con le regole con cui sono iniziati.
+
 ## Novità della v2.6
 - **Birre 🍺**: la valuta del gioco. 5 per ogni tutorial completato (una volta sola, valgono anche quelli già segnati), 3 per ogni partita 1 contro 1 vinta (singola, oppure match intero al meglio di 3) che dura almeno 5 minuti da quando inizia. Le partite da solo non danno niente. Le assegna il server, salvate sull'account.
 - **Shop** (nuova voce nel menu): due buste separate, Teletubbylandia e Brutte Balotte (le staple), 1 birra l'una, 8 carte tutte foil. Probabilità per carta come da tabella, con la quota delle Comuni passata alle Rare; Overframe garantita entro 50 buste e Starlight entro 100 (solo busta Teletubbylandia: nessuna staple ha l'overframe, lì la loro quota va alla Platinum).
