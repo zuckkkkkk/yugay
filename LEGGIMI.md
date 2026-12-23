@@ -1,9 +1,9 @@
-# Duelli Teletubbylandia (v2.5)
+# Duelli Teletubbylandia (v2.6)
 
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
-## Novità in arrivo (dopo la v2.5)
+## Novità della v2.6
 - **Birre 🍺**: la valuta del gioco. 5 per ogni tutorial completato (una volta sola, valgono anche quelli già segnati), 3 per ogni partita 1 contro 1 vinta (singola, oppure match intero al meglio di 3) che dura almeno 5 minuti da quando inizia. Le partite da solo non danno niente. Le assegna il server, salvate sull'account.
 - **Shop** (nuova voce nel menu): due buste separate, Teletubbylandia e Brutte Balotte (le staple), 1 birra l'una, 8 carte tutte foil. Probabilità per carta come da tabella, con la quota delle Comuni passata alle Rare; Overframe garantita entro 50 buste e Starlight entro 100 (solo busta Teletubbylandia: nessuna staple ha l'overframe, lì la loro quota va alla Platinum).
 - **Apertura delle buste** come in Master Duel (`public/packfx.js`, suoni in `public/sound.js`): tunnel di luce, busta sul palco con la cornice oro o arcobaleno se è fortunata, fulmini, strappo, pioggia di luce (blu, oro o arcobaleno), carte coperte. GIRA scopre prima le normali e per ultime le rare; SALTA va subito al risultato. Retro oro = Ultra, Shatterfoil, Starfoil; blu = da Segreta a Platinum; arcobaleno = Overframe e Starlight, che hanno anche il primo piano prima dello strappo. Ogni tanto (15%) una rara si nasconde dietro un retro normale.
@@ -14,6 +14,10 @@ Si apre dal browser su PC, Android e iPhone e si può "installare" sulla scherma
   - Su un computer lento gli effetti scendono da soli a 15 o 10 fotogrammi al secondo; se il sistema chiede meno animazioni restano fermi.
   - Codice: `public/shared/rarity.mjs` (elenco, prezzi, probabilità, regole di buste e frammenti), `public/shop.js` (shop e apertura), `strumenti/build_over.py` (immagini overframe), `public/rarityfx.js` (effetti animati, uno shader per rarità), `public/rarbase.js` (carte ricolorate), `public/rarity.js` (birre e collegamento), API `/api/wallet` in `server/store.mjs`.
 - Tutorial: opzione "Sono quell'andicappato di Mondini" (video di Temple Run in un angolo durante le lezioni).
+- **Tutorial guidato**: ogni lezione indica la mossa da fare e accetta solo quella, così non si resta bloccati (l'esame resta libero). Le lezioni completate sono salvate sull'account, quindi valgono su ogni dispositivo.
+- **Attacchi**: la carta parte verso il bersaglio, con freccia e riquadro "chi attacca chi". L'attacco diretto va verso le carte in mano del giocatore attaccato.
+- Suoni di evocazioni dall'Extra Deck, lancio della moneta e inizio duello a tempo con le animazioni; suoni delle buste nuovi.
+- Corrette le zone cliccabili del campo.
 
 ## Novità della v2.5
 - **Tutorial**: nuova voce TUTORIAL nella home. 21 lezioni in 3 livelli (Base, Intermedio, Avanzato) + Rituale "coming soon". Ogni lezione è una partita guidata contro il Fantoccio (mosse fisse), con spiegazioni e obiettivi a schermo; le lezioni completate hanno la spunta (salvata nel browser) e si possono rifare. Tutto gira nel browser, il server non serve. Lezioni in `public/tutorial/lessons.mjs`, motore in `public/tutorial/runner.mjs`, prova automatica `node strumenti/tutorial-test.mjs` (dentro `npm test`).
