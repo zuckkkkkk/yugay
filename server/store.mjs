@@ -2,7 +2,8 @@
 // kv = { get(k), put(k, v), delete(k) } (asincroni). Su Cloudflare è lo storage del Durable Object "Lobby",
 // in locale un file JSON.
 import { cleanDeck, deckProblems } from '../public/shared/decks.mjs';
-import { RAR, cleanRar, canHave, openPack, grant, ownedOf, MAX_COPIES, FRAG_TICKET, LESSON_BEERS, WIN_BEERS, PACKS, PACK_COST, MAX_OPEN } from '../public/shared/rarity.mjs';
+import { RAR, cleanRar, canHave, openPack, grant, ownedOf, MAX_COPIES, FRAG_DUP, FRAG_TICKET, PACK_CARDS, LESSON_BEERS, WIN_BEERS, PACKS, PACK_COST, MAX_OPEN } from '../public/shared/rarity.mjs';
+import { XP_BEER } from '../public/shared/level.mjs';
 import { LESSON_IDS } from '../public/tutorial/ids.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -15,7 +16,7 @@ const summary = (rec, e) => ({ id: rec.id, created: rec.created, format: rec.for
 export async function addReplay(kv, rec) {
   if (await kv.get('rep:' + rec.id)) return; // già registrato
   // birre a chi vince una partita 1 contro 1 (nel match al meglio di 3, a match finito); mai da soli
-  if (rec.prize && !rec.solo) { const w = await getWallet(kv, rec.prize); w.beers += WIN_BEERS; await kv.put('wallet:' + rec.prize, w); }
+  if (rec.prize && !rec.solo) { const w = await getWallet(kv, rec.prize); w.beers += WIN_BEERS; w.xp += WIN_BEERS * XP_BEER; await kv.put('wallet:' + rec.prize, w); }
   rec.favCount = 0;
   await kv.put('rep:' + rec.id, rec);
   for (const uid of new Set(rec.players.map(p => p.id))) {
@@ -28,7 +29,24 @@ export async function addReplay(kv, rec) {
 const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 export async function getWallet(kv, uid) {
   const w = (await kv.get('wallet:' + uid)) || {};
-  return { beers: w.beers || 0, claimed: w.claimed || [], owned: w.owned || {}, frags: w.frags || {}, tickets: w.tickets || {}, pity: w.pity || {} };
+  if (w.xp === undefined) { w.xp = XP_BEER * await pastBeers(kv, uid, w); if (w.xp) await kv.put('wallet:' + uid, w); }
+  return { beers: w.beers || 0, xp: w.xp, claimed: w.claimed || [], owned: w.owned || {}, frags: w.frags || {}, tickets: w.tickets || {}, pity: w.pity || {} };
+}
+
+// birre guadagnate prima che esistesse l'esperienza. Lezioni: elenco sul conto. Vittorie: replay che hanno pagato il premio.
+// Se qualche replay è stato cancellato o è scaduto si guarda quanto è rimasto e quanto è stato speso (tolte le poste vinte e perse),
+// arrotondando per difetto a vittorie intere.
+async function pastBeers(kv, uid, w) {
+  const lessons = (w.claimed || []).length * LESSON_BEERS; let wins = 0, bets = 0;
+  for (const e of (await kv.get('ul:' + uid)) || []) {
+    const r = await kv.get('rep:' + e.id); if (!r || r.solo) continue;
+    if (r.prize === uid) wins++;
+    if (r.bet && r.players.some(p => p.id === uid)) bets += r.players[r.winner].id === uid ? r.bet : -r.bet;
+  }
+  const sum = o => Object.values(o || {}).reduce((a, n) => a + n, 0);
+  const cards = Object.values(w.owned || {}).reduce((a, o) => a + sum(o), 0) + sum(w.frags) / FRAG_DUP + sum(w.tickets) * FRAG_TICKET / FRAG_DUP;
+  const seen = (w.beers || 0) + Math.floor(cards / PACK_CARDS) * PACK_COST - bets;
+  return lessons + WIN_BEERS * Math.max(wins, Math.floor((seen - lessons) / WIN_BEERS));
 }
 
 // gestisce /api/decks... e /api/replays... ; ritorna [status, oggetto] oppure null se la rotta non è sua
@@ -57,7 +75,7 @@ export async function handleData(kv, me, method, path, body) {
   if (path === '/api/wallet/claim' && method === 'POST') {
     const ids = new Set((Array.isArray(body && body.lessons) ? body.lessons : []).map(String).filter(id => LESSON_IDS.includes(id)));
     const w = await getWallet(kv, me.id), fresh = [...ids].filter(id => !w.claimed.includes(id)), gained = fresh.length * LESSON_BEERS;
-    if (gained) { w.claimed.push(...fresh); w.beers += gained; await kv.put('wallet:' + me.id, w); }
+    if (gained) { w.claimed.push(...fresh); w.beers += gained; w.xp += gained * XP_BEER; await kv.put('wallet:' + me.id, w); }
     return [200, { ...w, gained }];
   }
   if (path === '/api/wallet/buy' && method === 'POST') {

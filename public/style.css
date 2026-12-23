@@ -1249,3 +1249,12 @@ body:has(#waitRoom:not(.hidden), #betRoom:not(.hidden)) #phaseDisc { visibility:
 @media (min-width: 900px) and (min-height: 560px) { #game { --ow: calc(var(--cw) * .82); } body.d3 #game .grid { margin-top: -5vh; } }
 /* la striscia della mano non copre le zone del campo: si toccano solo le carte */
 #game .hand { pointer-events: none; } #game .hand .card { pointer-events: auto; }
+
+/* esperienza e livelli */
+#pxp { font-size: .82em; white-space: nowrap; } .plv { flex-wrap: wrap; row-gap: 2px; } .xp i { width: 0; transition: width .6s; background: linear-gradient(90deg, #ffd56b, #fff3c4); }
+.lvup { position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; color: #fff; background: radial-gradient(ellipse at center, #1a2c7af2, #050818e0 60%, #0508188c); animation: lvIn .35s ease-out, lvOut .4s 3.8s forwards; }
+.lu-t { font-size: clamp(34px, 10vw, 76px); font-weight: 900; font-style: italic; color: #ffe27a; text-shadow: 0 0 24px #ffb52e, 0 3px 0 #7a4b00; animation: lvPop .5s cubic-bezier(.2, 1.6, .4, 1) both; }
+.lu-n { display: flex; align-items: center; gap: 18px; font-size: clamp(28px, 7vw, 48px); font-weight: 800; } .lu-n span { color: var(--dim); } .lu-n i { font-style: normal; color: #ffd56b; } .lu-n b { font-size: 1.7em; }
+.lu-s { color: #cfd6ff; }
+@keyframes lvIn { from { opacity: 0; } } @keyframes lvOut { to { opacity: 0; } } @keyframes lvPop { from { transform: scale(.3); opacity: 0; } }
+@media (max-width: 600px) { .plv { gap: 5px; flex-wrap: nowrap; } .xp { width: 44px; } }

@@ -4,6 +4,7 @@ import { STARTER, deckProblems, maxCopies, MAIN_MIN, MAIN_MAX, EXTRA_MAX } from 
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
 import { play } from './sound.js';
 import { W, RAR, RARITIES, owned, buyRarity, redeemTicket, loadWallet, syncWallet, applyRar } from './rarity.js';
+import { levelOf } from './shared/level.mjs';
 import { canHave, MAX_COPIES, MAX_BET, AFK_MINUTES } from './shared/rarity.mjs';
 
 // ---------------- mazzi dell'utente ----------------
@@ -25,11 +26,21 @@ const deckPayload = d => ({ id: d.id, name: d.name, main: d.main, extra: d.extra
 export function showHome() {
   const name = S.me ? S.me.name : '';
   $('#pname').textContent = name;
-  $('#plv').textContent = (S.me && S.me.level) || 1;
   $('#avatar').textContent = name ? name[0].toUpperCase() : '?';
-  const pts = () => { $('#ppts').textContent = W.beers; };
+  const pts = () => { const l = levelOf(W.xp); $('#ppts').textContent = W.beers; $('#plv').textContent = l.level; $('#pxpBar').style.width = 100 * l.cur / l.need + '%'; $('#pxp').textContent = l.cur + ' / ' + l.need + ' EXP'; };
   pts(); syncWallet().then(pts);
 }
+
+// nuovo livello: si confronta con l'ultimo visto su questo dispositivo per questo account
+document.addEventListener('wallet', () => {
+  if (!S.me) return;
+  const k = 'tt_level:' + S.me.id, l = levelOf(W.xp), old = +localStorage.getItem(k) || 0;
+  if (l.level <= old) return;
+  localStorage.setItem(k, l.level); if (!old) return;
+  document.querySelector('.lvup')?.remove();
+  const o = el('div', 'lvup', `<div class="lu-t">LEVEL UP!</div><div class="lu-n"><span>${old}</span><i>▸</i><b>${l.level}</b></div><div class="lu-s">Al livello ${l.level + 1} mancano ${l.need - l.cur} EXP</div>`);
+  o.onclick = () => o.remove(); document.body.append(o); play('gainlp', .1); setTimeout(() => o.remove(), 4200);
+});
 
 // ---------------- stanze ----------------
 let roomsFormat = 'single';

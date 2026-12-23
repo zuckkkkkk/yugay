@@ -4,6 +4,7 @@ Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle ca
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
 ## Novità in arrivo (dopo la v2.8)
+- **Esperienza e livelli** (`public/shared/level.mjs`): 10 EXP per ogni birra guadagnata con tutorial e vittorie (le poste dei Birre Match non contano, spendere non ne toglie). Per passare di livello servono 50, 75, 100, 125… EXP. Al primo accesso ogni account recupera l'esperienza delle birre già guadagnate (`pastBeers` in `server/store.mjs`).
 - **Mano dell'avversario** più grande su telefono e PC; sui telefoni in verticale crescono anche le file del campo e le mani lunghe si sovrappongono invece di uscire dallo schermo.
 
 ## Novità della v2.8

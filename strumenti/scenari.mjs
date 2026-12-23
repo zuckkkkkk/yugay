@@ -4,6 +4,7 @@ import { RoomCore } from '../public/shared/room.mjs';
 import { STARTER } from '../public/shared/decks.mjs';
 import { RAR, OVER, PACKS, grant, openPack, packRates } from '../public/shared/rarity.mjs';
 import { handleData, addReplay } from '../server/store.mjs';
+import { XP_BEER, needXp, levelOf } from '../public/shared/level.mjs';
 import { betOp, readBet, playersFor, runMsg, settleBet } from '../server/bets.mjs';
 let fails = 0;
 function setup(seed = 5) {
@@ -278,4 +279,22 @@ try {
   await settleBet(r, call); ck('e va a chi aspettava', B(off.id) === { a: 40, b: 30 }[off.id]);
   const again = new RoomCore(structuredClone(r.d)); ck('la partita reclamata si ricostruisce uguale', again.duel.winner === 1 - P && /non ha più giocato/.test(again.duel.winReason));
 } catch (e) { fails++; console.log('ERR Q', e.stack); }
+// R) esperienza e livelli: guadagni, storico recuperato una volta sola, poste escluse
+try {
+  const ck = (n, ok) => check('R: ' + n, ok, { logs: [] }), db = new Map(), kv = { get: async k => structuredClone(db.get(k)), put: async (k, v) => { db.set(k, structuredClone(v)); }, delete: async k => { db.delete(k); } };
+  const call = (id, path, body, m = 'POST') => handleData(kv, { id, name: id }, m, path, body), xp = async id => (await call(id, '/api/wallet', null, 'GET'))[1].xp;
+  let up = true, tot = 0; for (let l = 1; l < 60; l++) { if (needXp(l + 1) <= needXp(l)) up = false; const a = levelOf(tot + needXp(l) - 1), b = levelOf(tot += needXp(l)); if (a.level !== l || b.level !== l + 1 || b.cur) up = false; }
+  ck('ogni livello chiede più esperienza del precedente', up && levelOf(0).level === 1 && levelOf(undefined).level === 1);
+  await call('a', '/api/wallet/claim', { lessons: ['campo', 'fasi'] }); await call('a', '/api/wallet/claim', { lessons: ['campo'] }); ck('un tutorial = 5 birre = 50 EXP, una volta sola', await xp('a') === 10 * XP_BEER);
+  const rep = (id, w, o = {}) => ({ id, created: Date.now(), format: 'single', solo: false, duelNo: 1, score: [1, 0], players: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], winner: w, prize: w === null ? null : 'ab'[w], actions: [], ...o });
+  await addReplay(kv, rep('r1', 0)); await addReplay(kv, rep('r1', 0)); ck('una vittoria = 3 birre = 30 EXP, una volta sola', await xp('a') === 130 && await xp('b') === 0);
+  await call('a', '/api/wallet/open', { pack: 'staple', n: 5 }); ck('spendere birre non toglie esperienza', await xp('a') === 130);
+  // account di prima: nessun campo xp
+  db.clear(); db.set('wallet:a', { beers: 4, claimed: ['campo', 'fasi', 'magie'], owned: { 22: { r: 3 } }, frags: {} }); await kv.put('ul:a', ['p1', 'p2', 'p3', 'p4'].map(id => ({ id })));
+  for (const [id, w, o] of [['p1', 0], ['p2', 0], ['p3', 1], ['p4', 0, { prize: null }]]) db.set('rep:' + id, rep(id, w, o));
+  ck('storico: 3 tutorial e 2 vittorie pagate = 21 birre = 210 EXP', await xp('a') === 210); db.delete('ul:a'); ck('lo storico si conta una volta sola', await xp('a') === 210);
+  db.set('wallet:b', { beers: 16, claimed: ['campo'], owned: { 22: { r: 3 }, 23: { r: 3 }, '01': { sr: 2 } }, frags: {} }); ck('storico con i replay cancellati: dalle birre rimaste e spese (17 → 5 + 4 vittorie)', await xp('b') === 170);
+  db.set('wallet:c', { beers: 25, claimed: ['campo'] }); db.set('ul:c', [{ id: 'z' }]); db.set('rep:z', rep('z', 1, { players: [{ id: 'a', name: 'A' }, { id: 'c', name: 'C' }], bet: 20, prize: null })); ck('le birre vinte con le poste non contano', await xp('c') === 50);
+  await betOp(kv, { op: 'hold', id: 'x', stake: 4, host: { id: 'a', name: 'A' }, foe: { id: 'b', name: 'B' } }); await betOp(kv, { op: 'settle', id: 'x', winner: 'a' }); ck('un Birre Match non cambia l\'esperienza', await xp('a') === 210 && await xp('b') === 170 && db.get('wallet:a').beers === 8);
+} catch (e) { fails++; console.log('ERR R', e.stack); }
 console.log(fails ? fails + ' PROVE FALLITE' : 'Tutte le prove passate');

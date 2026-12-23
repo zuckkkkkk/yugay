@@ -4,6 +4,7 @@ import { $, el, esc, short, cardImg, toast } from './util.js';
 import { play, packMusic, packStop } from './sound.js';
 import { packScene } from './packfx.js';
 import { W, RAR, RARITIES, applyRar, syncWallet, openPacks, makeTicket, redeemTicket, owned } from './rarity.js';
+import { XP_BEER } from './shared/level.mjs';
 import { PACKS, PACK_COST, MAX_OPEN, FRAG_TICKET, LESSON_BEERS, WIN_BEERS, MIN_MINUTES, MAX_COPIES, packRates, packCards, canHave } from './shared/rarity.mjs';
 
 const pct = x => x.toLocaleString('it-IT', { maximumFractionDigits: 2 }) + '%';
@@ -13,7 +14,7 @@ const FOILS = RARITIES.filter(r => r.id !== 'c');
 export function showShop() { draw(); syncWallet().then(() => { if (document.body.dataset.screen === 'shop') draw(); }); }
 function draw() {
   $('#shopBeers').innerHTML = '🍺 <b>' + W.beers + '</b> birre';
-  const box = $('#shopBody'); box.innerHTML = `<p class="shop-how">Guadagni <b>${LESSON_BEERS} 🍺</b> per ogni tutorial completato e <b>${WIN_BEERS} 🍺</b> per ogni partita 1 contro 1 vinta che dura almeno ${MIN_MINUTES} minuti. Le partite da solo non danno birre.</p>`;
+  const box = $('#shopBody'); box.innerHTML = `<p class="shop-how">Guadagni <b>${LESSON_BEERS} 🍺</b> per ogni tutorial completato e <b>${WIN_BEERS} 🍺</b> per ogni partita 1 contro 1 vinta che dura almeno ${MIN_MINUTES} minuti. Le partite da solo non danno birre. Ogni birra guadagnata vale anche ${XP_BEER} EXP per salire di livello.</p>`;
   const row = el('div', 'packs');
   for (const p of PACKS) {
     const g = packRates(p.id).filter(([id]) => RAR[id].pity);

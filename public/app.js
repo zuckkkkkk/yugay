@@ -6,7 +6,8 @@ import { replayDuel } from './shared/room.mjs';
 import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake } from './fx.js';
 import * as MD from './mdfx.js';
 import { LocalGame } from './tutorial/runner.mjs';
-import { W, syncWallet, claimLessons, lessonsDone, markDone, resetWallet, applyRar } from './rarity.js';
+import { XP_BEER } from './shared/level.mjs';
+import { W, loadWallet, syncWallet, claimLessons, lessonsDone, markDone, resetWallet, applyRar } from './rarity.js';
 import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, AFK_MINUTES, rarByUid } from './shared/rarity.mjs';
 import { showShop } from './shop.js';
 import { LESSONS, LEVELS, lessonById, nextLesson } from './tutorial/lessons.mjs';
@@ -77,7 +78,7 @@ $('#loginForm').onsubmit = async e => {
   e.preventDefault(); $('#loginErr').textContent = '';
   try {
     const r = await api('/api/login', { user: $('#lu').value, pass: $('#lp').value });
-    S.token = r.token; S.me = { id: r.id, name: r.name, level: 1 };
+    S.token = r.token; S.me = { id: r.id, name: r.name };
     localStorage.setItem('tt_token', S.token); localStorage.setItem('tt_me', JSON.stringify(S.me));
     route();
   } catch (err) { $('#loginErr').textContent = err.message; }
@@ -362,7 +363,8 @@ function render() {
     const mw = last.score[0] > last.score[1] ? 0 : 1;
     let head = won && !last.solo ? 'Hai vinto il duello!' : 'Vince ' + esc(P[V.winner].name);
     if (last.format === 'bo3') head = matchOver ? (mw === meI && !last.solo ? 'Hai vinto il match ' : 'Match a ' + esc(last.players[mw]) + ' ') + last.score[mw] + '–' + last.score[1 - mw] + '!' : head + ' · ' + last.score[meI] + '–' + last.score[op];
-    const prize = matchOver && !last.solo && mw === meI ? last.paid ? ` · <b class="beer">+${WIN_BEERS} 🍺</b>` : last.bet ? '' : ` · <span class="beer">niente 🍺: meno di ${MIN_MINUTES} minuti</span>` : '';
+    const prize = matchOver && !last.solo && mw === meI ? last.paid ? ` · <b class="beer">+${WIN_BEERS} 🍺 +${WIN_BEERS * XP_BEER} EXP</b>` : last.bet ? '' : ` · <span class="beer">niente 🍺: meno di ${MIN_MINUTES} minuti</span>` : '';
+    if (matchOver && !last.solo && !last.seen) { last.seen = true; const k = last.code + last.n; if (paidSeen !== k) { paidSeen = k; setTimeout(loadWallet, 1800); } } // birre ed esperienza aggiornate
     const pot = last.bet && matchOver ? mw === meI ? ` · <b class="beer">Piatto: +${2 * last.bet.beers} 🍺</b>` : ` · <span class="beer">posta persa: −${last.bet.beers} 🍺</span>` : '';
     st.innerHTML = `<b>${head}</b>${pot}${prize} · ${esc(V.winReason || '')}`;
     const rd = last.ready && last.ready.length ? ' (' + last.ready.length + '/2)' : '';
@@ -410,7 +412,7 @@ function deckMenu(anchor) {
   placeBar(bar, anchor);
 }
 // Birre Match: se l'avversario sparisce, dopo AFK_MINUTES compare il pulsante per prendersi il piatto
-let claimT = null;
+let claimT = null, paidSeen = '';
 function claimButton(box) {
   clearTimeout(claimT);
   const m = last, left = AFK_MINUTES * 60000 - (m.bet.idle + Date.now() - m.at);
@@ -1218,7 +1220,7 @@ function tutEndPanel() {
   if (ok && !TUT.savedDone) {
     TUT.savedDone = true; tutMarkDone(L.id);
     const T0 = TUT;
-    claimLessons([L.id]).then(g => { if (g && TUT === T0) { T0.gained = '+' + g + ' 🍺 birre! <small>(ora ne hai ' + W.beers + ')</small>'; const p = end.querySelector('.te-pts'); if (p) { p.innerHTML = T0.gained; p.classList.remove('hidden'); } } }).catch(() => {});
+    claimLessons([L.id]).then(g => { if (g && TUT === T0) { T0.gained = '+' + g + ' 🍺 birre e +' + g * XP_BEER + ' EXP! <small>(ora ne hai ' + W.beers + ')</small>'; const p = end.querySelector('.te-pts'); if (p) { p.innerHTML = T0.gained; p.classList.remove('hidden'); } } }).catch(() => {});
   }
   const nx = nextLesson(L.id);
   end.innerHTML = `<div class="panel center tut-endp ${ok ? 'ok' : 'ko'}"><div class="te-rib">${ok ? 'COMPLETATA!' : 'NON CE L\'HAI FATTA'}</div><h3>${esc(L.title)}</h3><div class="te-pts${TUT.gained ? '' : ' hidden'}">${TUT.gained || ''}</div><p>${ok ? (nx ? 'Prossima lezione: «' + esc(nx.title) + '».' : 'Hai finito tutte le lezioni. Ora sfida i tuoi amici!') : 'Il turno è finito senza vincere. Riprova: puoi usare l\'«Aiutino».'}</p><div class="tut-btns"></div></div>`;

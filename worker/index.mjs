@@ -31,7 +31,7 @@ export default {
       const user = await userFrom(req, env, url);
       if (!user) return json({ error: 'Devi fare il login' }, 401);
       const me = { id: user.id, name: user.name };
-      if (p === '/api/me') return json({ ...me, level: 1 });
+      if (p === '/api/me') return json(me);
       let body = {};
       if (req.method === 'POST' || req.method === 'PUT') { try { body = await req.json(); } catch {} }
       if (p === '/api/rooms' && req.method === 'GET') {

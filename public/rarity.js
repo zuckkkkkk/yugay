@@ -7,8 +7,8 @@ import { CARDS } from './carddata.mjs';
 import { rarCanvas } from './rarityfx.js';
 
 // ---------- portafoglio (birre, lezioni già pagate, rarità sbloccate, garanzie delle buste) ----------
-export const W = { beers: 0, claimed: [], owned: {}, frags: {}, tickets: {}, pity: {}, loaded: false };
-const setW = w => { Object.assign(W, { beers: w.beers || 0, claimed: w.claimed || [], owned: w.owned || {}, frags: w.frags || {}, tickets: w.tickets || {}, pity: w.pity || {}, loaded: true }); document.dispatchEvent(new CustomEvent('wallet')); return W; };
+export const W = { beers: 0, xp: 0, claimed: [], owned: {}, frags: {}, tickets: {}, pity: {}, loaded: false };
+const setW = w => { Object.assign(W, { beers: w.beers || 0, xp: w.xp || 0, claimed: w.claimed || [], owned: w.owned || {}, frags: w.frags || {}, tickets: w.tickets || {}, pity: w.pity || {}, loaded: true }); document.dispatchEvent(new CustomEvent('wallet')); return W; };
 export const resetWallet = () => { setW({}); W.loaded = false; }; // all'uscita: il prossimo account riparte dai suoi dati
 export async function loadWallet() { try { return setW(await api('/api/wallet')); } catch { return W; } }
 // ids = lezioni segnate come completate; ogni lezione paga una volta sola
