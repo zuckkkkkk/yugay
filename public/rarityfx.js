@@ -330,6 +330,8 @@ vec4 fx(vec2 p) {
 }`;
 
 // STARLIGHT (id cr): cornici in arcobaleno liquido, griglia luminosa e veli di colore sull'immagine
+// GRIGLIA = forza della griglia sull'immagine: 1 = com'era fino alla v2.9, 0 = senza
+const GRIGLIA = .32;
 SH.cr = `
 // colori della cornice: bianco, giallo, arancio, vinaccia, viola scuro, acciaio, ciano, bianco
 vec3 liq(float w) {
@@ -358,7 +360,7 @@ vec4 fx(vec2 p) {
     vec2 l = exp(-pow(q / gx, vec2(2.4))); float g = max(l.x, l.y), hl = exp(-min(q.x, q.y) / 4.5) * .22;
     float z = ns(p * .0085 - mv * .75 + 17.), li = sat(rr * 1.35 - .10) * smoothstep(.26, .70, z + .17 * sin(an * 2. + 3. * T));
     vec3 gc = liq(-an / 6.2832 * 2. + 2. * f / 125. + z * 1.3); gc = sat(mix(gc, gc / max(max(gc.r, max(gc.g, gc.b)), .4), .75) + .06);
-    o = ov(o, pm(gc, ai * max(g, hl * li) * (.13 * rr + .87 * li) * mix(1., .55, smoothstep(1.6, 4.5, uPx))));
+    o = ov(o, pm(gc, ai * max(g, hl * li) * (.13 * rr + .87 * li) * mix(1., .55, smoothstep(1.6, 4.5, uPx)) * ${GRIGLIA.toFixed(3)}));
   }
   if (b > 0.) { vec2 q = min(p, SZ - p) / vec2(14.8, 14.5); float e = min(q.x, q.y); vec3 c = marble(p, 1.); c *= 1. - .38 * smoothstep(.86, 1., e); o = ov(o, pm(c, b)); }
   float m = max(ar, tr); if (m > 0.) o = ov(o, pm(min(marble(p + 140., 1.25) * .88 + .15, 1.), m));
