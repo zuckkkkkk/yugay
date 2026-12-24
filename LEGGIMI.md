@@ -1,9 +1,9 @@
-# Duelli Teletubbylandia (v2.9)
+# Duelli Teletubbylandia (v3.0)
 
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
-## Novità in arrivo (dopo la v2.9)
+## Novità della v3.0
 
 - **Carte orientate come dal vivo**: quelle sul lato dell'avversario (mostri, Magie/Trappole, coperte, Terreno, pile) sono girate verso di lui; nelle Zone Mostri Extra conta chi controlla il mostro. ATK/DEF e segnalini restano dritti.
 - **Evocazione delle overframe** (`public/overin.js`, tempi del video di Federico): dopo la spirale appare la carta nella sua rarità, il mostro esce dalla cornice con linee, fulmini, nome e stelle, poi la carta barcolla sopra la zona e si schianta. Vale per le rarità Overframe e Starlight, da qualsiasi evocazione. Sagome: `strumenti/build_sagome.py`. Suono nuovo: `overcut.mp3`.
