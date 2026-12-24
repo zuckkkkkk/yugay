@@ -4,6 +4,7 @@ Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle ca
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
 ## Novità in arrivo (dopo la v2.9)
+- **Trigger dalla mano:** al massimo 1 per giocatore per catena, anche se nascono da eventi diversi (es. Catta e Parme). Regole versione 4: i vecchi replay e le partite già iniziate restano come prima.
 - Zona Demilitarizzata: nuova overframe, con le torri dietro al nome e a "Spell Card" e tavolo e sedie che escono dalla cornice.
 - **Starlight:** griglia sull'immagine molto più leggera (costante `GRIGLIA` in `public/rarityfx.js`, 0 = senza).
 

@@ -5,7 +5,7 @@ import { rarByUid, MIN_MINUTES, AFK_MINUTES } from './rarity.mjs';
 import { deckProblems, deckForEngine, cleanDeck, STARTER } from './decks.mjs';
 
 // ricostruisce un duello da seme + risposte (usato anche dal visore dei replay)
-export const RULES_V = 3;
+export const RULES_V = 4;
 export function replayDuel({ seed, names, decks, chooser, actions, rv }, onStep) {
   const d = new Duel({ seed, names, decks, chooser, rv });
   if (onStep) onStep(d, -1);

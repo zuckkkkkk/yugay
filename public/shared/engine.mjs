@@ -641,18 +641,19 @@ export class Duel {
   *collectTriggers() {
     const groups = this.groupEvents(this.events); this.events = [];
     this.lastGroups = groups;
-    const handUsed = [new Set(), new Set()];
+    // dalla mano ogni giocatore attiva al massimo 1 trigger per catena, anche se gli eventi sono diversi (prima della rv 4: 1 per evento)
+    const handUsed = [new Set(), new Set()], handKey = t => this.rv >= 4 ? 'catena' : t.ev.batch + t.ev.type;
     for (const p of [this.tp, 1 - this.tp]) {
       const done = new Set();
       const valid = t => {
         const k = this.optKey(p, t.c, t.e); if (k && this.usedOpt(k)) return false;
-        if (t.fromHand && (t.c.loc !== 'hand' || handUsed[p].has(t.ev.batch + t.ev.type))) return false;
+        if (t.fromHand && (t.c.loc !== 'hand' || handUsed[p].has(handKey(t)))) return false;
         if (!t.e.anyLoc && !this.locOk(t.c, t.e, p)) return false;
         if (done.has(t.c.uid + ':' + t.e.id)) return false;
         if (t.e.cond && !t.e.cond(this, t.c, { kind: 'trigger', ev: t.ev }, p)) return false;
         return true;
       };
-      const mark = t => { done.add(t.c.uid + ':' + t.e.id); if (t.fromHand) handUsed[p].add(t.ev.batch + t.ev.type); };
+      const mark = t => { done.add(t.c.uid + ':' + t.e.id); if (t.fromHand) handUsed[p].add(handKey(t)); };
       const cands = this.triggerCands(p, groups);
       let placed = 0;
       for (;;) {
@@ -663,7 +664,7 @@ export class Duel {
         if (avail.length === 1 && mand.length === 1) ch = avail[0];
         else {
           const opts = avail.map(t => ({ ...t, label: t.label + (t.mandatory ? ' — obbligatorio' : '') }));
-          const title = avail.length === 1 ? 'Vuoi attivare anche questo effetto?' : (placed ? 'Scegli il prossimo effetto da mettere in catena' : 'Più effetti si attivano insieme: scegli quale mettere in catena per primo') + ' (l\'ultimo messo si risolve per primo).';
+          const title = avail.length === 1 ? 'Vuoi attivare anche questo effetto?' : (placed ? 'Scegli il prossimo effetto da mettere in catena' : 'Più effetti si attivano insieme: scegli quale mettere in catena per primo') + ' (l\'ultimo messo si risolve per primo).' + (this.rv >= 4 && new Set(avail.filter(t => t.fromHand).map(t => t.c)).size > 1 ? ' Dalla mano puoi attivarne solo uno per catena.' : '');
           ch = yield* this.chooseAction(p, opts, 'trigger', title, mand.length ? null : (placed ? 'Basta così' : 'Non attivare'));
           if (!ch) break;
         }

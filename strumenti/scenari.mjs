@@ -250,6 +250,29 @@ try {
   });
   test('vecchi replay', () => { const { d } = turn((d, T) => toHand(d, T, '06'), 2); check('P: con le regole vecchie (rv 2) nulla cambia', idleOf(d) && d.phase === 'main1', d); });
 }
+// T) Trigger dalla mano (rv 4): al massimo 1 per giocatore per catena, anche se nascono da eventi diversi
+{
+  // T Evoca Specialmente Mondox mentre O aggiunge Catta alla mano: Parme e Catta si attiverebbero insieme
+  const both = (rv, also) => {
+    const d = new Duel({ seed: 31, names: ['T', 'O'], rv }); while (d.pending && d.pending.type === 'option') d.answer(d.pending.player, 0);
+    const T = d.tp, O = 1 - T; clearHand(d, T); clearHand(d, O); toHand(d, O, '28'); if (also) also(d, T, O);
+    const mon = toHand(d, T, '27'), catta = d.P[O].deck.find(c => c.code === '11'); d.turnCount = 3; d.events = []; d.pending = null;
+    d.gen = (function* () { d.setPhase('main1'); yield* d.specialSummon([mon], T, { pos: 'atk' }); d.addToHand([catta], O); yield* d.settle(); yield* d.mainPhase(); })(); d.advance(undefined);
+    while (d.pending.type !== 'trigger' || d.pending.player !== O) { if (idleOf(d)) throw new Error('nessun trigger'); auto(d, 1); }
+    return { d, T, O };
+  };
+  const hand = (d, O, codes) => d.pending && d.pending.type === 'trigger' && d.pending.player === O && d.pending.options.some(o => codes.includes(d.cards[o.uid].code));
+  for (const [first, other] of [['28', '11'], ['11', '28']]) try {
+    const { d, O } = both(4), i = d.pending.options.findIndex(o => d.cards[o.uid].code === first);
+    check('T: si può scegliere tra Catta e Parme', hand(d, O, [first]) && hand(d, O, [other]), d);
+    d.answer(O, i); let again = false; for (let k = 0; k < 20 && !idleOf(d); k++) { if (hand(d, O, [other])) again = true; auto(d, 1); }
+    check('T: attivato ' + d.name(d.monsters(O)[0]) + ', l\'altro resta in mano', !again && d.monsters(O).length === 1 && d.monsters(O)[0].code === first && d.P[O].hand.some(c => c.code === other), d);
+  } catch (e) { fails++; console.log('ERR T', e.stack); }
+  try {
+    const { d, O } = both(3); d.answer(O, d.pending.options.findIndex(o => d.cards[o.uid].code === '28'));
+    check('T: i vecchi replay (rv 3) restano com\'erano', hand(d, O, ['11']), d);
+  } catch (e) { fails++; console.log('ERR T', e.stack); }
+}
 // Q) Birre Match: posta bloccata all'accettazione, piatto pagato una volta sola, rimborso, attesa troppo lunga
 try {
   const ck = (n, ok) => check('Q: ' + n, ok, { logs: [] }), db = new Map(), kv = { get: async k => structuredClone(db.get(k)), put: async (k, v) => { db.set(k, structuredClone(v)); }, delete: async k => { db.delete(k); } };

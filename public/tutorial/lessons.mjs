@@ -258,7 +258,7 @@ export const LESSONS = [
       { say: 'È il turno del Fantoccio e tu non hai niente sul campo... ma hai due HANDTRAP in mano: «La Telefonata della Mamma» e «Cesco». Si attivano dalla mano come effetti Rapidi.' },
       { goal: 'Ferma la ricerca con «La Telefonata della Mamma»', hint: 'Il Fantoccio attiva «La Chat del Gruppo» per aggiungere una carta dal Deck: scarta «La Telefonata della Mamma» per annullare l\'effetto.', hl: ['S02'], only: act('S02'), until: d => inGY(d, 0, 'S02') && calm(d) },
       { goal: 'Annulla «Lombu» con «Cesco»', hint: 'Il Fantoccio Evoca Specialmente «Lombu»: scarta «Cesco» per annullarne gli effetti.', hl: ['13'], only: act('13'), until: d => inGY(d, 0, '13') && calm(d) },
-      { say: 'Le handtrap sono fortissime perché l\'avversario non le vede arrivare. Ricorda la regola del gruppo: per lo stesso evento puoi usare al massimo 1 carta dalla mano per catena.' },
+      { say: 'Le handtrap sono fortissime perché l\'avversario non le vede arrivare. Ricorda la regola del gruppo: in ogni catena puoi attivare al massimo 1 effetto di Innesco dalla mano.' },
     ],
     solution: [{ opt: act('S02') }, { opt: act('13') }],
   },
