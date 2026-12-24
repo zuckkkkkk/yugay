@@ -1,9 +1,9 @@
-# Duelli Teletubbylandia (v2.8)
+# Duelli Teletubbylandia (v2.9)
 
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
-## Novità in arrivo (dopo la v2.8)
+## Novità della v2.9
 - **Registro del duello:** su iPhone la ✕ finiva sotto l'orologio e non si chiudeva più. Ora sta sotto la barra di stato, si chiude anche toccando fuori o cambiando schermata. Tolta la fascia vuota in basso nell'app aperta dalla schermata Home.
 - **Orizzontale sul telefono:** campo a tutta altezza, mani sui bordi, LP negli angoli e pulsanti ai lati, con le proporzioni di Master Duel mobile.
 - **Profilo e album** (`public/profile.js`): toccando il profilo in home si scelgono immagine, sfondo e frase (salvati nell'account; l'immagine si vede anche nei duelli). Un album per archetipo (non per le staple): una carta è completa nella sua rarità più alta.
