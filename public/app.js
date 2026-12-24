@@ -133,7 +133,7 @@ async function onState(m) {
   if (m.status === 'new') { sendMsg({ t: 'start' }); return; }
   if (!m.views) return;
   if (m.code !== fxRoom) { fxRoom = m.code; resetFx(); rars = {}; }
-  Object.assign(rars, m.rar);
+  Object.assign(rars, m.rar); warmOver(m.views);
   let k = 0;
   if (m.solo) { k = m.views.findIndex(v => v.prompt); if (k < 0) k = V ? V.me : 0; }
   const fr = m.frames && m.frames[m.solo ? (V ? V.me : k) : 0];
@@ -174,12 +174,19 @@ function logDiff(v) {
   return n ? v.log.slice(-n) : [];
 }
 // quale carta è il mostro appena arrivato sul campo (per mostrarne la rarità nella scena)
-function newUid(nv, code) {
+function newUid(nv, code, extra) {
+  // la Fusione si vede prima che il mostro sia sul campo (manca ancora la zona): il server dice già quale copia è
+  if (extra && nv.summing && nv.summing.code === code) return nv.summing.uid;
   const all = v => [...v.emz, ...v.players.flatMap(p => p.m)].filter(c => c && c.code === code), old = new Set(all(V).map(c => c.uid)), L = all(nv), c = L.find(x => !old.has(x.uid)) || L[0];
   return c ? c.uid : 0;
 }
 let rars = {}; // rarità delle carte viste finora: { uid: rarità }
 MD.setRarOf(uid => rars[uid]);
+const overUid = (uid, code) => MD.isOver(code, rars[uid]);
+// le immagini delle overframe si preparano appena la carta è visibile, così la scena parte senza attese
+function warmOver(o) { if (!o || typeof o !== 'object') return; if (o.code && o.uid && overUid(o.uid, o.code)) MD.preload(o.code, rars[o.uid]); for (const k in o) if (typeof o[k] === 'object') warmOver(o[k]); }
+// quali copie sono i materiali della scena, tra le carte che si vedevano prima
+function matUids(codes) { const P = V.players.flatMap(p => [...p.m, ...p.s, ...(Array.isArray(p.hand) ? p.hand : []), ...p.gy]), used = new Set(); return codes.map(c => { const x = [...V.emz, ...P].find(x => x && x.code === c && !used.has(x.uid)); if (x) used.add(x.uid); return x ? x.uid : 0; }); }
 async function preFx(nv) {
   if (!V || !nv || prevLogCount === null || quietSync) return;
   const lines = logDiff(nv);
@@ -198,14 +205,15 @@ async function preFx(nv) {
     const mats = [...m[3].matchAll(/«([^»]+)»/g)].map(x => NAME2CODE.get(x[1])).filter(Boolean);
     landing.set(m[2], { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]]);
     const kind = landing.get(m[2]), snd = play(kind + 'summon', 0, EXTRA_SND[kind][0], EXTRA_SND[kind][1] - .15);
-    await MD.summonScene(kind, mats, code, newUid(nv, code)); if (snd) snd.stop();
+    await MD.summonScene(kind, mats, code, newUid(nv, code, true), { matUids: matUids(mats), onCut: () => { if (snd) snd.stop(.2); play('overcut'); } }); if (snd) snd.stop();
   }
   // mostri grandi (Livello 7+) evocati normalmente o specialmente: la carta intera al centro, come nel gioco
   for (const l of lines) {
     const m = l.match(/(?:evoca normalmente|evoca specialmente) «([^»]+)»/);
     if (!m) continue;
     const code = NAME2CODE.get(m[1]), D = code && CARDS[code];
-    if (D && D.kind === 'monster' && (D.level || 0) >= 7 && !landing.has(m[1])) { landing.set(m[1], 'normal'); if (/normalmente/.test(l) && lines.some(x => /offre come tributo/.test(x))) { play('bigtribute'); tribSnd = true; } await MD.cardShow(code, newUid(nv, code)); }
+    const uid = code ? newUid(nv, code) : 0;
+    if (D && D.kind === 'monster' && ((D.level || 0) >= 7 || overUid(uid, code)) && !landing.has(m[1])) { landing.set(m[1], 'normal'); if (/normalmente/.test(l) && lines.some(x => /offre come tributo/.test(x))) { play('bigtribute'); tribSnd = true; } await MD.cardShow(code, uid, () => play('overcut')); }
   }
   // calcolo dei danni: qui la carta attacca davvero
   if (V.attack && !nv.attack && !lines.some(l => /attacco si interrompe/.test(l))) await attackDash(V.attack);
@@ -851,8 +859,9 @@ function soundsFromLog(lines) {
   if (kinds.length) take(/^specialsummon$/);
   atkSnd = take(/attack/); while (take(/^(nextturn|phase|battlephase)$/)); take(/coinflip/);
   if (tribSnd) { take(/^bigtribute$/); tribSnd = false; }
-  const late = [...landing.values()].includes('normal') ? LAND_S - .05 : 0; // carta grande: il tonfo quando tocca il campo
-  out.slice(0, 4).forEach((x, i) => play(x, late && /summon|tribute/.test(x) ? late : i * 0.14));
+  const big = [...landing].find(x => x[1] === 'normal'), late = big ? (overUid(newUid(V, NAME2CODE.get(big[0])), NAME2CODE.get(big[0])) ? MD.LAND_OVER : LAND_S) - .05 : 0; // carta grande: il tonfo quando tocca il campo
+  const over = V ? [...landing.keys()].some(nm => { const c = NAME2CODE.get(nm), u = newUid(V, c); return u && overUid(u, c); }) : false; // con una overframe l'attivazione suona dopo lo schianto
+  out.slice(0, 4).forEach((x, i) => play(x, late && /summon|tribute/.test(x) ? late : over && /^(activate|chain)/.test(x) ? MD.LAND_OVER + 1 : i * 0.14));
 }
 // dove stanno i momenti importanti dentro i file (secondi, misurati sulle onde)
 const LAND_S = .52;                                                                     // la carta arriva sul campo (MD.flyIn)
@@ -863,7 +872,7 @@ let atkSnd = '', atkPend = '', dashed = null, tribSnd = false;
 function runFx() {
   if (quietSync) { quietSync = false; resetFx(); prevPhaseKey = V.turn + ':' + V.phase; coinShown = true; endPlayed = !!V.ended; }
   const first = prevLP === null;
-  let hold = 0, battle = false;
+  let hold = 0, battle = false, overHold = 0;
   const lines = newLogLines();
   soundsFromLog(lines);
   const pk2 = V.prompt ? V.actions + ':' + V.prompt.type : '';
@@ -889,7 +898,7 @@ function runFx() {
       const p = prevField.get(uid);
       const c = uidMap.get(uid), nm = c && c.code ? CARDS[c.code].name : null;
       if (!p) {
-        if (nm && landing.has(nm) && (c.loc === 'm' || c.loc === 'emz')) { const k = landing.get(nm); landing.delete(nm); if (EXTRA_SND[k]) play(k + 'summon', LAND_S - .1, EXTRA_SND[k][1]); hold = Math.max(hold, MD.flyIn(n.el, c.code, k)); }
+        if (nm && landing.has(nm) && (c.loc === 'm' || c.loc === 'emz')) { const k = landing.get(nm); landing.delete(nm); if (EXTRA_SND[k]) play(k + 'summon', (overUid(uid, c.code) ? MD.LAND_OVER : LAND_S) - .1, EXTRA_SND[k][1]); const ms = MD.flyIn(n.el, c.code, k); hold = Math.max(hold, ms); if (overUid(uid, c.code)) overHold = Math.max(overHold, ms - 150); }
         else if (c && (c.loc === 's' || c.loc === 'f')) { if (nm && activated.has(nm)) activateFx(n.el); else summonFx(n.el, 'set'); }
         else if (n.back) summonFx(n.el, 'set');
         else summonFx(n.el, nm && normal.has(nm) ? 'normal' : 'special');
@@ -939,8 +948,9 @@ function runFx() {
   prevLP = lp;
   // nuova attivazione in catena: la carta compare grande al centro
   if (V.chain.length > prevChain && !first) {
-    const l = V.chain[V.chain.length - 1];
-    hold = Math.max(hold, V.chain.length >= 2 ? MD.chainStack(V.chain, V.me) : MD.chainOne(l, V.me));
+    const l = V.chain[V.chain.length - 1], ch = V.chain, show = () => ch.length >= 2 ? MD.chainStack(ch, V.me) : MD.chainOne(l, V.me);
+    if (overHold) { setTimeout(() => { if (V && V.chain.some(x => x.uid === l.uid)) show(); }, overHold); hold = Math.max(hold, overHold + 850); } // prima finisce di atterrare il mostro overframe
+    else hold = Math.max(hold, show());
     const src = document.querySelector(`#board .card[data-uid="${l.uid}"]`); if (src) src.classList.add('anim-activate');
   }
   prevChain = V.chain.length;
@@ -1062,6 +1072,7 @@ function buildSeq() {
 function showStep(i, jump) {
   if (!RP) return;
   RP.i = Math.max(0, Math.min(RP.seq.length - 1, i));
+  for (const x of RP.seq.slice(RP.i, RP.i + 4)) warmOver(x.v);
   stopFrames();
   if (jump) resetFx();
   V = RP.seq[RP.i].v;

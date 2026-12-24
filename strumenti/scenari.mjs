@@ -273,6 +273,14 @@ try {
     check('T: i vecchi replay (rv 3) restano com\'erano', hand(d, O, ['11']), d);
   } catch (e) { fails++; console.log('ERR T', e.stack); }
 }
+// U) evocazioni dall'Extra Deck: la rarità del mostro si conosce già durante la scena, prima che scelga la zona (Fusione)
+try {
+  const { d, T, O } = stage(41, (d, T) => { toHand(d, T, '19'); fieldMon(d, T, '15'); fieldMon(d, T, '22'); }), x = d.P[T].extra.find(c => c.code === '10');
+  const rar = v => RoomCore.prototype.rarFor.call({ duel: d, d: { players: [0, 1].map(() => ({ deck: { rar: { 10: ['cr', 'cr', 'cr'] } } })) } }, [v]);
+  check('U: prima della scena l\'avversario non sa nulla dell\'Extra Deck', !d.view(O).summing && !rar(d.view(O))[x.uid], d);
+  pick(d, /Patto della Cena/); for (let i = 0; i < 12 && !d.summing; i++) { const pr = d.pending, k = pr.type === 'option' ? pr.options.findIndex(o => /Bitch/.test(o.label || o)) : -1; if (k >= 0) d.answer(pr.player, k); else auto(d, 1); }
+  check('U: durante la Fusione tutti e due vedono quale copia arriva e la sua rarità', !d.monsters(T).some(m => m.code === '10') && [T, O].every(p => d.view(p).summing.code === '10' && rar(d.view(p))[d.view(p).summing.uid] === 'cr'), d);
+} catch (e) { fails++; console.log('ERR U', e.stack); }
 // Q) Birre Match: posta bloccata all'accettazione, piatto pagato una volta sola, rimborso, attesa troppo lunga
 try {
   const ck = (n, ok) => check('Q: ' + n, ok, { logs: [] }), db = new Map(), kv = { get: async k => structuredClone(db.get(k)), put: async (k, v) => { db.set(k, structuredClone(v)); }, delete: async k => { db.delete(k); } };

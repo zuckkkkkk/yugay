@@ -518,6 +518,7 @@ export const SCRIPTS = {
         },
         perform: function* (g, c, p) {
           const m = yield* g.selectOne(p, g.faceupMonsters(p).filter(m => g.isTT(m) && g.freeMZones(p, c, [m]).length), 'Scegli il mostro Teletubbylandia! da usare come materiale');
+          g.setSumming(c);
           g.log(g.pn(p) + ' evoca tramite Xyz ' + g.q(c) + ' usando solo ' + g.q(m) + '.');
           yield* g.xyzSummon(p, c, [m]);
         }

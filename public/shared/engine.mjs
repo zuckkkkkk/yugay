@@ -838,6 +838,8 @@ export class Duel {
     for (const a of alts) for (const v of [...sums]) sums.add(v + a);
     return sums.has(rating);
   }
+  // mostro che sta uscendo dall'Extra Deck: serve solo alla scena, per mostrarlo subito nella sua rarità
+  setSumming(x) { this.summing = { uid: x.uid, code: x.code }; }
   *extraSummon(p, x, sets) {
     const kind = this.isType(x, 'Synchro') ? 'synchro' : this.isType(x, 'Xyz') ? 'xyz' : 'link';
     const nm = { synchro: 'Synchro', xyz: 'Xyz', link: 'Link' }[kind];
@@ -847,14 +849,14 @@ export class Duel {
     if (this.rv >= 2) {
       // come in Master Duel: materiali -> zona -> posizione, e solo dopo l'evocazione vera e propria (fino a qui si può annullare)
       const z = yield* this.chooseZone(p, this.freeMZones(p, x, mats), 'Scegli la zona per ' + this.name(x), x);
-      if (kind === 'xyz') { this.log(this.pn(p) + ' evoca tramite ' + nm + ' ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.'); yield* this.xyzSummon(p, x, mats, matInfo, z); return; }
+      if (kind === 'xyz') { this.setSumming(x); this.log(this.pn(p) + ' evoca tramite ' + nm + ' ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.'); yield* this.xyzSummon(p, x, mats, matInfo, z); return; }
       const pos = kind === 'link' ? 'atk' : yield* this.askPosition(p, x);
-      this.log(this.pn(p) + ' evoca tramite ' + nm + ' ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.');
+      this.setSumming(x); this.log(this.pn(p) + ' evoca tramite ' + nm + ' ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.');
       this.useMaterials(mats, p, kind);
       if (!(yield* this.placeMonster(x, p, { pos, zones: [z] }))) return;
       return yield* this.finishExtra(p, x, kind, mats, matInfo);
     }
-    this.log(this.pn(p) + ' evoca tramite ' + nm + ' ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.');
+    this.setSumming(x); this.log(this.pn(p) + ' evoca tramite ' + nm + ' ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.');
     if (kind !== 'xyz') this.useMaterials(mats, p, kind);
     const zones = this.freeMZones(p, x, kind === 'xyz' ? mats : []);
     if (kind === 'xyz') { yield* this.xyzSummon(p, x, mats, matInfo); return; }
@@ -903,6 +905,7 @@ export class Duel {
     const xi = opts.length === 1 && this.rv < 2 ? 0 : yield* this.option(p, 'Quale mostro Fusione vuoi evocare?', opts.map(o => this.name(o.x)), { cards: opts.map(o => o.x), forceAsk: true });
     const { x, sets } = opts[xi];
     const mats = yield* this.pickSet(p, sets, 'Scegli i materiali Fusione per ' + this.name(x), { always: true });
+    this.setSumming(x);
     this.log(this.pn(p) + ' evoca tramite Fusione ' + this.q(x) + ' usando ' + mats.map(m => this.q(m)).join(', ') + '.');
     const matInfo = mats.map(m => ({ code: m.code, tt: this.isTT(m) }));
     if (L) L.data.matLocs = mats.map(m => m.loc);
@@ -1260,7 +1263,7 @@ export class Duel {
       players: [pl(0), pl(1)], emz: this.emz.map(inf),
       chain: this.chain.map(L => ({ p: L.p, code: L.c.code, uid: L.c.uid, label: L.e.label || (L.isCard ? 'Attivazione' : ''), targets: L.targets.map(t => t.uid) })),
       log: logs, logCount: this.logs.length,
-      prompt, cancelable: !!(prompt && this.canCancel()), waitingFor: pr ? pr.player : null, coin: this.coin || null,
+      prompt, cancelable: !!(prompt && this.canCancel()), waitingFor: pr ? pr.player : null, coin: this.coin || null, summing: this.summing || null,
       reveal: this.lastReveal && this.lastReveal.p !== viewer ? this.lastReveal : null,
       attack: this.attackInfo || null,
       actions: this.actions.length,

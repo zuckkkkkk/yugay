@@ -5,6 +5,8 @@
 import { el, esc, cardImg } from './util.js';
 import { CARDS } from './carddata.mjs';
 import { applyRar } from './rarity.js';
+import { isOver, preload, cutIn, overLand, LAND_OVER } from './overin.js';
+export { isOver, preload, LAND_OVER };
 
 const layer = () => document.getElementById('fx');
 function fx(cls, html, ttl) { const e = el('div', 'fx ' + cls, html); if (!(skipping && / scene/.test(' ' + cls))) layer().append(e); if (ttl) setTimeout(() => e.remove(), ttl); return e; }
@@ -95,6 +97,8 @@ const TL = {
   synchro: [['p1', 1000], ['p1o', 200], ['p2', 800], ['p3', 500], ['p4', 600], ['p5', 300], ['p6', 850]],
   xyz:     [['p1', 1000], ['p1o', 200], ['p2', 750], ['p3', 500], ['p4', 450], ['p5', 950]],
 };
+// momento in cui, nelle carte overframe, il lampo lascia il posto alla scena del mostro che esce dalla carta
+const OVER_AT = { fusion: 'p5', link: 'p5', synchro: 'p5', xyz: 'p5' };
 // vortice della Fusione: bracci a spirale arancio e blu (SVG generato)
 function spiralSvg() {
   const N = 8, T = Math.PI * 2.1, R = 200; let paths = '';
@@ -110,7 +114,10 @@ function spiralSvg() {
   }
   return `<svg viewBox="0 0 400 400">${paths}<circle cx="200" cy="200" r="34" fill="url(#vg)"/><defs><radialGradient id="vg"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff0"/></radialGradient></defs></svg>`;
 }
-export async function summonScene(kind, matCodes, code, uid) {
+// carta overframe: dopo il lampo parte la scena con il mostro che esce dalla carta (overin.js)
+const over = (code, uid) => { const r = rarOf && rarOf(uid); return isOver(code, r) ? r : ''; };
+const cut = (code, r, kind, play) => cutIn({ code, r, kind, wait, play, mount: (c, h) => fx(c, h) });
+export async function summonScene(kind, matCodes, code, uid, { matUids = [], onCut } = {}) {
   const D = CARDS[code] || {};
   const mats = matCodes.slice(0, 5);
   const matsHtml = mats.map((c, i) => `<div class="mat" style="--i:${i};--n:${mats.length};background-image:url(${cardImg(c, true)})">${kind === 'synchro' ? `<em>${(CARDS[c] || {}).level || ''}</em>` : ''}</div>`).join('');
@@ -124,18 +131,23 @@ export async function summonScene(kind, matCodes, code, uid) {
   else st = `<div class="glitter"><i></i><i></i></div><div class="dark"></div><div class="pillar"></div><div class="orbits"><i></i><i></i><i></i></div>`;
   const sc = fx(`sumscene2 scene k-${kind}`, `<div class="bg"></div><div class="mats">${matsHtml}</div><div class="stage">${st}</div><div class="flash"></div>
     <div class="newcard" style="background-image:url(${cardImg(code, true)})"></div>`);
-  foil(sc.querySelector('.newcard'), code, uid);
-  try { for (const [cls, ms] of TL[kind] || TL.fusion) { sc.classList.add(cls); await wait(ms); } }
-  finally { sc.remove(); }
+  const ov = over(code, uid); sc.querySelectorAll('.mat').forEach((e, i) => foil(e, mats[i], matUids[i]));
+  if (ov) { sc.querySelector('.newcard').remove(); preload(code, ov); } else foil(sc.querySelector('.newcard'), code, uid);
+  try {
+    for (const [cls, ms] of TL[kind] || TL.fusion) { if (ov && cls === OVER_AT[kind]) break; sc.classList.add(cls); await wait(ms); }
+    if (ov) { const p = cut(code, ov, kind, onCut); setTimeout(() => sc.remove(), 180); await p; }
+  } finally { sc.remove(); }
 }
 // mostri grandi evocati dalla mano/Deck: la carta intera compare grande al centro, poi cala sul campo
-export async function cardShow(code, uid) {
+export async function cardShow(code, uid, onCut) {
+  const ov = over(code, uid); if (ov) return cut(code, ov, 'normal', onCut);
   const sc = fx('cardshow scene', `<div class="bg"></div><div class="newcard" style="background-image:url(${cardImg(code, true)})"></div>`);
   foil(sc.querySelector('.newcard'), code, uid);
   try { await wait(900); } finally { sc.remove(); }
 }
 // la carta vola dal centro dello schermo alla sua zona, poi esplosione di luce del colore del tipo di evocazione
 export function flyIn(cardEl, code, kind) {
+  if (over(code, +cardEl.dataset.uid)) return overLand(cardEl, code, kind || 'normal', foil, fx);
   const r = cardEl.getBoundingClientRect(); if (!r.width) return 0;
   const w = Math.min(innerHeight * .3, innerWidth * .34), h = w * 86 / 59;
   const f = fx('flycard', '', 800); f.style.backgroundImage = `url(${cardImg(code, true)})`; foil(f, code, +cardEl.dataset.uid);

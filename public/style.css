@@ -1363,3 +1363,67 @@ a.profile { color: inherit; text-decoration: none; cursor: pointer; transition: 
 @media (prefers-reduced-motion: reduce) { .scint { display: none; } .cp.vento img, .cp.luce::after, .luci b { animation: none; } }
 @media (orientation: landscape) and (max-height: 559px) { .cp img { height: calc(var(--h) * var(--cw) * .74); } #game #status:not(:empty) { background: #0a0f28b8; border-radius: 6px; padding: 3px 6px; } }
 .campo3d.uno .cp.due { display: none; }
+
+/* ---------- evocazione dei mostri overframe (public/overin.js) ---------- */
+.fx.overin { inset: 0; z-index: 7; pointer-events: auto; overflow: hidden; --c: #ffb84a; }
+.overin > * { position: absolute; }
+.overin .bg { inset: 0; background: radial-gradient(ellipse at 50% 46%, color-mix(in srgb, var(--c) 20%, #0a0418) 0, #05020c 48%, #000 100%); opacity: .8; transition: opacity .1s; }
+.overin.b .bg { opacity: 1; }
+.overin .fly { left: 50%; top: 46%; width: min(100vw, 100vh); height: min(100vw, 100vh); transform: translate(-50%, -50%); filter: drop-shadow(0 0 18px #fff); }
+.overin.b .fly { animation: ovFly .22s ease-out forwards; }
+@keyframes ovFly { 0% { opacity: 1; filter: brightness(6) drop-shadow(0 0 34px #fff); } 100% { opacity: 0; filter: brightness(8) drop-shadow(0 0 60px #fff); transform: translate(-50%, -50%) scale(1.25); } }
+.overin .ring { left: 50%; top: 46%; width: 120vmin; height: 120vmin; margin: -60vmin 0 0 -60vmin; opacity: 0; mix-blend-mode: screen; }
+.overin.b .ring { animation: ovRing .62s cubic-bezier(.1,.7,.4,1) forwards; }
+@keyframes ovRing { 0% { opacity: 1; transform: scale(.3) rotate(0); } 55% { opacity: .95; } 100% { opacity: 0; transform: scale(1.9) rotate(38deg); } }
+.overin .frames { left: 50%; top: 44%; height: min(56vh, 74vw * 1312 / 900); aspect-ratio: 900/1312; transform: translate(-50%, -50%); }
+.overin .fr { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 9; opacity: 0; filter: drop-shadow(0 0 6px var(--c)); }
+.overin .fr path { vector-effect: none; }
+.overin.b .fr:nth-child(1) { animation: ovFr .62s ease-out forwards; --z: 2.7; } .overin.b .fr:nth-child(2) { animation: ovFr .7s .06s ease-out forwards; --z: 2.1; } .overin.b .fr:nth-child(3) { animation: ovFr .8s .12s ease-out forwards; --z: 1.6; }
+@keyframes ovFr { 0% { opacity: 1; transform: scale(.95); stroke-width: 14; } 100% { opacity: 0; transform: scale(var(--z)); stroke-width: 4; } }
+.overin.b .fr:nth-child(4) { animation: ovStay 1.05s ease-out forwards; }
+@keyframes ovStay { 0% { opacity: 1; transform: scale(1); } 14% { transform: scale(1.36); } 60% { opacity: .9; } 72% { opacity: .35; } 78% { opacity: .7; } 100% { opacity: 0; transform: scale(1.22); } }
+.overin .mon { opacity: 0; transform-origin: 50% 70%; }
+.overin .mon::before { content: ''; position: absolute; inset: -12% -16% 0; background: radial-gradient(ellipse at 50% 48%, color-mix(in srgb, var(--c) 62%, #fff) 0, color-mix(in srgb, var(--c) 42%, transparent) 34%, transparent 68%); opacity: .55; } /* controluce: i soggetti scuri (Sghino) devono staccarsi dal nero */
+.overin .mon .pic, .overin .mon .wc { position: absolute; inset: 0; width: 100%; height: 100%; }
+.overin .mon .pic { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--c) 45%, transparent)); }
+.overin .mon .wc { background: #fff; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; opacity: 0; }
+.overin.b .mon { animation: ovMon 1.75s forwards; }
+@keyframes ovMon { 0% { opacity: .55; transform: scale(.46) translateY(4%); animation-timing-function: cubic-bezier(.1,.8,.3,1); } 9% { opacity: 1; } 15% { transform: scale(1); animation-timing-function: linear; } 100% { opacity: 1; transform: scale(1.055); } }
+.overin.b .mon .wc { animation: ovWhite 1.5s forwards; }
+@keyframes ovWhite { 0% { opacity: 1; } 9% { opacity: .75; } 20% { opacity: 0; } 21.5% { opacity: 0; } 22.5% { opacity: .5; } 28% { opacity: 0; } 43% { opacity: 0; } 44% { opacity: .55; } 50%, 100% { opacity: 0; } }
+.overin .zap { inset: 0; width: 100%; height: 100%; pointer-events: none; filter: drop-shadow(0 0 6px #8fb8ff); }
+.overin .fl { inset: 0; background: radial-gradient(circle at 50% 46%, #fff 0, #fffffff0 16%, #ffffff00 60%); opacity: 0; }
+.overin.b .fl { animation: ovFl .3s ease-out; }
+@keyframes ovFl { 0% { opacity: .95; } 100% { opacity: 0; } }
+.overin .wisps { left: 50%; top: 46%; }
+.overin .wisps i { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; background: #fff; box-shadow: 0 0 9px 3px var(--c); opacity: 0; }
+.overin.b .wisps i { animation: ovDot var(--l) var(--d) ease-out infinite; }
+@keyframes ovDot { 0% { opacity: 0; transform: rotate(var(--a)) translateX(10vmin); } 25% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--q)); } }
+.overin .plate { left: 0; right: 0; bottom: var(--pb, 6vh); text-align: center; opacity: 0; padding-bottom: env(safe-area-inset-bottom); }
+.overin.b .plate { animation: ovPlate .26s cubic-bezier(.1,.8,.3,1) forwards; }
+@keyframes ovPlate { 0% { opacity: 0; transform: translateX(-60vw); } 100% { opacity: 1; transform: none; } }
+.overin .nm { background: linear-gradient(90deg, transparent 4%, #0c1020e0 26%, #0c1020f2 50%, #0c1020e0 74%, transparent 96%); padding: clamp(20px, 5vmin, 40px) 12px clamp(5px, 1.2vmin, 10px); font-weight: 700; font-style: italic; font-size: clamp(16px, 3.7vmin, 34px); line-height: 1.15; color: #fff; text-shadow: 0 2px 5px #000; }
+.overin .nm::after { content: ''; display: block; width: min(80vw, 760px); height: 2px; margin: 6px auto 0; background: linear-gradient(90deg, transparent, #ffffffb0, transparent); }
+.overin .sv { width: min(64vw, 430px); margin: 0 auto; padding: 4px 0; font-weight: 700; font-size: clamp(13px, 2.4vmin, 20px); color: #fff; background: linear-gradient(90deg, transparent, #14356e 14%, #1b478f 50%, #14356e 86%, transparent); }
+.overin .lv { position: absolute; left: 0; right: 0; top: clamp(1px, .8vmin, 7px); font-size: clamp(14px, 2.9vmin, 24px); line-height: 1; z-index: 1; }
+.overin .lv b { display: inline-block; font-weight: 400; margin: 0 1px; color: #ffcf3a; opacity: 0; text-shadow: 0 0 5px #a85a00, 0 1px 2px #000; } .overin .lv b.rk { color: #ffe9a0; text-shadow: 0 0 5px #000, 0 1px 2px #000; }
+.overin.b .lv b { animation: ovStar .32s calc(.52s + var(--i) * 32ms) ease-out forwards; }
+@keyframes ovStar { 0% { opacity: 0; transform: scale(2.2); filter: brightness(9) saturate(0); } 40% { opacity: 1; transform: scale(1); filter: brightness(9) saturate(0); } 100% { opacity: 1; filter: none; } }
+.overin .lk { color: #7fd0ff; font-weight: 900; text-shadow: 0 0 8px #0a4a90, 0 1px 2px #000; }
+.overin.c { animation: ovOut .23s ease-in forwards; }
+@keyframes ovOut { to { opacity: 0; } }
+.fx.flycard.over { box-shadow: 0 14px 40px #000b; z-index: 6; }
+.fx.oshadow { position: fixed; z-index: 3; background: #000; border-radius: 4px; filter: blur(3px); opacity: 0; }
+/* schianto: anello colorato, scatola di luce, schegge e doppio taglio bianco */
+.fx.overburst { position: fixed; width: 0; height: 0; z-index: 5; pointer-events: none; }
+.overburst > * { position: absolute; left: 0; top: 0; }
+.overburst .ri { width: calc(var(--w) * 4.2); height: calc(var(--w) * 4.2); margin: calc(var(--w) * -2.1) 0 0 calc(var(--w) * -2.1); border-radius: 50%; background: radial-gradient(circle, transparent 44%, var(--c) 55%, color-mix(in srgb, var(--c) 45%, transparent) 62%, transparent 70%); animation: obRi .62s cubic-bezier(.1,.7,.4,1) forwards; }
+@keyframes obRi { 0% { transform: scale(.25); opacity: 1; } 60% { opacity: .85; } 100% { transform: scale(1.15); opacity: 0; } }
+.overburst .sp { width: calc(var(--w) * 3); height: calc(var(--w) * 3); margin: calc(var(--w) * -1.5) 0 0 calc(var(--w) * -1.5); border-radius: 50%; background: radial-gradient(circle, #fff 0 10%, color-mix(in srgb, var(--c) 70%, transparent) 26%, transparent 62%); animation: obSp .7s ease-out forwards; }
+@keyframes obSp { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(1.1); opacity: 0; } }
+.overburst .bx { width: calc(var(--w) * 1.12); height: calc(var(--h0) * 2.1); margin: calc(var(--h0) * -1.6) 0 0 calc(var(--w) * -.56); transform-origin: 50% 100%; background: linear-gradient(0deg, #ffd84ae6 0, #ffc23a99 45%, #ff9a3a00 100%); box-shadow: inset 3px 0 0 #fff4c0, inset -3px 0 0 #fff4c0; clip-path: polygon(0 0, 100% 0, 92% 100%, 8% 100%); animation: obBx .95s ease-out forwards; mix-blend-mode: screen; }
+@keyframes obBx { 0% { transform: scaleY(.05); opacity: 0; } 18% { transform: scaleY(1); opacity: 1; } 60% { opacity: .85; } 100% { transform: scaleY(1.08); opacity: 0; } }
+.overburst s { width: calc(var(--w) * .16); height: calc(var(--w) * 1.5 * var(--h)); margin-left: calc(var(--w) * -.08); transform-origin: 50% 0; background: linear-gradient(180deg, transparent 0 24%, var(--c) 44%, transparent); clip-path: polygon(50% 0, 100% 40%, 50% 100%, 0 40%); animation: obSh .8s cubic-bezier(.1,.7,.4,1) forwards; }
+@keyframes obSh { 0% { transform: rotate(var(--a)) scaleY(.2); opacity: 1; } 45% { opacity: 1; } 100% { transform: rotate(var(--a)) scaleY(1.35); opacity: 0; } }
+.overburst .x1, .overburst .x2 { width: calc(var(--w) * 1.5); height: 5px; margin: -2px 0 0 calc(var(--w) * -.75); background: linear-gradient(90deg, transparent, #fff 25% 75%, transparent); opacity: 0; --r: 56deg; animation: obX .42s .3s ease-out forwards; } .overburst .x2 { --r: -56deg; animation-delay: .36s; }
+@keyframes obX { 0% { opacity: 1; transform: rotate(var(--r)) scaleX(0); } 35% { opacity: 1; transform: rotate(var(--r)) scale(1, 2.4); } 100% { opacity: 0; transform: rotate(var(--r)) scale(1.1, .4); } }
