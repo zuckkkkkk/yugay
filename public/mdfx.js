@@ -152,9 +152,10 @@ export function flyIn(cardEl, code, kind) {
   const w = Math.min(innerHeight * .3, innerWidth * .34), h = w * 86 / 59;
   const f = fx('flycard', '', 800); f.style.backgroundImage = `url(${cardImg(code, true)})`; foil(f, code, +cardEl.dataset.uid);
   Object.assign(f.style, { left: (innerWidth - w) / 2 + 'px', top: innerHeight * .46 - h / 2 + 'px', width: w + 'px', height: h + 'px' });
+  const vs = cardEl.classList.contains('vs') ? 180 : 0; // lato avversario: atterra girata verso di lui
   const dx = r.left + r.width / 2 - innerWidth / 2, dy = r.top + r.height / 2 - innerHeight * .46, sc = Math.max(r.width, r.height * 59 / 86) / w;
   cardEl.style.visibility = 'hidden';
-  f.animate([{ transform: 'none' }, { transform: `translate(${dx * .15}px, ${dy * .15 - 20}px) rotate(-8deg) scale(1.04)`, offset: .25 }, { transform: `translate(${dx}px, ${dy}px) rotate(0) scale(${sc})` }],
+  f.animate([{ transform: 'none' }, { transform: `translate(${dx * .15}px, ${dy * .15 - 20}px) rotate(-8deg) scale(1.04)`, offset: .25 }, { transform: `translate(${dx}px, ${dy}px) rotate(${vs}deg) scale(${sc})` }],
     { duration: 520, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'forwards' });
   setTimeout(() => {
     cardEl.style.visibility = ''; f.remove();

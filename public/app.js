@@ -3,7 +3,7 @@ import { play, toggleMute, isMuted } from './sound.js';
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
 import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck, loadDecks, shareReplay, betChallenge, checkBets } from './menus.js';
 import { replayDuel } from './shared/room.mjs';
-import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake } from './fx.js';
+import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake, setTurned, turned } from './fx.js';
 import * as MD from './mdfx.js';
 import { LocalGame } from './tutorial/runner.mjs';
 import { showProfile, setAvatar, avatarOf, forgetProfiles } from './profile.js';
@@ -291,6 +291,7 @@ function render() {
     const z = el('div', 'zone ' + cls); z.dataset.zone = key;
     if (c) {
       const e = cardEl(c, { field: true });
+      if (key.startsWith(op) || (c.loc === 'emz' && c.ctrl === op)) e.classList.add('vs'); // come con le carte vere: girata verso chi la controlla
       if (actsBy.has(c.uid)) e.classList.add('act');
       if (V.attack && V.attack.a === c.uid) e.classList.add('atkr');
       if (V.attack && V.attack.t === c.uid) e.classList.add('tgt');
@@ -307,7 +308,7 @@ function render() {
     const n = count !== undefined ? count : arr.length;
     if (n) {
       const top = faceArr && faceArr.length ? faceArr[faceArr.length - 1] : null;
-      z.append(top && top.code ? cardEl(top) : cardEl(null));
+      const e = top && top.code ? cardEl(top) : cardEl(null); if (key && key.startsWith(op)) e.classList.add('vs'); z.append(e);
       z.append(el('span', 'cnt', n));
     }
     if (arr && arr.length) z.onclick = () => openPile(title, arr);
@@ -883,7 +884,7 @@ function runFx() {
   const now = new Map();
   for (const e of document.querySelectorAll('#board .zone:not(.pile) .card[data-uid]')) {
     const uid = +e.dataset.uid, r = e.getBoundingClientRect(), z = e.parentElement.dataset.zone || '';
-    now.set(uid, { r, z, img: e.style.backgroundImage, back: e.classList.contains('back'), el: e });
+    now.set(uid, { r, z, img: e.style.backgroundImage, back: e.classList.contains('back'), vs: e.classList.contains('vs'), def: e.classList.contains('def'), el: e });
   }
   if (!first) {
     // cosa dice il registro di questo aggiornamento
@@ -903,7 +904,7 @@ function runFx() {
         else if (n.back) summonFx(n.el, 'set');
         else summonFx(n.el, nm && normal.has(nm) ? 'normal' : 'special');
       }
-      else if (p.z !== n.z) n.el.animate([{ transform: `translate(${p.r.left - n.r.left}px, ${p.r.top - n.r.top}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      else if (p.z !== n.z) n.el.animate([{ transform: `translate(${(p.r.left - n.r.left) * (n.vs ? -1 : 1)}px, ${(p.r.top - n.r.top) * (n.vs ? -1 : 1)}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
       else if (p.back && !n.back) { if (nm && activated.has(nm)) activateFx(n.el); else n.el.classList.add('anim-flip'); }
     }
     // carte che lasciano il campo: dove sono andate?
@@ -912,6 +913,7 @@ function runFx() {
     let anyDestroy = false;
     for (const [uid, p] of prevField) {
       if (now.has(uid)) continue;
+      setTurned(p.vs);
       const c = uidMap.get(uid), o = c ? c.owner : p.owner;
       const nm = c && c.code ? CARDS[c.code].name : null;
       const loc = c ? c.loc : null;
@@ -925,6 +927,7 @@ function runFx() {
       else if (destroyed.size && nm === null && !p.back) { destroyFx(p.r, p.img, p.back, null); anyDestroy = true; }
       else flyFx(p.r, p.img, p.back, o !== undefined ? pileRect(o + 'deck') : null);
     }
+    setTurned(false);
     if (anyDestroy && battle) screenShake(true);
     // carte nuove in mano
     for (const e of document.querySelectorAll('#myHand .card[data-uid]')) if (!prevHand.has(+e.dataset.uid)) e.classList.add('anim-draw');
@@ -932,7 +935,7 @@ function runFx() {
   // il mostro dall'Extra Deck può arrivare un aggiornamento dopo la sua scena (es. Fusione): lo si aspetta ancora un po'
   for (const [nm, k] of [...landing]) { const w = (landWait.get(nm) || 0) + 1; if (!EXTRA_SND[k] || w > 4) { landing.delete(nm); landWait.delete(nm); } else landWait.set(nm, w); }
   for (const nm of [...landWait.keys()]) if (!landing.has(nm)) landWait.delete(nm);
-  prevField = new Map([...now].map(([k, v]) => [k, { r: v.r, z: v.z, img: v.img, back: v.back, owner: v.el.dataset.owner !== undefined ? +v.el.dataset.owner : undefined }]));
+  prevField = new Map([...now].map(([k, v]) => [k, { r: v.r, z: v.z, img: v.img, back: v.back, vs: v.vs, owner: v.el.dataset.owner !== undefined ? +v.el.dataset.owner : undefined }]));
   prevHand = new Set([...document.querySelectorAll('#myHand .card[data-uid]')].map(e => +e.dataset.uid));
   // punti vita
   const lp = [V.players[0].lp, V.players[1].lp];
@@ -1024,7 +1027,7 @@ async function attackDash(at) {
   const e = atkEls(at); if (!e) return; const snd = atkPend, hit = HIT[snd] || .6, T = Math.min(1.1, Math.max(.6, hit)); atkPend = '';
   if (snd) play(snd, Math.max(0, T - hit), Math.max(0, hit - T));
   const [x1, y1] = midOf(e.ra), [x2, y2] = midOf(e.rt), dx = x2 - x1, dy = y2 - y1, def = e.a.classList.contains('def'), h = def ? e.ra.width : e.ra.height, w = h * 59 / 86;
-  const f = el('div', 'atkfly'); f.style.cssText = `left:${x1 - w / 2}px;top:${y1 - h / 2}px;width:${w}px;height:${h}px;background-image:${e.a.style.backgroundImage}`; document.body.append(f); e.a.style.visibility = 'hidden';
+  const f = el('div', 'atkfly'); f.style.cssText = `left:${x1 - w / 2}px;top:${y1 - h / 2}px;width:${w}px;height:${h}px;background-image:${e.a.style.backgroundImage}`; if (e.a.classList.contains('vs')) turned(f); document.body.append(f); e.a.style.visibility = 'hidden';
   const tilt = Math.max(-16, Math.min(16, dx / 25));
   f.animate([{ transform: 'none', easing: 'ease-out' }, { transform: `translate(${-dx * .1}px, ${-dy * .1}px) scale(1.35) rotate(${-tilt * .5}deg)`, offset: .5, easing: 'ease-in-out' }, { transform: `translate(${-dx * .13}px, ${-dy * .13}px) scale(1.4) rotate(${-tilt * .6}deg)`, offset: .72, easing: 'cubic-bezier(.7,0,1,.6)' }, { transform: `translate(${dx * .86}px, ${dy * .86}px) scale(1.2) rotate(${tilt}deg)` }], { duration: T * 1000, fill: 'forwards' });
   await sleep(T * 1000); fxEl('slash', '', x2, y2); const box = $('#atkShow'); if (box) box.remove();

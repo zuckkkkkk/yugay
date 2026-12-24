@@ -11,10 +11,14 @@ export function fx(cls, html, x, y, ttl = 2200) {
   layer().append(e); setTimeout(() => e.remove(), ttl); return e;
 }
 const center = r => [r.left + r.width / 2, r.top + r.height / 2];
+// carta del lato avversario: nelle animazioni resta girata verso di lui (l'immagine sta in un figlio ruotato, così gli spostamenti non si capovolgono)
+let turnedNow = false;
+export const setTurned = v => { turnedNow = !!v; };
+export function turned(e) { const i = el('div', 'turned'); i.style.backgroundImage = e.style.backgroundImage; e.style.backgroundImage = 'none'; e.append(i); return e; }
 function ghostCard(r, img, back, cls) {
   const g = fx('gcard ' + (cls || ''), '', r.left, r.top, 1600);
   g.style.width = r.width + 'px'; g.style.height = r.height + 'px';
-  if (back || !img) g.classList.add('back'); else g.style.backgroundImage = img;
+  if (back || !img) g.classList.add('back'); else { g.style.backgroundImage = img; if (turnedNow) turned(g); }
   return g;
 }
 // scia luminosa da un punto a un altro

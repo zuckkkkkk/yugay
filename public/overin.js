@@ -103,7 +103,7 @@ export function overLand(cardEl, code, kind, foil, fx) {
   const def = cardEl.classList.contains('def'), k = Math.max(r.width, r.height * 900 / 1312) / w * (def ? .8 : 1), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy, up = r.height * .85;
   const f = fx('flycard over', '', L + 260); f.style.backgroundImage = `url(${cardImg(code, true)})`; foil(f, code, +cardEl.dataset.uid);
   Object.assign(f.style, { left: cx - w / 2 + 'px', top: cy - h / 2 + 'px', width: w + 'px', height: h + 'px' });
-  const T = (x, y, s, a = 0, b = 0, c = 0) => `translate(${x}px, ${y}px) perspective(700px) rotateX(${a}deg) rotateY(${b}deg) rotateZ(${c}deg) scale(${s})`, d = def ? 90 : 0;
+  const T = (x, y, s, a = 0, b = 0, c = 0) => `translate(${x}px, ${y}px) perspective(700px) rotateX(${a}deg) rotateY(${b}deg) rotateZ(${c}deg) scale(${s})`, d = (def ? 90 : 0) + (cardEl.classList.contains('vs') ? 180 : 0); // sul lato avversario è girata verso di lui
   cardEl.style.visibility = 'hidden';
   f.animate([
     { transform: T(0, 0, .82), filter: 'brightness(2.6)', offset: 0, easing: 'ease-out' }, { transform: T(0, 0, .96, 4, -5), filter: 'none', offset: .27, easing: 'cubic-bezier(.5,0,.3,1)' },
