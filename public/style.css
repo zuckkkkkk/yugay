@@ -7,6 +7,8 @@
 /* il colore pieno serve a Safari: lo usa per le fasce sopra e sotto la pagina (senza, restano bianche) */
 html { color-scheme: dark; background-color: #0a0f28; }
 html, body { margin: 0; height: 100%; background: #0a0f28 radial-gradient(ellipse at 50% 40%, #1d2a6b 0%, var(--bg) 70%); color: var(--txt); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; touch-action: manipulation; }
+/* app aperta dalla schermata Home su iPhone: iOS lascia in basso una fascia vuota alta quanto la barra dell'orologio */
+@media (display-mode: standalone) { html { min-height: calc(100% + env(safe-area-inset-top)); } .screen { min-height: 100vh; } }
 button { font: inherit; }
 .hidden { display: none !important; }
 .screen { position: fixed; inset: 0; background-color: #0a0f28; display: flex; flex-direction: column; }
@@ -117,13 +119,14 @@ input { background: #0b102a; color: var(--txt); border: 1px solid var(--line); b
 .pick-grid .pc .zoom { font-size: 11px; color: var(--blue); }
 .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
 #promptPeek { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 60px); left: 50%; transform: translateX(-50%); z-index: 15; box-shadow: 0 6px 20px #000a; }
-#logPanel { position: fixed; right: 0; top: 0; bottom: 0; width: min(92vw, 380px); background: var(--bg2); border-left: 1px solid var(--line); z-index: 30; display: flex; flex-direction: column; }
+#logPanel { position: fixed; right: 0; top: 0; bottom: 0; width: min(92vw, 380px); background: var(--bg2); border-left: 1px solid var(--line); z-index: 42; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0; }
+#logClose { min-width: 44px; min-height: 40px; font-size: 17px; }
 .loghead { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); font-weight: 700; }
 #logList { flex: 1; overflow: auto; padding: 8px 12px; font-size: .8em; line-height: 1.45; }
 #logList div { border-bottom: 1px solid #ffffff0d; padding: 2px 0; }
 #logList .tl { color: var(--gold); font-weight: 700; margin-top: 6px; }
 #logList .ph { color: var(--blue); padding: 0; font-size: 1em; }
-#toast { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); background: #000e; border: 1px solid var(--gold); border-radius: 12px; padding: 8px 14px; z-index: 40; font-size: .9em; max-width: 90vw; text-align: center; }
+#toast { position: fixed; top: calc(env(safe-area-inset-top) + 64px); left: 50%; transform: translateX(-50%); background: #000e; border: 1px solid var(--gold); border-radius: 12px; padding: 8px 14px; z-index: 40; font-size: .9em; max-width: 90vw; text-align: center; }
 #reveal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 35; background: #000d; border: 1px solid var(--gold); border-radius: 14px; padding: 12px; text-align: center; pointer-events: none; }
 #reveal .cards { display: flex; gap: 8px; justify-content: center; margin-top: 6px; }
 #reveal .card { width: 110px; height: 160px; }

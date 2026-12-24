@@ -46,7 +46,7 @@ window.__answer = a => { if (framesBusy()) return false; answer(a); return true;
 
 // ---------------- schermate ----------------
 const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'shop', 'profilo', 'game'];
-function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
+function show(id) { $('#logPanel').classList.add('hidden'); for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
 function logout() { resetWallet(); forgetProfiles(); S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
 function closeWs() { clearCampo(); $('#betRoom').classList.add('hidden'); if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
 let backTo = '#/duel';
@@ -100,6 +100,8 @@ $('#home3d').onclick = () => { const on = !document.body.classList.contains('d3'
 $('#sndBtn').onclick = sndToggle; $('#homeSnd').onclick = sndToggle;
 $('#sndBtn').textContent = isMuted() ? '🔇' : '🔊'; $('#homeSnd span').textContent = isMuted() ? '🔇' : '🔊';
 $('#logClose').onclick = () => $('#logPanel').classList.add('hidden');
+// il registro si chiude anche toccando fuori
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#logPanel, #logBtn')) $('#logPanel').classList.add('hidden'); }, true);
 $('#promptPeek').onclick = () => { peek = false; renderPrompt(); };
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') $('#sheet').classList.add('hidden'); };
 // uscita dalla partita: a duello finito la stanza si chiude quando escono tutti
