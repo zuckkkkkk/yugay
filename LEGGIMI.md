@@ -6,7 +6,7 @@ Si apre dal browser su PC, Android e iPhone e si può "installare" sulla scherma
 ## Novità in arrivo (dopo la v2.8)
 - **Orizzontale sul telefono:** campo a tutta altezza, mani sui bordi, LP negli angoli e pulsanti ai lati, con le proporzioni di Master Duel mobile.
 - **Profilo e album** (`public/profile.js`): toccando il profilo in home si scelgono immagine, sfondo e frase (salvati nell'account; l'immagine si vede anche nei duelli). Un album per archetipo (non per le staple): una carta è completa nella sua rarità più alta.
-- **Carte Terreno in 3D** (`public/campo3d.js`, prova con la Zona Demilitarizzata): pezzi dell'illustrazione attorno al campo. Ritagli: `strumenti/build_campo.py`.
+- **Carte Terreno in 3D** (`public/campo3d.js`, prova con la Zona Demilitarizzata): pezzi dell'illustrazione attorno al campo. Con un solo terreno in gioco vale per tutto il campo, con due ogni metà ha l'estetica del suo giocatore. Ritagli: `strumenti/build_campo.py`.
 - **Telefoni:** barra degli LP senza sovrapposizioni, tacca rispettata anche in orizzontale, niente fasce bianche in Safari, icona e schermo intero con «Aggiungi alla schermata Home».
 - **Esperienza e livelli** (`public/shared/level.mjs`): 10 EXP per ogni birra guadagnata con tutorial e vittorie (le poste dei Birre Match non contano, spendere non ne toglie). Per passare di livello servono 50, 75, 100, 125… EXP. Al primo accesso ogni account recupera l'esperienza delle birre già guadagnate (`pastBeers` in `server/store.mjs`).
 - **Mano dell'avversario** più grande su telefono e PC; sui telefoni in verticale crescono anche le file del campo e le mani lunghe si sovrappongono invece di uscire dallo schermo.

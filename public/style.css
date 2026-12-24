@@ -1340,7 +1340,11 @@ a.profile { color: inherit; text-decoration: none; cursor: pointer; transition: 
 .al-info { display: flex; gap: 16px; margin-bottom: 12px; } .al-big { width: min(38vw, 210px); flex: none; align-self: flex-start; } .al-info h3 { margin-top: 0; } .al-info ul { list-style: none; padding: 0; margin: 0; line-height: 1.7; }
 
 /* ===================== carte Terreno in 3D attorno al campo ===================== */
-#game .campo-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; background-size: cover; background-position: 50% 30%; opacity: .62; animation: cbIn 1.2s ease-out both; -webkit-mask-image: linear-gradient(180deg, #000 30%, #0008 75%, #0004); mask-image: linear-gradient(180deg, #000 30%, #0008 75%, #0004); }
+#game .campo-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; opacity: .62; animation: cbIn 1.2s ease-out both; }
+/* ogni metà ha il suo cielo: sfumano una nell'altra all'altezza della linea centrale */
+#game .campo-bg.op { -webkit-mask-image: linear-gradient(180deg, #000 34%, transparent 54%); mask-image: linear-gradient(180deg, #000 34%, transparent 54%); } #game .campo-bg.me { -webkit-mask-image: linear-gradient(180deg, transparent 38%, #000 58%, #0009 86%, #0005); mask-image: linear-gradient(180deg, transparent 38%, #000 58%, #0009 86%, #0005); }
+.campo-bg i { position: absolute; left: 0; right: 0; height: 60%; background-size: cover; background-position: 50% 30%; } .campo-bg.op i { top: 0; } .campo-bg.me i { bottom: 0; } .campo-bg.carta i { inset: 0; background-size: 134% auto; background-position: 50% 32%; filter: blur(16px); transform: scale(1.1); }
+.mat-t { position: absolute; left: 0; right: 0; height: 50%; pointer-events: none; opacity: .3; } .mat-t.op { top: 0; border-radius: 20px 20px 0 0; background: radial-gradient(ellipse 80% 90% at 50% 0, var(--ti), transparent); } .mat-t.me { bottom: 0; border-radius: 0 0 20px 20px; background: radial-gradient(ellipse 80% 90% at 50% 100%, var(--ti), transparent); }
 #board { position: relative; } @keyframes cbIn { from { opacity: 0; } }
 .campo-bg.via, .campo3d.via { transition: opacity .6s; opacity: 0 !important; animation: none !important; } body:not(.d3) .campo3d { display: none; }
 .campo3d { position: absolute; transform-style: preserve-3d; pointer-events: none; }
@@ -1355,3 +1359,4 @@ a.profile { color: inherit; text-decoration: none; cursor: pointer; transition: 
 @media (orientation: portrait) and (max-width: 899px) { .cp { left: var(--tx); top: var(--ty); } .cp.notel { display: none; } .cp img { height: calc(var(--th) * var(--cw)); } .cp .om { left: calc(var(--th) * var(--cw) * -.42); width: calc(var(--th) * var(--cw) * .84); } .luci { display: none; } }
 @media (prefers-reduced-motion: reduce) { .scint { display: none; } .cp.vento img, .cp.luce::after, .luci b { animation: none; } }
 @media (orientation: landscape) and (max-height: 559px) { .cp img { height: calc(var(--h) * var(--cw) * .74); } #game #status:not(:empty) { background: #0a0f28b8; border-radius: 6px; padding: 3px 6px; } }
+.campo3d.uno .cp.due { display: none; }
