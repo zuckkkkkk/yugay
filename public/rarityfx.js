@@ -82,7 +82,8 @@ vec2 specks(vec2 p, float cell, float prob, float rmin, float rmax) {
 vec4 ov(vec4 a, vec4 b) { return b + a * (1. - b.a); } // b sopra a (premoltiplicati)
 vec4 pm(vec3 c, float a) { a = sat(a); return vec4(c * a, a); }
 // sul soggetto overframe l'effetto dell'immagine continua anche fuori dalla finestra, più leggero dove c'è da leggere
-float onSubj(vec2 p) { return subj * mix(1., .22, max(bx(p, TO), bx(p, vec4(24., 24., 396., 72.)))); }
+// (uOv 2: la sagoma lascia già fuori le lettere del nome, quindi lì non serve)
+float onSubj(vec2 p) { return subj * mix(1., .22, max(bx(p, TO), uOv > 1.5 ? 0. : bx(p, vec4(24., 24., 396., 72.)))); }
 `;
 
 const SH = {};
@@ -511,7 +512,7 @@ function paint(jobs, area, now) {
   for (const j of jobs) {
     const S = j.over ? loadShape(j.over) : null, o = program(j.r, now), vy = glc.height - j.y - j.h; j.ok = !!o && vy >= 0 && (!S || !!S.img || S.bad); if (!j.ok) continue;
     g.viewport(j.x, vy, j.w, j.h); g.scissor(j.x, vy, j.w, j.h); g.useProgram(o.p); g.uniform1f(o.px, 421 / j.w); g.uniform1f(o.f, j.f);
-    const ov = !!(S && S.img); if (o.ov) g.uniform1f(o.ov, ov ? 1 : 0); if (ov) g.bindTexture(g.TEXTURE_2D, shapeTex(S)); else if (j.r === 'shr') g.bindTexture(g.TEXTURE_2D, shardTex()); g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    const ov = !!(S && S.img); if (o.ov) g.uniform1f(o.ov, ov ? j.over === '12' ? 2 : 1 : 0); if (ov) g.bindTexture(g.TEXTURE_2D, shapeTex(S)); else if (j.r === 'shr') g.bindTexture(g.TEXTURE_2D, shardTex()); g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
   }
   for (const j of jobs) for (const c of j.to) {
     if (!j.ok) { c._idle = false; continue; }

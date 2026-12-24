@@ -4,6 +4,7 @@ Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle ca
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
 
 ## Novità in arrivo (dopo la v2.9)
+- Zona Demilitarizzata: nuova overframe, con le torri dietro al nome e a "Spell Card" e tavolo e sedie che escono dalla cornice.
 - **Starlight:** griglia sull'immagine molto più leggera (costante `GRIGLIA` in `public/rarityfx.js`, 0 = senza).
 
 ## Novità della v2.9

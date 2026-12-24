@@ -71,7 +71,7 @@ export function baseFor(code, r, big) {
   const { kind, level, sub } = CARDS[code] || {};
   const p = new Promise(res => {
     const done = b => { const u = b ? URL.createObjectURL(b) : null; if (u) cache.set(key, u); waiting.delete(key); res(u); };
-    queue.push({ id: ++serial, url: abs(cardImg(code, true)), d: { kind, level, sub, over: overOf(code, r) && { img: abs(`img/over/${code}.webp`), mask: abs(`img/over/${code}-m.webp`) } }, r, big: !!big, done });
+    queue.push({ id: ++serial, url: abs(cardImg(code, true)), d: { kind, level, sub, over: overOf(code, r) && { img: abs(`img/over/${code}.webp`), mask: abs(`img/over/${code}-m.webp`), nome: code === '12' && r === 'cr' } }, r, big: !!big, done });
   });
   waiting.set(key, p); pump(); return p;
 }

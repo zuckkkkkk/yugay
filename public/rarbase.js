@@ -118,7 +118,8 @@ export async function makeBase(url, d, r, big) {
     const [oi, mi] = await Promise.all([open(d.over.img), open(d.over.mask)]), H = 240, m = sheet(BW, H), q = m.getContext('2d', { willReadFrequently: true });
     q.drawImage(mi, 0, 0, BW, BH); const M = q.getImageData(0, 0, BW, H).data, N = g.getImageData(0, 0, BW, H).data; g.drawImage(oi, 0, 0, BW, BH); oi.close(); mi.close();
     // se il soggetto copre un pezzo del nome (la lampadina di Mirco), il nome resta com'è: metà colorato sarebbe brutto
-    let cov = 0; for (let x = 70; x < 740; x++) if (M[(104 * BW + x) * 4 + 1] > 128) cov++; const nm = cov < 40;
+    // (d.over.nome: la sagoma lascia fuori le lettere, quindi il nome si colora tutto anche col soggetto dietro; nella Overframe no, il rosso scuro sulle torri non si legge)
+    let cov = 0; for (let x = 70; x < 740; x++) if (M[(104 * BW + x) * 4 + 1] > 128) cov++; const nm = d.over.nome || cov < 40;
     const id = g.getImageData(0, 0, BW, H), D = id.data, inside = (x, y) => (nm && x >= 62 && x < 750 && y >= 63 && y < 142) || (x >= 752 && x < 838 && y >= 62 && y < 148) || (y >= 160 && y < 220 && x >= 62 && x < 838);
     for (let y = 62; y < 220; y++) for (let x = 62; x < 838; x++) if (inside(x, y)) { const i = (y * BW + x) * 4, a = 1 - M[i + 1] / 255; for (let k = 0; k < 3; k++) D[i + k] += (N[i + k] - D[i + k]) * a; }
     g.putImageData(id, 0, 0);
