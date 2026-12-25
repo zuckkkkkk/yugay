@@ -47,7 +47,7 @@
 #scena { transition: filter .12s linear; } #game.sfocato #scena { filter: blur(calc(4.6 * var(--q))) brightness(.80) saturate(.94); transition: filter .62s linear; }
 /* la scritta: contorno, lettere bianche col filo rosa e celeste, luce */
 .fine-t { left: 0; top: 0; width: 0; height: 0; z-index: 7; --al: #d8fff8; } .fine-t div { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; } .fine-t svg { position: absolute; overflow: visible; fill: none; stroke-linejoin: round; }
-.fine-t .f { stroke: #fbfffe; stroke-width: 4.6; fill: #ffffff0f; filter: none; }
+.fine-t .f0 { stroke: #e9fffb; stroke-opacity: .30; stroke-width: 16; } .fine-t .f { stroke: #fbfffe; stroke-width: 6.2; fill: #ffffff0f; filter: none; }
 .fine-t .al svg { filter: blur(11px); } .fine-t .g1 { stroke: var(--al); stroke-opacity: .30; stroke-width: 76; } .fine-t .g2 { stroke: var(--al); stroke-opacity: .72; stroke-width: 34; }
 .fine-t .r { stroke: #ff6a7e; stroke-opacity: .42; stroke-width: 13; translate: -3px -2.5px; } .fine-t .z { stroke: #6cead9; stroke-opacity: .55; stroke-width: 13; translate: 3px 3px; } .fine-t .b { fill: #fff; stroke: #fff; stroke-width: 7; }
 .fine-t .i1 { fill: #fbfafb; stroke: #ffd9de; stroke-width: 30; translate: -1.2px -1.8px; } .fine-t .i2 { stroke: #d9f6f1; stroke-width: 30; translate: 1.6px 1.2px; } .fine-t .i3 { stroke: #fff; stroke-width: 25; }

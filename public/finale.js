@@ -39,18 +39,19 @@ const LAMPO = [
 ];
 const TINTE = { vince: c => [c[0], c[1] * .96, c[2] * .82], perde: c => [c[0] * .42 + c[2] * .1, c[1] * .52 + .06, c[2] * .62 + .42] };
 function lampo(t0, tinta) {
-  const Y0 = -OY / U, f = TINTE[tinta] || (c => c), L = LAMPO.map(l => [l[0] - 960, l[1] - 540, l[2], l[3], l[4] * Math.PI / 180, f(l[5]), l[6], l[7], l[8]]), forza = tinta === 'perde' ? .8 : 1;
+  // sopra un'illustrazione chiara (carta Terreno attiva) le macchie si attenuano, se no coprono la scritta
+  const chiaro = document.querySelector('.cornici.si') ? .55 : 1, Y0 = -OY / U, f = TINTE[tinta] || (c => c), L = LAMPO.map(l => [l[0] - 960, l[1] - 540, l[2], l[3], l[4] * Math.PI / 180, f(l[5]), l[6] * (l[7] === AGO ? 1 : chiaro), l[7], l[8]]), forza = tinta === 'perde' ? .8 : 1;
   // sul telefono in verticale la scritta è larga quanto lo schermo: le luci si stringono con lei
   const k = cam.v ? Math.min(1, cam.W / cam.q / 1500) : 1;
   luci.push(X.fx(1.78, t => { const g = 1 + .035 * t, i = forza * (su(0, .03, t) * .9 + .1 * su(.03, .12, t)) * (1 - su(1.42, 1.76, t)) * (1 + .05 * Math.sin(t * 47)); for (const l of L) X.bo(0, Y0, 0, l[0] * g * k, l[1] * g * k, l[2] * g * k, l[3] * g * k, l[4], l[5], l[6] * i, l[7], l[8]); X.bo(0, Y0, 0, 0, 156, 1100, 4, 0, [1, 1, 1], i * .5, AGO, B); X.bo(0, Y0, 0, 0, -150, 1100, 3.2, 0, [1, 1, 1], i * .3, AGO, B); }, t0 / 1000));
   // lampo bianco che riempie le lettere
-  luci.push(X.fx(1.12, t => { const a = su(0, .10, t) * (1 - su(.42, 1.10, t)), w = .80 + .24 * su(0, .3, t), c = f([1, 1, 1]); X.bo(0, Y0, 0, -55 * k, -12, 1120 * w * k, (400 - 130 * su(.12, .42, t)) * k, 0, tinta === 'perde' ? [.86, .92, 1] : [1, 1, 1], a * 3 * forza, 0, B); X.bo(0, Y0, 0, -20, 8, 1500 * w * k, 92 * k, 0, c, a * 2.2 * forza, 0, B); X.bo(0, Y0, 0, 40, 0, 1900 * k, 120 * k, 0, f([.35, .92, .90]), a * .5, 0, O); }, (t0 + 640) / 1000));
+  luci.push(X.fx(1.12, t => { const a = su(0, .10, t) * (1 - su(.42, 1.10, t)), w = .80 + .24 * su(0, .3, t), c = f([1, 1, 1]); X.bo(0, Y0, 0, -55 * k, -12, 1120 * w * k, (400 - 130 * su(.12, .42, t)) * k, 0, tinta === 'perde' ? [.86, .92, 1] : [1, 1, 1], a * 3 * forza * (chiaro < 1 ? .6 : 1), 0, B); X.bo(0, Y0, 0, -20, 8, 1500 * w * k, 92 * k, 0, c, a * 2.2 * forza, 0, B); X.bo(0, Y0, 0, 40, 0, 1900 * k, 120 * k, 0, f([.35, .92, .90]), a * .5, 0, O); }, (t0 + 640) / 1000));
 }
 
 // ---------------- la scritta ----------------
 const ALTE = 423, H1 = 240 / ALTE; // altezza finale: 240 px
 function scritta(t, tinta, t0, subito) {
-  const c = $('#palco .c'), p = parola(t, ['f']), q = parola(t, ['r', 'z', 'b']), k = Math.min(1, cam.W * .95 / cam.q / ((p.w + 75) * H1)), e = el('div', 'fine-t ' + tinta, `<div class="fi">${p.svg}</div><div class="pi"><div class="al">${parola(t, ['g1', 'g2']).svg}</div>${q.svg}<div class="in">${parola(t, ['m', 'i1', 'i2', 'i3']).svg}</div><div class="lu">${parola(t, ['l1', 'l2']).svg}</div></div>`);
+  const c = $('#palco .c'), p = parola(t, ['f0', 'f']), q = parola(t, ['r', 'z', 'b']), k = Math.min(1, cam.W * .95 / cam.q / ((p.w + 75) * H1)), e = el('div', 'fine-t ' + tinta, `<div class="fi">${p.svg}</div><div class="pi"><div class="al">${parola(t, ['g1', 'g2']).svg}</div>${q.svg}<div class="in">${parola(t, ['m', 'i1', 'i2', 'i3']).svg}</div><div class="lu">${parola(t, ['l1', 'l2']).svg}</div></div>`);
   // il filo rosa e celeste dentro le lettere: tracciati ritagliati dalla sagoma stessa
   const s = e.querySelector('.in svg'), m = s.querySelector('.m'), id = 'sag' + (Math.random() * 1e6 | 0); s.insertAdjacentHTML('afterbegin', `<clipPath id="${id}"><path transform="${m.getAttribute('transform')}" clip-rule="evenodd" d="${m.getAttribute('d')}"/></clipPath>`); m.remove(); const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('clip-path', `url(#${id})`); g.append(...s.querySelectorAll('path[class]')); s.append(g);
   c.append(e); const [fi, pi] = e.children, S = h => `scale(${(h / ALTE * k).toFixed(4)})`; if (subito) { fi.remove(); pi.querySelector('.lu').remove(); pi.style.transform = S(240); return e; }

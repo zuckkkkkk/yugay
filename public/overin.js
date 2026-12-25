@@ -10,7 +10,7 @@ import { wait } from './scene.js';
 
 export const isOver = (code, r) => !!(r && RAR[r] && RAR[r].over && OVER.includes(code) && (CARDS[code] || {}).kind === 'monster');
 const COL = { fusion: '#c45cff', link: '#4ac8ff', synchro: '#3cffd2', xyz: '#ffd23a', normal: '#ffb84a' };
-export const TIME = { flutter: 260, cut: 1560, fade: 170 }; // millisecondi, misurati sul video
+export const TIME = { flutter: 260, cut: 1560, fade: 170, cutBreve: 1440, fadeBreve: 130 }; // millisecondi, misurati sui video (breve = dentro un'evocazione dall'Extra Deck)
 
 // immagini pronte prima che servano: sagoma, carta grande e carta piccola già ricolorate
 const ready = new Map();
@@ -91,8 +91,8 @@ export async function cutIn({ code, r, kind, mount, wait, play, breve }) { // br
   requestAnimationFrame(step);
   try {
     sc.classList.add('a'); await wait(breve ? 30 : TIME.flutter);
-    if (play) play(); sc.classList.add('b'); await wait(TIME.cut);
-    sc.classList.add('c'); await wait(TIME.fade);
+    if (play) play(); sc.classList.add('b'); await wait(breve ? TIME.cutBreve : TIME.cut);
+    sc.classList.add('c'); await wait(breve ? TIME.fadeBreve : TIME.fade);
   } finally { done = true; if (!sc.classList.contains('c')) sc.remove(); else setTimeout(() => sc.remove(), 60); }
 }
 
