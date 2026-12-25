@@ -1,4 +1,5 @@
-# Catena d'acciaio per le scene CHAIN / RESOLVE (fondo trasparente): python catena.py dritta|angolo out.png [scala] [campioni]
+# Catena d'acciaio per le scene CHAIN / RESOLVE e per il numero sulla carta (fondo trasparente):
+# python catena.py dritta|angolo|anello|fascio out.png [scala] [campioni]
 import bpy, sys, math, random
 from mathutils import Vector, Matrix
 cosa, out = sys.argv[1], sys.argv[2]; scala = float(sys.argv[3]) if len(sys.argv) > 3 else 1; camp = int(sys.argv[4]) if len(sys.argv) > 4 else 64
@@ -40,6 +41,23 @@ def lungo(P, passo=.72, gira=0, scossa=.0):
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); S.collection.objects.link(cam); S.camera = cam; cam.location = (0, 0, 20); cam.data.type = 'ORTHO'
 if cosa == 'dritta':
     lungo([Vector((x * .1 - 8, .05 * math.sin(x * .13), 0)) for x in range(161)], gira=.35); cam.data.ortho_scale = 14.4; S.render.resolution_x, S.render.resolution_y = 1440, 110
+elif cosa == 'anello':
+    # otto maglie di piatto e otto di taglio in cerchio, attorno al numero della catena
+    G = anello(1.0, .46, .082); G.materials.append(mat); R0 = 16 * .672 / (2 * math.pi)
+    for i in range(16):
+        a = math.pi / 2 - i * math.pi / 8; o = bpy.data.objects.new('m', G); giro = random.uniform(-.12, .12) if i % 2 == 0 else (1.02 if i % 4 == 1 else -1.02) + random.uniform(-.1, .1)
+        o.matrix_world = Matrix.Translation(Vector((R0 * math.cos(a), R0 * math.sin(a), 0))) @ Matrix.Rotation(a + math.pi / 2, 4, 'Z') @ Matrix.Rotation(giro, 4, 'X'); S.collection.objects.link(o)
+    cam.data.ortho_scale = 2 * (R0 + .25); S.render.resolution_x = S.render.resolution_y = 240
+elif cosa == 'fascio':
+    # tre giri di catena che stringono l'angolo in alto a sinistra di una carta (punti presi in pixel, 35 px = una maglia)
+    M = anello(1.0, .6, .11); M.materials.append(mat)
+    for q, z, g in (((176, 172), (186, 132), (222, 90)), 0, .4), (((160, 214), (196, 184), (232, 142), (270, 86)), .3, 1.1), (((166, 256), (198, 232), (244, 172), (316, 98)), .6, .2):
+        L = [Vector(((x - 243) / 35, (173 - y) / 35, z)) for x, y in q]; P = []
+        for k in range(len(L) - 1):
+            a, b, c, d = L[max(0, k - 1)], L[k], L[k + 1], L[min(len(L) - 1, k + 2)]
+            for u in range(20): t = u / 20; P.append(.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+        P.append(L[-1]); lungo(P, passo=.68, gira=g, scossa=.02)
+    cam.data.ortho_scale = 6.0; S.render.resolution_x = S.render.resolution_y = 240
 else:
     # due giri di catena attorno a un angolo: due archi vicini, un po' irregolari
     for R0, a0, a1, z in ((2.25, 58, 214, 0), (3.05, 66, 206, .25)):

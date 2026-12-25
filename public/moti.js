@@ -5,6 +5,7 @@ import { $, el } from './util.js';
 import { cam, U, OY, posto, project, unproject } from './campo.js';
 import * as X from './vfx.js';
 import { arrivo } from './evoca.js';
+import { ARRIVO } from './atterra.js';
 
 let cartaDi = null, vel = 1, timer = [], infoDi = null;
 export const usa = (carta, info) => { cartaDi = carta; infoDi = info; };
@@ -12,8 +13,8 @@ export const setPasso = v => { vel = Math.max(.25, v); X.setVel(vel); };
 export const dopo = (ms, f) => { if (ms <= 0) { f(); return; } const id = setTimeout(() => { timer = timer.filter(x => x !== id); f(); }, ms / vel); timer.push(id); };
 export const passo = () => vel;
 const strato = () => $('#voli .piano');
-// si ferma tutto: le carte in volo spariscono e quelle vere tornano visibili
-export function ferma() { timer.forEach(clearTimeout); timer = []; const s = strato(); if (s) s.innerHTML = ''; X.pulisci(); $('#buio').style.opacity = ''; for (const e of document.querySelectorAll('.vuota-ora')) e.classList.remove('vuota-ora'); for (const e of document.querySelectorAll('.hand .card.via-ora')) e.classList.remove('via-ora'); for (const e of document.querySelectorAll('.zi.dopo')) e.classList.remove('dopo'); }
+// si ferma tutto: le carte in volo spariscono e quelle vere tornano visibili. Le luci già accese finiscono da sole, tranne quando si salta altrove (luci = true)
+export function ferma(luci = true) { timer.forEach(clearTimeout); timer = []; const s = strato(); if (s) s.innerHTML = ''; if (luci) X.pulisci(); $('#buio').style.opacity = ''; for (const e of document.querySelectorAll('.vuota-ora')) e.classList.remove('vuota-ora'); for (const e of document.querySelectorAll('.hand .card.via-ora')) e.classList.remove('via-ora'); for (const e of document.querySelectorAll('.zi.dopo')) e.classList.remove('dopo'); }
 
 // ---------------- dove stanno le carte ----------------
 export function foto(V) {
@@ -71,7 +72,8 @@ export class Volo {
   }
   // velo di luce sulla carta: colore e tappe [[ms, opacità]...]
   vela(col, L, rit = 0) { this.l.style.background = col; const D = L[L.length - 1][0]; this.l.animate(L.map(([t, o]) => ({ offset: t / D, opacity: o })), { duration: D / vel, delay: rit / vel, fill: 'both' }); }
-  alone(cls) { this.e.classList.add(cls); }
+  // cornice di luce che lampeggia attorno alla carta prima che il buco la risucchi
+  cornice(col, rit = 0) { const f = el('div', 'co ' + col); this.e.append(f); f.animate([{ opacity: 0 }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .55 }, { opacity: 0 }], { duration: 210 / vel, delay: rit / vel, fill: 'both' }); }
   via() { this.e.remove(); this.o.remove(); }
 }
 const SU = 'cubic-bezier(.16, .84, .36, 1)', GIU = 'cubic-bezier(.7, 0, 1, .55)', LISCIO = 'cubic-bezier(.45, 0, .4, 1)';
@@ -109,36 +111,39 @@ function scendi(v, m, me, t0) {
   else if (da === 'hand') { T = mostro ? [0, 300, 600, 690] : [0, 270, 400, 490]; const gira = { ry: P.ry }; K = [{ t: T[1] * .55, X: (v.p.X * .35 + P.X * .65), Y: (v.p.Y * .35 + P.Y * .65), Z: alto * .85, rx: 0, rz: P.rz, s: P.s, mano: false, ...gira }, { t: T[1], ...sopra, e: 'linear' }, { t: T[2], ...sopra, e: GIU }, { t: T[3], ...P }]; }
   else if (da === 'gy' || da === 'ban') { T = [0, 350, 600, 690]; K = [{ t: 130, X: v.p.X, Y: v.p.Y, Z: 1.0, s: P.s, ry: v.p.ry + 60 }, { t: T[1], ...sopra, e: 'linear' }, { t: T[2], ...sopra, e: GIU }, { t: T[3], ...P }]; }
   else { T = [0, 380, 640, 730]; K = [{ t: 140, X: v.p.X, Y: v.p.Y, Z: 1.1, s: P.s }, { t: T[1], ...sopra, e: 'linear' }, { t: T[2], ...sopra, e: GIU }, { t: T[3], ...P }]; }
-  if (da === 'gy' || da === 'ban') { const b = posaPila(m.da.k, me); dopo(t0, () => X.vortice(b.X, b.Y, b.r, { c: da === 'gy' ? X.COL.ciano : X.COL.viola, dur: .7 })); }
+  if (da === 'gy' || da === 'ban') { const b = posaPila(m.da.k, me); dopo(t0, () => da === 'gy' ? X.vortice(b.X, b.Y, b.r, { dur: .7, spettro: 0 }) : X.gorgo(b.X, b.Y, b.r, { dur: .8 })); }
   v.vola(K, t0); const g = t0 + T[3];
   dopo(g, () => { mostra(m.a.k); v.via(); atterra(m, P, me, mostro); }); return g;
 }
-const LUCI = { xyz: [X.COL.oro, [1, .85, .3], 9], fusion: [X.COL.viola, X.COL.arancio, 7], synchro: [X.COL.ciano, X.COL.verde, 12], link: [[.2, .5, 1], [.3, .8, 1], 8] };
+// carte sulle altre zone: posto e lati sul piano
+const accanto = (k, me) => [...document.querySelectorAll('#board .piano > .zone[data-zone]')].filter(z => z.dataset.zone !== k && !z.classList.contains('vuota-ora')).flatMap(z => { const c = z.querySelector('.card'); if (!c) return []; const p = posto(z.dataset.zone, me), s = c.classList.contains('def'); return [{ x: p.x, y: p.y, w: s ? cam.g.mh : cam.g.mw, h: s ? cam.g.mw : cam.g.mh }]; });
 function atterra(m, P, me, mostro) {
   const w = P.s * cam.g.mw, h = P.s * cam.g.mh, rot = P.def ? Math.PI / 2 : 0;
   if (!mostro || !m.c.faceup) { X.fumo(P.X, P.Y, { w: P.def ? h : w, h: P.def ? w : h, a: mostro ? .30 : .36 }); if (mostro) scossa(5, 200); return; }
-  const L = LUCI[m.scena]; X.impatto(P.X, P.Y, { w, h, rot, forza: m.scena ? 1.12 : m.k === 'ns' ? 1 : 1.02, ...(L ? { ca: L[0] } : {}) });
-  if (L) { X.cerchio(P.X, P.Y, { c: L[0], r: 1.75, n: L[2], dur: 1.5, a: .95 }); X.anello(P.X, P.Y, { r0: .4, r1: 2.3, th: .10, dur: .9, c: L[1], a: .7, fill: .5, rit: .06 }); }
+  (ARRIVO[m.scena] || ARRIVO.normale)(P.X, P.Y, w, h, rot, m.scena === 'fusion' ? accanto(m.a.k, me) : null);
   scossa(m.scena ? 22 : 16, 300); sbalza(P.X, P.Y, m.a.k, me, m.scena ? 1.2 : 1); dopo(350, () => insegna(m.a.k, P.def));
 }
 // ---------------- uscite ----------------
-function nelBuco(v, k, me, t0, daSopra) { // la carta è sopra il buco: diventa bianca e viene risucchiata
-  const b = posaPila(k, me), ban = k.endsWith('ban'); v.vela('#fff', [[0, 0], [90, .95], [150, 1]], t0); if (!daSopra) return t0;
-  dopo(t0 + 90, () => { X.vortice(b.X, b.Y, b.r, { c: ban ? X.COL.viola : X.COL.ciano, dur: 1 }); const z = document.querySelector(`#board [data-pile="${k}"]`); if (z) z.classList.add('pieno'); }); return t0;
+// La carta è ferma sopra il buco: la cornice si accende (azzurra per il Cimitero, viola per le bandite), poi la carta diventa bianca, si gira di taglio e viene risucchiata.
+// t0 = inizio del volo, ta = quando si accende la cornice, posa = dov'è la carta. Restituisce le ultime tappe: finiscono dopo GIUBUCO millesimi
+const GIUBUCO = 420, SOPRA = .45, gorghi = {}, ventaglio = (n = 0, N = 1, suo) => (suo ? -1 : 1) * ((N - 1) / 2 - n) * Math.min(.55, 1.5 / Math.max(1, N - 1)); // più carte insieme stanno affiancate sopra il buco
+function inghiotti(v, k, me, t0, ta, posa) {
+  const b = posaPila(k, me), ban = k.endsWith('ban'), s = Math.min(1, cam.g.sw / cam.g.mw), su = { X: b.X, Y: b.Y, rx: 0, mano: false }; v.cornice(ban ? 'viola' : 'ciano', t0 + ta); v.vela('#fff', [[0, 0], [70, .95], [120, 1]], t0 + ta + 290);
+  dopo(t0 + ta + 340, () => { const ora = performance.now(); if (ora - (gorghi[k] || -1e9) > 260 / vel) (ban ? X.gorgo : X.vortice)(b.X, b.Y, b.r); gorghi[k] = ora; const z = document.querySelector(`#board [data-pile="${k}"]`); if (z) z.classList.add('pieno'); });
+  return [{ t: ta + 290, ...posa, e: 'ease-in' }, { t: ta + 350, ...su, Z: .30, s: s * .9, e: 'linear' }, { t: ta + 390, ...su, Z: .18, s: s * .68, ry: 55, e: 'linear' }, { t: ta + GIUBUCO, ...su, Z: .06, s: s * .5, ry: 88 }];
 }
 function alBuco(v, m, me, t0) { // dal campo, dalla mano o da un altro buco verso Cimitero o bandite
-  const b = posaPila(m.a.k, me), da = m.da.t, s = Math.min(1, cam.g.sw / cam.g.mw), rz = op(me, +m.a.k[0]) ? 180 : 0, su = { X: b.X, Y: b.Y, Z: 1.5, rx: 0, rz, ry: 0, s, mano: false };
-  v.alone(m.a.t === 'ban' ? 'al-viola' : 'al-ciano'); let K;
-  if (da === 'hand') { const c = { X: v.p.X * .45, Y: op(me, m.da.p) ? 1.5 : -1.5, Z: 3.0, rx: -10, rz, ry: 0, s: 1.15, mano: false }; K = [{ t: 230, ...c, e: 'linear' }, { t: 470, ...c, e: LISCIO }, { t: 740, ...su, e: 'linear' }, { t: 800, ...su, e: 'ease-in' }, { t: 920, ...su, Z: .05, s: s * .42 }]; }
-  else if (da === 'deck') { const c = { X: b.X + (op(me, m.a.p) ? .9 : -.9) + (m.n || 0) * (op(me, m.a.p) ? .55 : -.55), Y: b.Y, Z: 1.7, rx: 0, rz, ry: 0, s: 1.05 }; K = [{ t: 260, ...c, e: 'linear' }, { t: 560, ...c, e: LISCIO }, { t: 730, ...su, e: 'linear' }, { t: 770, ...su, e: 'ease-in' }, { t: 890, ...su, Z: .05, s: s * .42 }]; }
-  else K = [{ t: 110, Z: 1.1, rx: 0, e: LISCIO }, { t: 400, ...su, e: 'linear' }, { t: 460, ...su, e: 'ease-in' }, { t: 580, ...su, Z: .05, s: s * .42 }];
-  const D = v.vola(K, t0); nelBuco(v, m.a.k, me, D - 160, true); dopo(D, () => v.via()); return D;
+  const b = posaPila(m.a.k, me), da = m.da.t, s = Math.min(1, cam.g.sw / cam.g.mw), rz = op(me, +m.a.k[0]) ? 180 : 0, su = { X: b.X, Y: b.Y, Z: SOPRA, rx: 0, rz, ry: 0, s, mano: false }; let K, ta, posa = su;
+  if (da === 'hand') { const c = { X: v.p.X * .45, Y: op(me, m.da.p) ? 1.5 : -1.5, Z: 3.0, rx: -10, rz, ry: 0, s: 1.15, mano: false }; ta = 700; K = [{ t: 230, ...c, e: 'linear' }, { t: 430, ...c, e: LISCIO }, { t: 660, ...su, e: 'linear' }]; }
+  else if (da === 'deck') { ta = 410; posa = { ...su, X: b.X + ventaglio(m.n, m.N, op(me, m.a.p)), Z: SOPRA + (m.n || 0) * .02 }; K = [{ t: 260, ...posa, e: 'linear' }]; }
+  else { ta = 380; K = [{ t: 110, X: v.p.X * .72 + b.X * .28, Y: v.p.Y * .72 + b.Y * .28, Z: 1, rx: 0, s: v.p.s || s, e: 'linear' }, { t: 230, X: v.p.X * .16 + b.X * .84, Y: v.p.Y * .16 + b.Y * .84, Z: .85, rz: rz + 5, s, e: 'ease-out' }, { t: 310, ...su, e: 'linear' }]; }
+  const D = v.vola([...K, ...inghiotti(v, m.a.k, me, t0, ta, posa)], t0); dopo(D, () => v.via()); return D;
 }
 function distrutta(v, m, me, t0) {
-  const P = v.p, b = posaPila(m.a.k, me), rz = op(me, +m.a.k[0]) ? 180 : 0, s = Math.min(1, cam.g.sw / cam.g.mw), ban = m.a.t === 'ban', c = ban ? X.COL.viola : X.COL.ciano;
+  const P = v.p, b = posaPila(m.a.k, me), rz = op(me, +m.a.k[0]) ? 180 : 0, s = Math.min(1, cam.g.sw / cam.g.mw), ban = m.a.t === 'ban', c = ban ? X.COL.viola : X.COL.ciano, posa = { X: b.X, Y: b.Y, Z: SOPRA, rz, ry: 0, s };
   dopo(t0, () => { X.scoppio(P.X, P.Y, { c }); X.cometa([P.X, P.Y, .3], [b.X, b.Y, .2], { rit: .1, dur: .36, c }); v.e.animate([{ opacity: 1, filter: 'brightness(4)' }, { opacity: 0 }], { duration: 90 / vel, fill: 'forwards' }); v.o.style.display = 'none'; });
-  const w = new Volo(m.c, { X: b.X, Y: b.Y, Z: 1.4, rz, ry: 0, s }); w.e.style.opacity = 0; w.e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 80 / vel, delay: (t0 + 480) / vel, fill: 'both' });
-  const D = w.vola([{ t: 200, Z: 1.5, e: 'linear' }, { t: 260, e: 'ease-in' }, { t: 380, Z: .05, s: s * .42 }], t0 + 480); nelBuco(w, m.a.k, me, D - 160, true); dopo(D, () => { v.via(); w.via(); }); return D;
+  const w = new Volo(m.c, posa); w.e.style.opacity = 0; w.e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 50 / vel, delay: (t0 + 430) / vel, fill: 'both' });
+  const D = w.vola(inghiotti(w, m.a.k, me, t0 + 430, 0, posa), t0 + 430); dopo(D, () => { v.via(); w.via(); }); return D;
 }
 // verso la mano: si ferma ingrandita sopra il suo posto, poi scende. L'avversario la prende di dorso
 function inMano(v, m, me, t0, n = 0) {
@@ -191,7 +196,7 @@ export function muovi(A, V, ctx) {
   // pescate dell'avversario: si vede solo il dorso
   for (const p of [0, 1]) if (p !== me || !Array.isArray(V.players[p].hand)) for (let i = 0; i < dH[p] && i < 8; i++) L.push({ uid: 0, c: null, ca: null, da: { t: 'deck', k: p + 'deck', p }, a: { t: 'hand', k: p + 'hand', p } });
   for (let i = L.length - 1; i >= 0; i--) if (gia.has(L[i].uid)) L.splice(i, 1);
-  if (!L.length) return { fine: 0, arrivi: new Map(), tempi: {} };
+  if (!L.length) return { fine: 0, arrivi: new Map(), tempi: {}, parte: new Map(), atterra: 0 };
   // partenza di ogni carta
   const sue = [...(ctx.mani ? ctx.mani.sue : [])].reverse(); let nSue = 0;
   const partenza = m => {
@@ -205,19 +210,22 @@ export function muovi(A, V, ctx) {
   for (const m of L) { m.scena = ctx.scene && ctx.scene.get(m.uid); const nm = ctx.nome(m.c || {}); m.k = nm && ctx.normali.has(nm) ? 'ns' : 'ss'; m.rotta = nm && ctx.distrutte.has(nm);
     if (m.a.t === 'z') (m.da.t === 'z' ? cmb : arr).push(m); else if (m.a.t === 'gy' || m.a.t === 'ban') usc.push(m); else if (m.a.t === 'hand') man.push(m); else if (m.a.t === 'deck' || m.a.t === 'extra') dk.push(m); else if (m.da.t === 'z') usc.push(m); }
   const arrivi = new Map(), tempi = {}, segna = (k, t) => { if (tempi[k] === undefined) tempi[k] = t; }; let fine = 0, t = 0, i = 0; const F = x => { fine = Math.max(fine, x); };
+  // la Magia o Trappola appena risolta va al Cimitero per ultima, quando il suo effetto ha finito
+  const parte = new Map(), tardi = usc.filter(m => ctx.risolte && ctx.risolte.has(m.uid) && m.da.t === 'z' && /^\ds/.test(m.da.k) && !m.rotta && m.a.t !== 'nulla'); for (const m of tardi) usc.splice(usc.indexOf(m), 1);
   // chi lascia il campo resta visibile finché non tocca a lui
-  for (const m of [...usc, ...dk]) { m.v = new Volo(m.c, partenza(m)); }
-  for (const m of usc) { const t0 = i++ * (m.rotta ? 100 : 90);
+  for (const m of [...usc, ...dk, ...tardi]) { m.v = new Volo(m.c, partenza(m)); }
+  for (const m of usc) { const t0 = i++ * (m.rotta ? 100 : m.da.t === 'deck' ? 45 : 90); if (m.da.t === 'deck') { const G = usc.filter(x => x.da.t === 'deck' && x.a.k === m.a.k); m.n = G.indexOf(m); m.N = G.length; }
     if (m.a.t === 'nulla') { const P = m.v.p; dopo(t0, () => { X.scintille(P.X, P.Y, .2, { num: 26, c: X.COL.bianco, v: 2, g: 0 }); m.v.e.animate([{ opacity: 1, filter: 'brightness(3)' }, { opacity: 0 }], { duration: 260 / vel, fill: 'forwards' }).onfinish = () => m.v.via(); }); F(t0 + 300); continue; }
-    if (m.da.t === 'deck') m.n = i - 1; const rotta = m.rotta && m.da.t === 'z', D = rotta ? distrutta(m.v, m, me, t0) : alBuco(m.v, m, me, t0); segna(rotta ? 'rotta' : m.a.t === 'ban' ? 'ban' : m.da.t === 'hand' ? 'scarto' : 'gy', rotta ? Math.max(0, t0 - 120) : t0); arrivi.set(m.uid, D); F(D); }
+    const rotta = m.rotta && m.da.t === 'z', D = rotta ? distrutta(m.v, m, me, t0) : alBuco(m.v, m, me, t0); segna(rotta ? 'rotta' : m.a.t === 'ban' ? 'ban' : m.da.t === 'hand' ? 'scarto' : 'gy', rotta ? Math.max(0, t0 - 120) : t0); arrivi.set(m.uid, D); F(D); }
   i = 0; for (const m of dk) { const t0 = (usc.length ? 250 : 0) + i++ * 90; m.q = ora[m.a.t][m.a.p]; segna('deck', t0); F(nelDeck(m.v, m, me, t0)); }
-  if (usc.length && arr.length) t = Math.max(0, usc.some(m => m.rotta) ? fine - 250 : 260 + 90 * (usc.length - 1));
+  if (usc.length && arr.length && !arr.some(m => m.scena)) t = Math.max(0, usc.some(m => m.rotta) ? fine - 250 : 260 + 90 * (usc.length - 1));
   i = 0; for (const m of cmb) { m.v = new Volo(m.c, partenza(m)); segna('cambia', i * 80); const D = cambia(m.v, m, me, i++ * 80); segna('posa', D); arrivi.set(m.uid, D); F(D); }
   i = 0; for (const m of arr) { m.v = new Volo(m.c, partenza(m)); if (m.da.t === 'nulla') { m.v.e.style.opacity = 0; m.v.e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 / vel, delay: t / vel, fill: 'both' }); }
     const D = scendi(m.v, m, me, t + i * 130); segna(m.scena ? 'scena' : 'arrivo', D); arrivi.set(m.uid, D); F(D + (/^\d[sf]/.test(m.a.k) ? 160 : 420)); i++; }
   t = usc.length ? 200 : 0; if (arr.length) t = Math.max(t, 200); i = 0; const conta = [0, 0];
   for (const m of man) { m.v = new Volo(m.c, partenza(m)); const t0 = t + i++ * (man.length > 3 ? 70 : 120); segna(m.da.t === 'deck' ? 'pesca' : 'mano', t0); const D = inMano(m.v, m, me, t0, conta[m.a.p]++); arrivi.set(m.uid, D); F(D); }
-  void righe; return { fine, arrivi, tempi, mosse: L };
+  if (tardi.length) { const T0 = arr.length ? Math.max(...arr.map(m => arrivi.get(m.uid))) + 450 : fine ? fine + 60 : 0; i = 0; for (const m of tardi) { const t0 = T0 + i++ * 90, D = alBuco(m.v, m, me, t0); parte.set(m.uid, t0); segna(m.a.t === 'ban' ? 'ban' : 'gy', t0); arrivi.set(m.uid, D); F(D); } }
+  void righe; return { fine, arrivi, tempi, parte, atterra: arr.length ? Math.max(...arr.map(m => arrivi.get(m.uid))) : 0, mosse: L };
 }
 // le carte rimaste in mano scivolano al nuovo posto
 export function scivola(mani) { if (!mani) return; for (const e of document.querySelectorAll('#myHand .card')) { const a = mani.mie.get(+e.dataset.uid); if (!a) continue; const b = e.getBoundingClientRect(), dx = a.x - (b.left + b.width / 2); if (Math.abs(dx) > 2) e.animate([{ translate: dx + 'px 0' }, { translate: '0 0' }], { duration: 260 / vel, easing: 'cubic-bezier(.3,.8,.3,1)' }); } }
@@ -227,40 +235,52 @@ export function scivola(mani) { if (!mani) return; for (const e of document.quer
 // una colonna sale verso l'alto e le carte ricompaiono aperte a ventaglio sopra al Cimitero, poi cadono dentro. Restituisce la durata.
 const MATE = { fusion: [[.62, .22, 1], [.85, .5, 1]], link: [[1, .06, .20], [1, .45, .55]], synchro: [[.35, 1, .20], [.7, 1, .5]], xyz: [[1, .84, .30], [1, .97, .72]] };
 export function materiali(V, nv, uids, kind, mani) {
-  const me = V.me, A = foto(V).at, B = foto(nv).at, [c, c2] = MATE[kind] || MATE.fusion, pile = {}; let fine = 0, i = 0;
+  const me = V.me, A = foto(V).at, B = foto(nv).at, [c, c2] = MATE[kind] || MATE.fusion, pile = {}, verso = u => { const b = B.get(u); return b && (b.t === 'gy' || b.t === 'ban') ? b : null; }; let fine = 0, i = 0;
   for (const u of uids) {
-    const a = A.get(u), b = B.get(u); if (!a) continue; const via = b && (b.t === 'gy' || b.t === 'ban') ? b : null, t0 = i++ * (kind === 'xyz' ? 130 : 45); let pronta = t0;
+    const a = A.get(u), b = B.get(u), via = verso(u); if (!a && !via) continue; const n = via ? (pile[via.k] = (pile[via.k] || 0) + 1) - 1 : 0, N = via ? uids.filter(x => (verso(x) || {}).k === via.k).length : 1; const t0 = i++ * (kind === 'xyz' ? 130 : 45); let pronta = t0;
+    if (!a) { const o = b.c.owner !== undefined ? b.c.owner : b.p, m = { c: b.c, da: { t: 'deck', k: o + 'deck', p: o }, a: b, n, N }; fine = Math.max(fine, alBuco(new Volo(b.c, posaPila(o + 'deck', me, V.players[o].deck)), m, me, t0)); continue; } // dal Deck: si mostra accanto al Cimitero
     if (a.t === 'z') {
       const P = posaZona(a.k, a.c, me), w = P.s * cam.g.mw, h = P.s * cam.g.mh, rot = P.def ? Math.PI / 2 : 0, v = new Volo(a.c, P); nascondi(a.k); v.vela('#fff', [[0, 0], [90, 1], [260, 1]], t0);
       dopo(t0 + 60, () => { X.riquadro(P.X, P.Y, .08, w, h, { c, dur: .42, rot, pieno: 1, cresce: .28 }); X.riquadro(P.X, P.Y, .3, w * .95, h * .95, { c: c2, dur: .34, rot, pieno: .8, cresce: .1 }); X.luce(P.X, P.Y, .2, { r: 190, r1: 230, dur: .5, c, a: .8 }); });
       dopo(t0 + 170, () => { v.via(); X.colonna(P.X, P.Y, { c: c2, w: 34, alt: 980, dur: .42, a: 1.2, sf: .5 }); X.colonna(P.X, P.Y, { c, w: 74, alt: 760, dur: .40, a: .9, sf: .9 }); X.scintille(P.X, P.Y, .3, { num: 18, c: c2, v: 1.4, dur: .6, g: 0, d: 5, su: 4 }); });
       if (kind === 'synchro' || kind === 'link') dopo(t0 + 250, () => X.anello(P.X, P.Y, { r0: .22, r1: kind === 'link' ? .7 : 1.25, th: .055, dur: .5, c, a: 1, fill: 0 }));
-      pronta = t0 + 400; fine = Math.max(fine, t0 + 640);
+      pronta = t0 + 520; fine = Math.max(fine, t0 + 640);
     }
     if (!via) { if (a.t === 'hand' || a.t === 'extra') continue; continue; }
-    const n = pile[via.k] = (pile[via.k] || 0) + 1, D = posaPila(via.k, me), suo = op(me, +via.k[0]), rz = suo ? 180 : 0, s = Math.min(1, cam.g.sw / cam.g.mw) * 1.06, vx = (suo ? 1 : -1) * (n - 1) * .42, G = { X: D.X + vx + (suo ? .12 : -.12), Y: D.Y + .06 * (n - 1), Z: 1.5 + n * .02, rx: 0, ry: 0, rz: rz - 6 + n * 4, s, mano: false }; let v, t1;
-    if (a.t === 'z') { v = new Volo(via.c, { ...G, Z: 1.9 }); v.e.style.opacity = 0; v.e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 110 / vel, delay: pronta / vel, fill: 'both' }); t1 = v.vola([{ t: 130, ...G, e: 'linear' }, { t: 330, ...G, Z: G.Z + .06, e: LISCIO }], pronta); }
-    else { let da; if (a.t === 'hand') { const m = !suo && mani && mani.mie.get(u), e = m && document.querySelector(`#myHand .card[data-uid="${u}"]`); if (e) e.classList.add('via-ora'); da = posaMano(m || manoVuota(op(me, a.p)), op(me, a.p)); } else if (a.t === 'gy' || a.t === 'ban') da = { ...posaPila(a.k, me), s: .4 }; else da = posaPila(a.k, me); v = new Volo(via.c, da); t1 = v.vola([{ t: 170, X: mix2(da.X, G.X), Y: mix2(da.Y, G.Y), Z: 2.2, rx: 0, ry: 0, mano: false, e: LISCIO }, { t: 380, ...G, e: 'linear' }, { t: 560, ...G, Z: G.Z + .06, e: LISCIO }], t0); }
-    const giu = v.vola([{ t: 90, X: D.X, Y: D.Y, rz, e: 'ease-in' }, { t: 220, X: D.X, Y: D.Y, Z: .05, s: s * .42, rz }], t1); nelBuco(v, via.k, me, giu - 170, true); dopo(giu, () => v.via()); fine = Math.max(fine, giu);
+    const D = posaPila(via.k, me), suo = op(me, +via.k[0]), G = { X: D.X + ventaglio(n, N, suo), Y: D.Y, Z: SOPRA + n * .02, rx: 0, ry: 0, rz: (suo ? 180 : 0) - 3 + n * 2, s: Math.min(1, cam.g.sw / cam.g.mw), mano: false }; let v, giu;
+    if (a.t === 'z') { v = new Volo(via.c, G); v.e.style.opacity = 0; v.e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 60 / vel, delay: pronta / vel, fill: 'both' }); giu = v.vola(inghiotti(v, via.k, me, pronta, 0, G), pronta); }
+    else { let da; if (a.t === 'hand') { const m = !suo && mani && mani.mie.get(u), e = m && document.querySelector(`#myHand .card[data-uid="${u}"]`); if (e) e.classList.add('via-ora'); da = posaMano(m || manoVuota(op(me, a.p)), op(me, a.p)); } else if (a.t === 'gy' || a.t === 'ban') da = { ...posaPila(a.k, me), s: .4 }; else da = posaPila(a.k, me);
+      v = new Volo(via.c, da); giu = v.vola([{ t: 170, X: mix2(da.X, G.X), Y: mix2(da.Y, G.Y), Z: 2.2, rx: 0, ry: 0, mano: false, e: LISCIO }, { t: 380, ...G, e: 'linear' }, ...inghiotti(v, via.k, me, t0, 420, G)], t0); }
+    dopo(giu, () => v.via()); fine = Math.max(fine, giu);
   }
   return fine;
 }
 const mix2 = (a, b) => (a + b) / 2;
+// carte che lasciano il Terreno prima della scena (i tributi di un'evocazione). Restituisce la durata
+export function escono(V, nv, uids) {
+  const me = V.me, A = foto(V).at, B = foto(nv).at; let fine = 0, i = 0;
+  for (const u of uids) { const a = A.get(u), b = B.get(u); if (!a || a.t !== 'z' || !b || (b.t !== 'gy' && b.t !== 'ban')) continue; const v = new Volo(a.c, posaZona(a.k, a.c, me)); nascondi(a.k); fine = Math.max(fine, alBuco(v, { uid: u, c: b.c, ca: a.c, da: a, a: b }, me, i++ * 90)); }
+  return fine;
+}
 
 // ---------------- attivazione di un effetto ----------------
-// La carta si alza e brucia di fiamme azzurre mentre il campo si scurisce; poi scende e prende il numero della catena.
+// La carta si alza e brucia di fiamme azzurre mentre il campo si scurisce; poi scende e, dopo un attimo, prende il numero della catena.
+// Dal Cimitero (o dalle bandite) compare sopra il buco e si circonda della sua sagoma disegnata a linee di luce, che si allarga e svanisce.
+const TELAIO = '<svg viewBox="0 0 590 860" preserveAspectRatio="none"><defs><linearGradient id="gTel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#c9f6ff"/><stop offset=".62" stop-color="#ffd9e6"/><stop offset="1" stop-color="#ffe9b8"/></linearGradient></defs><g fill="none" stroke="url(#gTel)" stroke-width="7"><path d="M5 5h580v850H5z"/><path d="M26 26h538v808H26z" stroke-width="5"/><path d="M52 50h486v62H52z"/><path d="M76 150h438v468H76z"/><path d="M50 654h490v172H50z" stroke-width="5"/></g><g fill="#fff"><circle cx="50" cy="654" r="10"/><circle cx="540" cy="654" r="10"/><circle cx="50" cy="826" r="10"/><circle cx="540" cy="826" r="10"/></g></svg>';
 export function attiva(V, l, i, t0) {
-  const me = V.me, b = foto(V).at.get(l.uid), buio = $('#buio'), D = 900, c = b ? b.c : { code: l.code, uid: l.uid, faceup: true };
+  const me = V.me, b = foto(V).at.get(l.uid), buio = $('#buio'), D = b && b.t !== 'hand' ? 1080 : 900, c = b ? b.c : { code: l.code, uid: l.uid, faceup: true };
+  const sel = b && `#board [data-${b.t === 'z' ? 'zone' : 'pile'}="${b.k}"] > .cd`, nd = sel && document.querySelector(sel); if (nd && nd.textContent === String(i)) nd.classList.add('dopo'); // il numero arriva quando la carta è tornata giù
   dopo(t0, () => {
-    buio.animate([{ opacity: 0 }, { opacity: .5, offset: .16 }, { opacity: .5, offset: .8 }, { opacity: 0 }], { duration: D / vel });
+    buio.animate([{ opacity: 0 }, { opacity: .5, offset: .13 }, { opacity: .5, offset: .76 }, { opacity: 0 }], { duration: D / vel });
     if (b && b.t === 'z') {
-      const P = posaZona(b.k, { ...b.c, faceup: true }, me), v = new Volo(b.c, P), w = P.s * cam.g.mw, h = P.s * cam.g.mh; nascondi(b.k, false);
-      v.vola([{ t: 130, Z: 1.25, e: 'ease-out' }, { t: 160, Z: 1.35, e: 'linear' }, { t: 720, Z: 1.5, e: 'ease-in' }, { t: 850, ...P }]); v.vela('linear-gradient(180deg, #9ff4ff, #49c9ff)', [[0, 0], [130, 0], [330, .62], [560, .5], [800, 0]]);
-      X.fiamme(P.X, P.Y, 1.45, P.def ? h : w, P.def ? w : h, { rit: .12, dur: .68 }); dopo(850, () => { mostra(b.k); v.via(); numero(`#board [data-zone="${b.k}"] .cd`); });
+      const P = posaZona(b.k, { ...b.c, faceup: true }, me), v = new Volo(b.c, P), w = P.s * cam.g.mw * 1.26, h = P.s * cam.g.mh * 1.26; nascondi(b.k, false);
+      v.vola([{ t: 120, Z: .42, s: P.s * 1.24, e: 'ease-out' }, { t: 200, Z: .44, s: P.s * 1.26, e: 'linear' }, { t: 820, Z: .46, s: P.s * 1.26, e: 'ease-in' }, { t: 900, ...P }]); v.vela('linear-gradient(180deg, #8ff0ff, #3fc4ff)', [[0, 0], [110, 0], [270, .66], [720, .6], [840, 0]]);
+      X.fiamme(P.X, P.Y, .42, P.def ? h : w, P.def ? w : h, { rit: .28, dur: .56, a: .9 }); dopo(900, () => { mostra(b.k); v.via(); }); dopo(D, () => numero(sel, P));
     } else if (b && (b.t === 'gy' || b.t === 'ban')) {
-      const G = posaPila(b.k, me), v = new Volo(b.c, G), s = cam.g.sw / cam.g.mw * 1.05, w = s * cam.g.mw, h = s * cam.g.mh, viola = b.t === 'ban'; X.vortice(G.X, G.Y, G.r, { c: viola ? X.COL.viola : X.COL.ciano, dur: 1 });
-      v.vola([{ t: 150, Z: 1.4, s, e: 'ease-out' }, { t: 700, Z: 1.6, s, e: 'ease-in' }, { t: 850, Z: .05, s: .3 }]); v.vela('linear-gradient(180deg, #cfeaff, #6aa8ff)', [[0, .6], [200, 0], [320, .55], [560, .4], [760, .9]]);
-      for (let q = 0; q < 3; q++) X.riquadro(G.X, G.Y, 1.5, w, h, { c: [.9, .95, 1], dur: .5, rit: .14 + q * .13, cresce: .55, pieno: 0, a: .8 }); X.fiamme(G.X, G.Y, 1.5, w, h, { rit: .15, dur: .6, c: viola ? [.6, .25, 1] : undefined }); dopo(850, () => { v.via(); numero(`#board [data-pile="${b.k}"] .cd`); });
+      const G = posaPila(b.k, me), s = Math.min(1, cam.g.sw / cam.g.mw), v = new Volo(b.c, { ...G, Z: .3, s: s * 1.05 }), w = s * cam.g.mw * 1.48, h = s * cam.g.mh * 1.48, f = el('div', 'telaio', TELAIO); v.e.append(f);
+      v.vola([{ t: 150, Z: .75, s: s * 1.47, e: 'linear' }, { t: 830, Z: .8, s: s * 1.48, e: LISCIO }, { t: 1040, Z: .3, s: s * 1.05 }]); v.vela('linear-gradient(180deg, #d5f8ff, #6fd2ff)', [[0, 0], [130, 0], [280, .62], [640, .6], [900, 0]]);
+      f.animate([{ opacity: 0, scale: 1 }, { opacity: .9, scale: 1.18, offset: .12 }, { opacity: 1, scale: 1.3, offset: .32 }, { opacity: .9, scale: 1.35, offset: .52 }, { opacity: 0, scale: 1.44 }], { duration: 560 / vel, delay: 120 / vel, fill: 'both' });
+      X.fiamme(G.X, G.Y, .75, w, h, { rit: .42, dur: .52, a: .7, c: b.t === 'ban' ? [.6, .25, 1] : undefined }); dopo(1050, () => v.via()); dopo(D, () => numero(sel));
     } else if (l.code) {
       // dalla mano: si solleva, si mostra al centro in basso (o in alto) e torna al suo posto
       const suo = l.p !== me, e = !suo && document.querySelector(`#myHand .card[data-uid="${l.uid}"]`); let r = manoVuota(suo); if (e) { const q = e.getBoundingClientRect(); r = { x: q.left + q.width / 2, y: q.top + q.height / 2, w: e.offsetWidth }; e.classList.add('via-ora'); }
@@ -268,12 +288,24 @@ export function attiva(V, l, i, t0) {
       v.vola([{ t: 200, ...S, e: 'linear' }, { t: 720, ...S, Z: 2.55, e: LISCIO }, { t: 880, ...P }]); v.vela('linear-gradient(180deg, #9ff4ff, #49c9ff)', [[0, 0], [180, 0], [380, .6], [580, .45], [780, 0]]); X.fiamme(S.X, S.Y, 2.45, cam.g.mw * 1.1, cam.g.mh * 1.1, { rit: .18, dur: .6 }); dopo(880, () => { if (e) e.classList.remove('via-ora'); v.via(); });
     }
   });
-  void i; return t0 + D;
+  return t0 + D;
 }
-// lampo bianco e pezzi di catena quando il numero si attacca alla carta
-function numero(sel) { const d = document.querySelector(sel); if (!d) return; d.animate([{ filter: 'brightness(4)', scale: 1.7, opacity: 0 }, { filter: 'brightness(4)', scale: 1.25, opacity: 1, offset: .35 }, { filter: 'none', scale: 1 }], { duration: 320 / vel, easing: 'ease-out' }); const c = el('div', 'anelli', '<i></i><i></i>'); d.append(c); c.animate([{ opacity: 0, scale: 1.5, rotate: '-20deg' }, { opacity: 1, scale: 1, rotate: '0deg', offset: .3 }, { opacity: .9, offset: .7 }, { opacity: 0 }], { duration: 900 / vel, fill: 'both' }).onfinish = () => c.remove(); }
-// l'anello si risolve: il dischetto diventa giallo e scoppia
-export function risolto(V, l) { const b = foto(V).at.get(l.uid), sel = b && (b.t === 'z' ? `#board [data-zone="${b.k}"] .cd` : `#board [data-pile="${b.k}"] .cd`), d = sel && document.querySelector(sel); if (!d) return; d.classList.add('giallo'); d.animate([{ scale: 1 }, { scale: 1.2, offset: .5 }, { scale: 1.6, opacity: 0 }], { duration: 300 / vel, fill: 'forwards' }); const p = posto(b.k, V.me); X.fx(.5, (t, k) => X.bb(p.x, p.y, .15, 95 * (.4 + k), 95 * (.4 + k), 0, X.COL.oro, 1.1 * (1 - k), 16)); X.scintille(p.x, p.y, .15, { num: 14, c: X.COL.oro, v: 2.4, g: 1, d: 5, dur: .6 }); }
+// ---------------- numero della catena ----------------
+// lampo bianco quando il numero si attacca alla carta, con la catena che per un attimo ne stringe due angoli
+function numero(sel, P) {
+  const d = document.querySelector(sel); if (!d) return; d.classList.remove('dopo'); d.animate([{ filter: 'brightness(7)', scale: 1.05 }, { filter: 'brightness(3)', scale: 1, offset: .3 }, { filter: 'none', scale: 1 }], { duration: 230 / vel, easing: 'ease-out' }); if (!P) return;
+  const c = el('div', 'anelli', '<i></i><i></i>'), w = P.s * cam.g.mw * U * cam.q, h = P.s * cam.g.mh * U * cam.q; c.style.cssText = `width: ${w}px; height: ${h}px; transform: translate(-50%, -50%) translateZ(${9 * cam.q}px) rotate(${P.def ? 90 : 0}deg)`; d.parentNode.append(c);
+  c.animate([{ filter: 'brightness(5)', opacity: 1 }, { filter: 'none', offset: .16 }, { opacity: 1, offset: .9 }, { opacity: 0 }], { duration: 850 / vel, fill: 'both' }).onfinish = () => c.remove();
+}
+const lampoGiallo = (p, g) => X.luce(p.x, p.y, .12, { r: 70 * g, r1: 84 * g, dur: .3, c: [1, .95, .25], a: 1.5, b: .7, picco: .12 });
+// l'anello si risolve: il dischetto diventa giallo con un lampo e lampeggia
+export function risolto(V, l) { const b = foto(V).at.get(l.uid), d = b && document.querySelector(`#board [data-${b.t === 'z' ? 'zone' : 'pile'}="${b.k}"] > .cd`); if (!d || d.classList.contains('giallo')) return; d.classList.add('giallo'); d.animate([{ filter: 'brightness(2.6)' }, { filter: 'none' }], { duration: 260 / vel }); lampoGiallo(posto(b.k, V.me), d.offsetWidth / 71 / cam.q); }
+// a campo ridisegnato il numero resta dov'era finché l'effetto non ha finito, poi scoppia. r = { n, b: dov'era la carta }, T = quando finisce
+export function scoppia(r, T, giallo, me) {
+  const S = strato(), p = posto(r.b.k, me), d = el('div', 'cd' + (giallo ? ' giallo' : ''), r.n); d.style.transform = `translate3d(${px(p.x)}, ${((-p.y * U - OY) * cam.q).toFixed(1)}px, ${px(.06)})`; S.append(d); const g = d.offsetWidth / 71 / cam.q;
+  if (!giallo) dopo(Math.max(0, T - 170), () => { d.classList.add('giallo', 'scoppia'); lampoGiallo(p, g); });
+  dopo(T, () => { d.classList.add('giallo', 'scoppia'); X.numero(p.x, p.y, .12, g); d.animate([{ opacity: 1, filter: 'brightness(3.4)' }, { opacity: .95, filter: 'brightness(1.8)', offset: .3 }, { opacity: 0, filter: 'brightness(1.3)' }], { duration: 430 / vel, fill: 'both' }).onfinish = () => d.remove(); }); return T + 300;
+}
 // la camera si sposta verso chi viene colpito e torna: v = pixel a 1080 (positivo = la scena scende)
 export function sposta(v, dur = 620) { const a = v * cam.q; trasla([[0, 0], [.05, a], [.18, a * .68], [.34, a * .49], [.5, a * .2], [.7, a * .05], [1, 0]], dur); }
 // una carta colpita rincula nella direzione dell'attacco e trema

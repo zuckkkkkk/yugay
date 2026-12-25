@@ -60,10 +60,14 @@
 .zi .sg i { width: calc(24 * var(--ql)); height: calc(24 * var(--ql)); transform: rotate(45deg) scale(.8); background: linear-gradient(135deg, #e6b8ff, #8a2be8); box-shadow: 0 0 0 calc(2 * var(--ql)) #1e0538, 0 0 calc(8 * var(--ql)) #b46bff; }
 .zi .an { position: absolute; left: 0; top: 50%; translate: -50% -50%; white-space: nowrap; font: 700 calc(19 * var(--qz))/1 'TT Testo', sans-serif; padding: calc(4 * var(--qz)) calc(8 * var(--qz)); background: #3a0410d9; border: 1px solid #ff6b7d; color: #ffd4da; }
 .piano .zone .card.neg0 { filter: grayscale(.75) brightness(.72); }
-/* numero dell'anello di catena sopra la carta: velo verde acqua e dischetto con la cifra luminosa */
-.cd { position: absolute; left: 50%; top: 50%; width: calc(66 * var(--qh)); height: calc(66 * var(--qh)); translate: -50% -50%; transform: translateZ(calc(8 * var(--q))); border-radius: 50%; display: grid; place-items: center; pointer-events: none; font: italic 700 calc(42 * var(--qh))/1 'TT Titoli', sans-serif; color: #e9fffb; background: radial-gradient(closest-side, #0f4f55 0 58%, #0b3a42e6 72%, #5ff0df 80%, #1c8f8a 88%, transparent 92%); text-shadow: 0 0 calc(8 * var(--qh)) #7ffff0, 0 0 calc(18 * var(--qh)) #35e0d0; }
-.zone.incat .card { filter: brightness(.52) sepia(.4) hue-rotate(115deg) saturate(1.5); }
-.cd.giallo { background: radial-gradient(closest-side, #6b5a08 0 58%, #4a3c05e6 72%, #ffe25a 80%, #b38a12 88%, transparent 92%); text-shadow: 0 0 calc(8 * var(--qh)) #fff2a0, 0 0 calc(18 * var(--qh)) #ffd23a; }
+/* numero dell'anello di catena: disco celeste con la cifra bianca chiuso in un cerchio di maglie d'acciaio; giallo mentre l'effetto si risolve */
+.cd { position: absolute; left: 50%; top: 50%; width: calc(71 * var(--qh)); height: calc(71 * var(--qh)); translate: -50% -50%; transform: translateZ(calc(8 * var(--q))); display: grid; place-items: center; pointer-events: none; font: italic 700 calc(44 * var(--qh))/1 'TT Titoli', sans-serif; color: #fff; --o: calc(1.5 * var(--qh)); text-shadow: var(--o) 0 #0d2b35, calc(var(--o) * -1) 0 #0d2b35, 0 var(--o) #0d2b35, 0 calc(3 * var(--qh)) calc(4 * var(--qh)) #000a; }
+.cd::before { content: ""; position: absolute; inset: 8%; z-index: -1; border-radius: 50%; background: radial-gradient(closest-side, #62d2f6, #3ba5cc 38%, #1d6079 70%, #0f3541); box-shadow: 0 0 calc(6 * var(--qh)) calc(3 * var(--qh)) #000a; }
+.cd::after { content: ""; position: absolute; inset: 0; background: url(img/arena/catena-anello.webp) center / 100% 100% no-repeat; }
+.cd.giallo { animation: risolve 1.25s linear infinite; text-shadow: var(--o) 0 #3a370b, calc(var(--o) * -1) 0 #3a370b, 0 calc(3 * var(--qh)) calc(4 * var(--qh)) #000a; }
+.cd.giallo::before { background: radial-gradient(closest-side, #efe93e, #c2b925 38%, #736c12 72%, #3a370b); } .cd.scoppia::after { filter: sepia(1) saturate(5) brightness(1.5); } .cd.scoppia { animation: none; }
+@keyframes risolve { 0%, 30% { opacity: 1; } 55%, 66% { opacity: 0; } 92%, 100% { opacity: 1; } }
+#voli .cd { left: 0; top: 0; translate: none; margin: calc(-35.5 * var(--qh)) 0 0 calc(-35.5 * var(--qh)); z-index: 1; } .cd.dopo { visibility: hidden; }
 /* zona da scegliere */
 .piano .zone.pick { outline: 0; cursor: pointer; animation: none; box-shadow: none; }
 .piano .zone.pick::before { content: ""; position: absolute; inset: calc(-3 * var(--q)); border-radius: inherit; background: #38d4ff2e; box-shadow: inset 0 0 0 max(2px, 4 * var(--q)) #8ff0ff, inset 0 0 calc(30 * var(--q)) #38c8ff99, 0 0 calc(22 * var(--q)) #38c8ff; animation: usabile 1s ease-in-out infinite; transform: translateZ(calc(1 * var(--q))); }
@@ -232,9 +236,12 @@ body.leggera .scint { display: none; }
 .volo, .ombra { position: absolute; left: 0; top: 0; width: calc(var(--vw) * var(--q)); height: calc(var(--vh) * var(--q)); margin: calc(var(--vh) * var(--q) / -2) 0 0 calc(var(--vw) * var(--q) / -2); will-change: transform; }
 .volo { transform-style: preserve-3d; } .volo > .card, .volo > .lu { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border-radius: calc(4 * var(--q)); background-size: 100% 100%; box-shadow: none; cursor: default; }
 .volo > .fr, .volo > .re { backface-visibility: hidden; -webkit-backface-visibility: hidden; } .volo > .re { transform: rotateY(180deg); } .volo > .lu { opacity: 0; transform: translateZ(1px); }
-.volo.al-ciano > .fr { box-shadow: 0 0 0 calc(3 * var(--q)) #8ff4ff, 0 0 calc(22 * var(--q)) calc(6 * var(--q)) #2fd4ff; } .volo.al-viola > .fr { box-shadow: 0 0 0 calc(3 * var(--q)) #e6b0ff, 0 0 calc(22 * var(--q)) calc(6 * var(--q)) #a63bff; }
+.volo > .co { position: absolute; inset: calc(-2 * var(--q)); border-radius: calc(6 * var(--q)); opacity: 0; transform: translateZ(1px); box-shadow: 0 0 0 calc(3 * var(--q)) var(--co), 0 0 calc(12 * var(--q)) calc(5 * var(--q)) var(--co2), inset 0 0 calc(9 * var(--q)) calc(2 * var(--q)) var(--co2); } .co.ciano { --co: #7ff8ff; --co2: #1fd2f5; } .co.viola { --co: #ff9dff; --co2: #dc2bf5; }
 .ombra { background: #000; border-radius: calc(8 * var(--q)); box-shadow: 0 0 calc(16 * var(--q)) calc(6 * var(--q)) #000; }
 .hand .card.via-ora { visibility: hidden; } .zi.dopo { opacity: 0; }
 .insegna { position: absolute; left: 50%; top: 50%; width: calc(118 * var(--q)); height: calc(118 * var(--q)); margin: calc(-59 * var(--q)); transform: translateZ(calc(8 * var(--q))); pointer-events: none; filter: drop-shadow(0 0 calc(5 * var(--q)) #fff); } .insegna svg { width: 100%; height: 100%; }
-/* pezzi di catena agli angoli quando la carta prende il suo numero */
-.anelli { position: absolute; inset: calc(-34 * var(--qh)); pointer-events: none; } .anelli i { position: absolute; width: 58%; height: calc(17 * var(--qh)); background: radial-gradient(ellipse 48% 46% at 50% 50%, transparent 52%, #f4f7ff 56% 84%, #8b93a8 92%, transparent 97%) 0 0 / calc(21 * var(--qh)) 100% repeat-x; filter: drop-shadow(0 0 calc(5 * var(--qh)) #fff); } .anelli i:first-child { left: 0; top: 16%; rotate: -38deg; } .anelli i:last-child { right: 0; bottom: 16%; rotate: -38deg; }
+/* sagoma della carta a linee di luce, quando si attiva dal Cimitero */
+.volo > .telaio { position: absolute; inset: 0; opacity: 0; filter: drop-shadow(0 0 calc(5 * var(--q)) #9fe9ff); transform: translateZ(2px); } .telaio svg { width: 100%; height: 100%; overflow: visible; }
+/* catena che stringe due angoli della carta quando prende il suo numero */
+.anelli { position: absolute; left: 50%; top: 50%; pointer-events: none; transform-style: preserve-3d; } .anelli i { position: absolute; width: calc(64 * var(--q)); height: calc(64 * var(--q)); margin: calc(-32 * var(--q)); background: url(img/arena/catena-fascio.webp) center / 100% 100% no-repeat; }
+.anelli i:first-child { left: 17%; top: 14%; } .anelli i:last-child { left: 79%; top: 87%; rotate: 180deg; }

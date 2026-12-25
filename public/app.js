@@ -210,7 +210,8 @@ async function pump() {
 }
 // scene da mostrare PRIMA che il campo cambi
 const NAME2CODE = new Map(Object.values(CARDS).map(c => [c.name, c.num]));
-let resolving = false;
+let resolving = false, mostrati = new Set(), gialli = new Set(); // anelli già mostrati mentre si risolvono, e quelli col dischetto giallo
+const anello = (l, i) => (i + 1) + ':' + l.uid, dischetto = n => el('div', 'cd' + (gialli.has(anello(V.chain[n - 1], n - 1)) ? ' giallo' : ''), n);
 function logDiff(v) {
   if (prevLogCount === null) return [];
   const n = Math.min(v.log.length, Math.max(0, v.logCount - prevLogCount));
@@ -228,30 +229,42 @@ SC.setRarOf(uid => rars[uid]);
 const overUid = (uid, code) => MD.isOver(code, rars[uid]);
 // le immagini delle overframe si preparano appena la carta è visibile, così la scena parte senza attese
 function warmOver(o) { if (!o || typeof o !== 'object') return; if (o.code && o.uid && overUid(o.uid, o.code)) MD.preload(o.code, rars[o.uid]); for (const k in o) if (typeof o[k] === 'object') warmOver(o[k]); }
-// quali copie sono i materiali della scena, tra le carte che si vedevano prima
-function matUids(codes) { const P = V.players.flatMap(p => [...p.m, ...p.s, ...(Array.isArray(p.hand) ? p.hand : []), ...p.gy]), used = new Set(); return codes.map(c => { const x = [...V.emz, ...P].find(x => x && x.code === c && !used.has(x.uid)); if (x) used.add(x.uid); return x ? x.uid : 0; }); }
+// quali copie sono i materiali della scena: le carte con quel nome che si sono mosse (dal Terreno, dalla mano, dal Cimitero o dal Deck)
+function matUids(codes, nv) {
+  const A = M.foto(V).at, B = M.foto(nv).at, used = new Set(), ord = { z: 0, ov: 1, hand: 2, gy: 3, ban: 4, extra: 5 }, L = [];
+  for (const [uid, b] of B) { const a = A.get(uid); if (['gy', 'ban', 'ov'].includes(b.t) && (!a || a.k !== b.k || a.t !== b.t)) L.push({ uid, code: b.c.code, o: a ? ord[a.t] : 6 }); }
+  for (const [uid, a] of A) if (!B.has(uid)) L.push({ uid, code: a.c.code, o: ord[a.t] + .5 });
+  L.sort((x, y) => x.o - y.o); return codes.map(c => { const x = L.find(x => x.code === c && !used.has(x.uid)); if (x) used.add(x.uid); return x ? x.uid : 0; });
+}
 async function preFx(nv) {
   if (!V || !nv || prevLogCount === null || quietSync) return;
   const lines = logDiff(nv);
-  // anelli della catena che si risolvono: RESOLVE al primo di una catena vera, poi una carta alla volta
-  if (V.chain.length && nv.chain.length < V.chain.length) for (let i = V.chain.length - 1; i >= nv.chain.length; i--) {
-    M.risolto(V, V.chain[i]);
-    if (V.chain.length < 2 && !resolving) await sleep(260); else if (!resolving) { resolving = true; await sleep(SC.resolveStart(V.chain.slice(0, i + 1)) - 150); } else await sleep(SC.resolveLink(V.chain[i], i + 1));
+  // anelli della catena che si risolvono, appena cominciano (anche se poi c'è una scelta da fare): RESOLVE al primo di una catena vera, poi una carta alla volta
+  const n0 = V.chain.length, iniziati = lines.map(l => l.match(/^Si risolve [^»]*»(?: \(anello (\d+)\))?\.$/)).filter(Boolean).map(m => +(m[1] || 1)), solo = n0 === 1 && !resolving ? V.chain[0] : null;
+  for (let i = n0 - 1; i >= 0; i--) {
+    if ((i < nv.chain.length && !iniziati.includes(i + 1)) || mostrati.has(anello(V.chain[i], i))) continue; mostrati.add(anello(V.chain[i], i));
+    if (solo) { await sleep(200); continue; } // da solo l'anello diventa giallo più tardi, a effetto finito
+    gialli.add(anello(V.chain[i], i)); M.risolto(V, V.chain[i]);
+    if (!resolving) { resolving = true; await sleep(SC.resolveStart(V.chain.slice(0, i + 1)) - 150); } else await sleep(SC.resolveLink(V.chain[i], i + 1));
   }
-  if (!nv.chain.length) resolving = false;
-  // evocazioni dall'Extra Deck: scena completa
+  // evocazioni dall'Extra Deck: prima i materiali vanno al Cimitero; la scena parte quando il mostro è pronto a scendere sul Terreno
+  // (la Fusione chiede posizione e zona dopo i materiali: fino ad allora resta in attesa)
+  const E = []; if (attesa) { if (sulCampo(nv, attesa.uid) && !sulCampo(V, attesa.uid)) E.push(attesa); else if (!lines.length && !sulCampo(nv, attesa.uid)) E.push(attesa); else scene.delete(attesa.uid); attesa = null; }
   for (const l of lines) {
-    const m = l.match(/evoca tramite (Xyz|Fusione|Synchro|Link) «([^»]+)» usando (.+)\.$/);
-    if (!m) continue;
-    const code = NAME2CODE.get(m[2]); if (!code) continue;
-    const mats = [...m[3].matchAll(/«([^»]+)»/g)].map(x => NAME2CODE.get(x[1])).filter(Boolean);
-    const kind = { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]], u0 = newUid(nv, code, true); scene.set(u0, kind);
-    const D = CARDS[code], mu = matUids(mats), su = u => [...V.emz, ...V.players.flatMap(p => p.m)].find(c => c && c.uid === u), liv = mats.map((c, i) => (su(mu[i]) || {}).level || (CARDS[c] || {}).level || 0), it = mats.findIndex(c => ((CARDS[c] || {}).sub || []).includes('Tuner')), over = overUid(u0, code);
-    if (over) MD.preload(code, rars[u0]);
-    // i materiali diventano luce e cadono nel Cimitero, poi parte la scena; il suono va avanti fino all'atterraggio
-    const dm = M.materiali(V, nv, mu.filter(Boolean), kind, M.fotoMani()); for (const u of mu) if (u) giaVia.add(u); if (dm) { play('tribute', 0, 0, .9); await sleep(dm); } if (SC.saltato()) continue;
-    const snd = play(kind + 'summon', 0, EXTRA_SND[kind][0], EXTRA_SND[kind][1] - EXTRA_SND[kind][0] - .15);
-    await EV.evoca(kind, { mats, matUids: mu, code, uid: u0, frecce: D.arrows, livelli: [it < 0 ? '' : liv[it], liv.reduce((a, b, i) => i === it ? a : a + b, 0)], tun: mats.map((_, i) => i === it) }, over ? () => { if (snd) snd.stop(.2); return MD.taglio(code, rars[u0], kind, () => play('overcut')); } : null); if (snd && SC.saltato()) snd.stop();
+    const m = l.match(/evoca tramite (Xyz|Fusione|Synchro|Link) «([^»]+)» usando (.+)\.$/), code = m && NAME2CODE.get(m[2]); if (!code) continue;
+    E.push({ kind: { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]], code, uid: newUid(nv, code, true), mats: [...m[3].matchAll(/«([^»]+)»/g)].map(x => NAME2CODE.get(x[1])).filter(Boolean) });
+  }
+  for (const e of E) {
+    const { kind, code, uid, mats } = e, over = overUid(uid, code); scene.set(uid, kind); if (over) MD.preload(code, rars[uid]);
+    if (!e.mu || !e.mu.some(Boolean)) {
+      const mu = e.mu = matUids(mats, nv), su = u => [...V.emz, ...V.players.flatMap(p => p.m)].find(c => c && c.uid === u); e.liv = mats.map((c, i) => (su(mu[i]) || {}).level || (CARDS[c] || {}).level || 0);
+      // i materiali diventano luce e cadono nel Cimitero; il suono va avanti fino all'atterraggio
+      const dm = M.materiali(V, nv, mu.filter(Boolean), kind, M.fotoMani()); for (const u of mu) if (u) giaVia.add(u); if (dm) { play('tribute', 0, 0, .9); await sleep(dm); }
+    }
+    if (!sulCampo(nv, uid)) { attesa = e; continue; }
+    if (solo) { gialli.add(anello(solo, 0)); M.risolto(V, solo); } if (SC.saltato()) continue;
+    const { mu, liv } = e, it = mats.findIndex(c => ((CARDS[c] || {}).sub || []).includes('Tuner')), snd = play(kind + 'summon', 0, EXTRA_SND[kind][0], EXTRA_SND[kind][1] - EXTRA_SND[kind][0] - .15);
+    await EV.evoca(kind, { mats, matUids: mu, code, uid, frecce: CARDS[code].arrows, livelli: [it < 0 ? '' : liv[it], liv.reduce((a, b, i) => i === it ? a : a + b, 0)], tun: mats.map((_, i) => i === it) }, over ? () => { if (snd) snd.stop(.2); return MD.taglio(code, rars[uid], kind, () => play('overcut')); } : null); if (snd && SC.saltato()) snd.stop();
   }
   // mostri grandi (Livello 7+) evocati normalmente o specialmente: la carta intera al centro, come nel gioco
   for (const l of lines) {
@@ -259,12 +272,17 @@ async function preFx(nv) {
     if (!m) continue;
     const code = NAME2CODE.get(m[1]), D = code && CARDS[code];
     const uid = code ? newUid(nv, code) : 0;
-    if (D && D.kind === 'monster' && ((D.level || 0) >= 7 || overUid(uid, code)) && !scene.has(uid)) { scene.set(uid, 'normal'); if (/normalmente/.test(l) && lines.some(x => /offre come tributo/.test(x))) { play('bigtribute'); tribSnd = true; } if (overUid(uid, code)) await MD.taglio(code, rars[uid], 'normal', () => play('overcut'), true); else await EV.mostra(code, uid); }
+    if (!D || D.kind !== 'monster' || !((D.level || 0) >= 7 || overUid(uid, code)) || scene.has(uid)) continue;
+    const tr = /normalmente/.test(l) && lines.find(x => /offre come tributo/.test(x)); scene.set(uid, 'normal');
+    // i tributi lasciano il Terreno prima che il mostro si mostri
+    if (tr) { const U = matUids([...tr.matchAll(/«([^»]+)»/g)].map(x => NAME2CODE.get(x[1])), nv).filter(Boolean), t = M.escono(V, nv, U); for (const u of U) giaVia.add(u); if (t) { play('carddrop'); await sleep(t - 120); } play('bigtribute'); tribSnd = true; }
+    if (overUid(uid, code)) await MD.taglio(code, rars[uid], 'normal', () => play('overcut'), true); else await EV.mostra(code, uid);
   }
   // calcolo dei danni: qui la carta attacca davvero
   if (V.attack && !nv.attack && !lines.some(l => /attacco si interrompe/.test(l))) await attacca(V.attack, nv);
 }
-let giaVia = new Set(); // materiali già usciti di scena nella scena di evocazione
+let giaVia = new Set(), attesa = null; // materiali già usciti di scena prima dell'evocazione; evocazione annunciata che aspetta la zona
+const sulCampo = (v, uid) => [...v.emz, ...v.players.flatMap(p => p.m)].some(c => c && c.uid === uid);
 let scene = new Map(), foto0 = null, lastHold = 0; // scene: uid -> tipo di scena appena vista, la carta arriva dal centro dello schermo
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.fx.scene, #evoca')) SC.skipAll(); }, true);
 
@@ -302,7 +320,7 @@ M.usa(cardEl, cardInfo);
 let mani0 = null;
 function render() {
   if (!V) return;
-  hideBar(); mani0 = M.fotoMani(); M.ferma();
+  hideBar(); mani0 = M.fotoMani(); M.ferma(false);
   const meI = V.me, op = 1 - meI, P = V.players;
   uidMap = new Map();
   const reg = c => { if (c && c.uid) uidMap.set(c.uid, c); };
@@ -350,7 +368,7 @@ function render() {
       if (tl || (V.attack && V.attack.t === c.uid)) e.classList.add('tgt');
       e.onclick = ev => { ev.stopPropagation(); if (zoneMode(z)) return; selectCard(c, e, actsBy.get(c.uid)); };
       z.append(e); const inf = cardInfo(c, suo); if (inf) z.append(inf);
-      if (ln.length) { z.classList.add('incat'); z.append(el('div', 'cd', ln[ln.length - 1])); }
+      if (ln.length) z.append(dischetto(ln[ln.length - 1]));
     }
     z.onclick = () => zoneMode(z);
     return put(z);
@@ -360,7 +378,7 @@ function render() {
     const z = el('div', 'zone pile ' + key.slice(1) + (arr.length ? ' pieno' : '')); z.dataset.pile = key; z.title = title; z.append(el('div', 'buco', '<i></i><i></i>'));
     const mine = key.startsWith(meI), can = mine && arr.some(c => actsBy.has(c.uid)); if (can) z.classList.add('act');
     if (arr.length) { z.append(el('span', 'cnt', arr.length)); z.onclick = () => openPile(title, arr, can ? actsBy : undefined); }
-    const ln = V.chain.map((l, i) => arr.some(c => c.uid === l.uid) ? i + 1 : 0).filter(Boolean); if (ln.length) z.append(el('div', 'cd', ln[ln.length - 1]));
+    const ln = V.chain.map((l, i) => arr.some(c => c.uid === l.uid) ? i + 1 : 0).filter(Boolean); if (ln.length) z.append(dischetto(ln[ln.length - 1]));
     return put(z);
   };
   // Deck ed Extra Deck: una scatola di carte alta quanto il numero di carte
@@ -843,8 +861,8 @@ function showDetail(c, force) {
 // ---------------- animazioni ----------------
 let prevLogCount = null, prevPromptKey = '', endPlayed = false;
 let quietSync = false;
-let fxRoom = null, prevLP = null, prevChain = 0, prevPhaseKey = '', prevAtk = '', coinShown = false;
-function resetFx() { viaEffetto(); prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; A.ferma(); FI.ferma(); atkPend = atkSnd = ''; dashed = null; resolving = false; scene = new Map(); foto0 = null; M.ferma(); AT.fermaLP(); AT.mira(null); AT.finalBlow(false); }
+let fxRoom = null, prevLP = null, prevChain = 0, catenaPrima = [], prevPhaseKey = '', prevAtk = '', coinShown = false;
+function resetFx() { viaEffetto(); prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; A.ferma(); FI.ferma(); atkPend = atkSnd = ''; dashed = null; resolving = false; mostrati.clear(); gialli.clear(); scene = new Map(); attesa = null; catenaPrima = []; foto0 = null; M.ferma(); AT.fermaLP(); AT.mira(null); AT.finalBlow(false); }
 function fxEl(cls, html, x, y) { const e = el('div', 'fx ' + cls, html); if (x !== undefined) { e.style.left = x + 'px'; e.style.top = y + 'px'; } $('#fx').append(e); setTimeout(() => e.remove(), 2200); return e; }
 // suoni presi dal video di Master Duel: per ogni riga nuova del registro, il primo suono che corrisponde
 const ATTR_KEY = { LUCE: 'luce', 'OSCURITÀ': 'oscurita', ACQUA: 'acqua', FUOCO: 'fuoco', TERRA: 'terra', VENTO: 'vento' };
@@ -927,12 +945,12 @@ function runFx() {
   const tFasi = nuovoT ? 1500 : 0, tPesca = nuovoT ? tFasi + 960 : 0;
   // carte: arrivi, spostamenti, uscite (moti.js)
   const lampo = RP && RP.speed > 2, inizio = !first && V.turn === 1 && prevPhaseKey.startsWith('0:');
-  let mv = { fine: 0, arrivi: new Map(), tempi: {} }; if (inizio) lines.length = 0; // la mano di partenza ha la sua scena (apertura.js)
+  let mv = { fine: 0, arrivi: new Map(), tempi: {}, parte: new Map(), atterra: 0 }; const risolti = catenaPrima.filter(r => r.b && ['z', 'gy', 'ban'].includes(r.b.t) && !V.chain.some(l => l.uid === r.uid)); if (inizio) lines.length = 0; // la mano di partenza ha la sua scena (apertura.js)
   if (!first && foto0 && !lampo && !inizio) {
     // cosa dice il registro di questo aggiornamento
     const names = re => { const out = new Set(); for (const l of lines) if (re.test(l)) for (const m of l.matchAll(/«([^»]+)»/g)) out.add(m[1]); return out; };
     battle = lines.some(l => l.startsWith('Calcolo danni'));
-    mv = M.muovi(foto0, V, { mani: mani0, righe: lines, distrutte: names(/^Distrutte: /), normali: names(/evoca normalmente|evoca per scoperta/), scene, over: overUid, tPesca, gia: giaVia, colpo: dashed, nome: c => c.code ? CARDS[c.code].name : null });
+    mv = M.muovi(foto0, V, { mani: mani0, righe: lines, distrutte: names(/^Distrutte: /), normali: names(/evoca normalmente|evoca per scoperta/), scene, over: overUid, tPesca, gia: giaVia, risolte: new Set(risolti.map(r => r.uid)), colpo: dashed, nome: c => c.code ? CARDS[c.code].name : null });
     M.scivola(mani0); hold = mv.fine;
   }
   giaVia = new Set();
@@ -948,7 +966,10 @@ function runFx() {
   prevLP = lp; AT.crepe(V, first);
   // nuova attivazione: la carta si alza tra le fiamme azzurre; dal secondo anello in poi c'è la scena CHAIN
   if (nuova) { hold = Math.max(hold, M.attiva(V, nuova, V.chain.length, tAtt)); testoEffetto(nuova, tAtt); if (V.chain.length >= 2) { const ch = V.chain; M.dopo(hold, () => SC.chainStack(ch)); hold += 1340; } }
-  prevChain = V.chain.length;
+  // gli anelli appena risolti: il numero resta sul campo finché l'effetto non ha finito, poi scoppia
+  if (!first && !lampo) for (const r of risolti) hold = Math.max(hold, M.scoppia(r, mv.parte.has(r.uid) ? mv.parte.get(r.uid) + 60 : mv.atterra ? mv.atterra + 230 : mv.fine ? mv.fine + 170 : 260, gialli.has(anello(r, r.n - 1)) || mv.atterra > 0, V.me));
+  const vivi = new Set(V.chain.map(anello)); if (!catenaPrima.some(r => vivi.has(anello(r, r.n - 1)))) resolving = false; for (const S of [mostrati, gialli]) for (const k of S) if (!vivi.has(k)) S.delete(k);
+  prevChain = V.chain.length; catenaPrima = V.chain.map((l, i) => ({ uid: l.uid, n: i + 1, b: foto0.at.get(l.uid) }));
   // fasi e turno: una fascia per ogni fase passata, come nel gioco
   const pk = V.turn + ':' + V.phase;
   if (pk !== prevPhaseKey && V.turn > 0 && !first) {
@@ -1069,7 +1090,7 @@ function rpPlay(on, dopo = 900) {
     await stepAnimated(RP.i + 1);
     if (RP !== me || !RP.playing) return;
     const nx = RP.seq[RP.i + 1];
-    RP.t = setTimeout(tick, (nx && nx.frame ? 0 : 260) / RP.speed);
+    RP.t = setTimeout(tick, (nx && (nx.frame || attesa || nx.v.logCount === V.logCount) ? 0 : 260) / RP.speed); // le scelte senza effetti visibili non fanno pausa
   };
   RP.t = setTimeout(tick, dopo / RP.speed);
 }
