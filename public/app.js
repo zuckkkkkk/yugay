@@ -2,6 +2,7 @@ import { CARDS } from './carddata.mjs';
 import { play, toggleMute, isMuted } from './sound.js';
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
 import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck, loadDecks, shareReplay, betChallenge, checkBets } from './menus.js';
+import { guardaMazzo } from './replays.js';
 import { replayDuel } from './shared/room.mjs';
 import * as MD from './mdfx.js';
 import * as SC from './scene.js';
@@ -15,6 +16,7 @@ import * as M from './moti.js';
 import * as X from './vfx.js';
 import * as PT from './portale.js';
 import * as A from './apertura.js';
+import * as FI from './finale.js';
 import { XP_BEER } from './shared/level.mjs';
 import { W, loadWallet, syncWallet, claimLessons, lessonsDone, markDone, resetWallet, applyRar } from './rarity.js';
 import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, AFK_MINUTES, rarByUid } from './shared/rarity.mjs';
@@ -61,7 +63,7 @@ function route() {
   if (!S.token) { show('login'); return; }
   const h = location.hash || '#/';
   let m;
-  entrata = null; if (!uscendo) { PT.ferma(); A.ferma(); }
+  entrata = null; if (!uscendo) { PT.ferma(); A.ferma(); FI.ferma(); }
   if ((m = h.match(/^#\/tutorial\/([\w-]+)/))) { closeWs(); RP = null; stopReplay(); startTut(m[1]); return; }
   if (TUT) endTut();
   if ((m = h.match(/^#\/r\/([A-Z]{4})/i))) {
@@ -131,7 +133,7 @@ function leaveGame() {
 }
 // dal campo al menu: il cerchio si chiude, si cambia schermata mentre è coperto, il cerchio si riapre
 let uscendo = false;
-function esciDa(fn) { if (uscendo) return; uscendo = true; PT.esci(fn).then(() => { uscendo = false; }); }
+function esciDa(fn) { if (uscendo) return; uscendo = true; FI.chiudi(); PT.esci(fn).then(() => { uscendo = false; FI.ferma(); }); }
 
 // ---------------- stato partita ----------------
 async function onState(m) {
@@ -395,28 +397,13 @@ function render() {
 
   // barra in basso
   const st = $('#status'), pb = $('#phaseBtns'); pb.innerHTML = '';
-  st.parentElement.classList.toggle('ended', !!V.ended);
+  st.parentElement.classList.toggle('ended', !!V.ended && !!TUT);
   const sc = $('#score');
   if (last.format === 'bo3') { sc.classList.remove('hidden'); sc.textContent = 'Match ' + last.score[meI] + '–' + last.score[op]; } else sc.classList.add('hidden');
-  if (RP) {
-    st.innerHTML = V.ended ? `<b>Vince ${esc(P[V.winner].name)}</b> · ${esc(V.winReason || '')}` : (V.waitingFor !== null && V.waitingFor !== undefined ? `Sceglie <b>${esc(P[V.waitingFor].name)}</b>` : '');
-  } else if (V.ended && last.tutorial) {
-    st.innerHTML = `<b>${V.winner === meI ? 'Hai vinto!' : 'Vince ' + esc(P[V.winner].name)}</b> · ${esc(V.winReason || '')}`;
-  } else if (V.ended) {
-    const won = V.winner === meI;
-    const matchOver = last.status === 'ended';
-    const mw = last.score[0] > last.score[1] ? 0 : 1;
-    let head = won && !last.solo ? 'Hai vinto il duello!' : 'Vince ' + esc(P[V.winner].name);
-    if (last.format === 'bo3') head = matchOver ? (mw === meI && !last.solo ? 'Hai vinto il match ' : 'Match a ' + esc(last.players[mw]) + ' ') + last.score[mw] + '–' + last.score[1 - mw] + '!' : head + ' · ' + last.score[meI] + '–' + last.score[op];
-    const prize = matchOver && !last.solo && mw === meI ? last.paid ? ` · <b class="beer">+${WIN_BEERS} 🍺 +${WIN_BEERS * XP_BEER} EXP</b>` : last.bet ? '' : ` · <span class="beer">niente 🍺: meno di ${MIN_MINUTES} minuti</span>` : '';
-    if (matchOver && !last.solo && !last.seen) { last.seen = true; const k = last.code + last.n; if (paidSeen !== k) { paidSeen = k; setTimeout(loadWallet, 1800); } } // birre ed esperienza aggiornate
-    const pot = last.bet && matchOver ? mw === meI ? ` · <b class="beer">Piatto: +${2 * last.bet.beers} 🍺</b>` : ` · <span class="beer">posta persa: −${last.bet.beers} 🍺</span>` : '';
-    st.innerHTML = `<b>${head}</b>${pot}${prize} · ${esc(V.winReason || '')}`;
-    const rd = last.ready && last.ready.length ? ' (' + last.ready.length + '/2)' : '';
-    const rb = el('button', 'btn gold', last.bet ? 'Nuova sfida' : (matchOver ? 'Rivincita' : 'Duello successivo') + rd); rb.onclick = () => { if (last.bet) { sendMsg({ t: 'leave' }); location.hash = '#/stanze/birre'; } else sendMsg({ t: matchOver ? 'rematch' : 'next' }); }; pb.append(rb);
-    const lb = el('button', 'btn ghost', 'Esci'); lb.onclick = leaveGame; pb.append(lb);
-    if (last.status === 'ended' || last.status === 'between') { const rp = el('button', 'btn ghost', 'Replay'); rp.onclick = () => { location.hash = '#/replay'; sendMsg({ t: 'leave' }); }; if (last.status === 'ended') pb.append(rp); }
-  } else if (!pr) {
+  if (V.ended && !TUT) { st.innerHTML = ''; FI.mostra(datiFine()); FI.riprendi(V); }
+  else if (RP) st.innerHTML = V.waitingFor !== null && V.waitingFor !== undefined ? `Sceglie <b>${esc(P[V.waitingFor].name)}</b>` : '';
+  else if (V.ended) st.innerHTML = `<b>${V.winner === meI ? 'Hai vinto!' : 'Vince ' + esc(P[V.winner].name)}</b> · ${esc(V.winReason || '')}`;
+  else if (!pr) {
     st.innerHTML = TUT ? '' : V.waitingFor !== null ? `In attesa di <b>${esc(P[V.waitingFor].name)}</b>…` : '';
     if (last.bet && V.waitingFor !== null) claimButton(pb);
   } else if (pr.type === 'idle') {
@@ -441,6 +428,22 @@ function render() {
     r.classList.remove('hidden'); clearTimeout(r._t); r._t = setTimeout(() => r.classList.add('hidden'), 2600);
   } else if (V.reveal) lastRevealN = V.reveal.n;
   if (TUT) tutRender();
+}
+// fine del duello: chi ha vinto e perché, premi del match e tasti (li mostra finale.js)
+function datiFine() {
+  const P = V.players, meI = V.me, op = 1 - meI, w = V.winner, chi = `<b>${esc(P[1 - w].name)}</b>`, r = V.winReason || '', ids = last.ids || [], over = last.status === 'ended', bo3 = last.format === 'bo3';
+  const motivo = /LP a zero/.test(r) ? `I Life Points di ${chi} sono a zero!` : /Deck finito/.test(r) ? `${chi} non può più pescare: Deck finito!` : /arreso/.test(r) ? `${chi} si arrende` : /non ha più giocato/.test(r) ? `${chi} non ha più giocato` : esc(r);
+  const D = { gioc: [meI, op].map(p => ({ nome: P[p].name, id: ids[p] })), vince: w === meI ? 0 : 1, motivo, nota: '', tasti: [] }, N = [];
+  if (RP) { const R = RP.rec; [meI, op].forEach((p, i) => { if (R.decks && R.decks[p]) D.gioc[i].mazzo = () => guardaMazzo(P[p].name, R.decks[p], (R.rar || [])[p], R.players[p].deck); }); D.tasti = [{ t: 'OK', f: leaveGame }]; D.rivedi = () => { showStep(0, true); rpPlay(true); }; return D; }
+  const mw = last.score[0] > last.score[1] ? 0 : 1, mio = mw === meI, vera = over && !last.solo;
+  if (bo3) N.push(over ? `Match a <b>${esc(last.players[mw])}</b> ${last.score[mw]}–${last.score[1 - mw]}` : `Match ${last.score[meI]}–${last.score[op]}`);
+  if (last.bet && over) N.push(mio ? `Piatto: +${2 * last.bet.beers} 🍺` : `Posta persa: −${last.bet.beers} 🍺`);
+  if (vera && mio) { if (last.paid) N.push(`+${WIN_BEERS} 🍺 +${WIN_BEERS * XP_BEER} EXP`); else if (!last.bet) N.push(`Niente 🍺: meno di ${MIN_MINUTES} minuti`); }
+  if (vera && !last.seen) { last.seen = true; const k = last.code + last.n; if (paidSeen !== k) { paidSeen = k; setTimeout(loadWallet, 1800); } } // birre ed esperienza aggiornate
+  D.nota = N.join(' · '); const rd = last.ready && last.ready.length ? ` (${last.ready.length}/2)` : '';
+  D.tasti = [{ t: 'Esci', f: leaveGame }, last.bet ? { t: 'Nuova sfida', f: () => { sendMsg({ t: 'leave' }); esciDa(() => { location.hash = '#/stanze/birre'; }); } } : { t: (over ? 'Rivincita' : 'Duello successivo') + rd, f: () => sendMsg({ t: over ? 'rematch' : 'next' }) }];
+  if (over) D.tasti.splice(1, 0, { t: 'Replay', f: () => { sendMsg({ t: 'leave' }); esciDa(() => { location.hash = '#/replay'; }); } });
+  return D;
 }
 // toccando il proprio Deck: menu con la resa (come in Master Duel)
 function deckMenu(anchor) {
@@ -834,7 +837,7 @@ function showDetail(c, force) {
 let prevLogCount = null, prevPromptKey = '', endPlayed = false;
 let quietSync = false;
 let fxRoom = null, prevLP = null, prevChain = 0, prevPhaseKey = '', prevAtk = '', coinShown = false;
-function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; A.ferma(); atkPend = atkSnd = ''; dashed = null; resolving = false; scene = new Map(); foto0 = null; M.ferma(); AT.fermaLP(); AT.mira(null); AT.finalBlow(false); }
+function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; A.ferma(); FI.ferma(); atkPend = atkSnd = ''; dashed = null; resolving = false; scene = new Map(); foto0 = null; M.ferma(); AT.fermaLP(); AT.mira(null); AT.finalBlow(false); }
 function fxEl(cls, html, x, y) { const e = el('div', 'fx ' + cls, html); if (x !== undefined) { e.style.left = x + 'px'; e.style.top = y + 'px'; } $('#fx').append(e); setTimeout(() => e.remove(), 2200); return e; }
 // suoni presi dal video di Master Duel: per ogni riga nuova del registro, il primo suono che corrisponde
 const ATTR_KEY = { LUCE: 'luce', 'OSCURITÀ': 'oscurita', ACQUA: 'acqua', FUOCO: 'fuoco', TERRA: 'terra', VENTO: 'vento' };
@@ -908,7 +911,8 @@ function runFx() {
   const pk2 = V.prompt ? V.actions + ':' + V.prompt.type : '';
   if (pk2 && pk2 !== prevPromptKey && V.prompt.type !== 'idle' && V.prompt.type !== 'zone') play('question', 0.2);
   prevPromptKey = pk2;
-  if (V.ended && !endPlayed) { endPlayed = true; play(V.winner === V.me || (last && last.solo) ? 'duelwin' : 'duellose', 0.3); }
+  const chiuso = V.ended && !endPlayed; if (chiuso) endPlayed = true;
+  if (chiuso && TUT) play(V.winner === V.me ? 'duelwin' : 'duellose', .3);
   M.setPasso(RP ? RP.speed : 1);
   // fasi passate in questo aggiornamento e momento in cui si pesca: durante la STANDBY PHASE, come nel gioco
   const nuovoT = !first && prevPhaseKey && prevPhaseKey.split(':')[0] !== String(V.turn) && V.turn > 1; let fasi = lines.map(l => NOME_FASE[(l.match(/^\[(.+?)\]/) || [])[1]]).filter(Boolean);
@@ -933,7 +937,7 @@ function runFx() {
   const lp = [V.players[0].lp, V.players[1].lp], colpo = dashed; dashed = null;
   if (colpo) { const r = AT.colpo(V, colpo, { resta: uidMap.has(colpo.a) && foto0.at.get(colpo.a)?.t === 'z', letale: colpo.letale }); hold = Math.max(hold, r.fine); }
   // punti vita
-  if (!first) for (const p of [0, 1]) if (lp[p] !== prevLP[p]) { const diff = lp[p] - prevLP[p]; play(diff < 0 ? 'damage' : 'gainlp', colpo ? .1 : 0); hold = Math.max(hold, diff < 0 ? AT.danno(p, -diff, V, { battaglia: !!colpo, letale: !!(colpo && colpo.letale), da: prevLP[p] }) : AT.cura(p, diff, V, prevLP[p])); }
+  const prima = prevLP; if (!first) for (const p of [0, 1]) if (lp[p] !== prevLP[p]) { const diff = lp[p] - prevLP[p]; play(diff < 0 ? 'damage' : 'gainlp', colpo ? .1 : 0); hold = Math.max(hold, diff < 0 ? AT.danno(p, -diff, V, { battaglia: !!colpo, letale: !!(colpo && colpo.letale), da: prevLP[p] }) : AT.cura(p, diff, V, prevLP[p])); }
   prevLP = lp; AT.crepe(V, first);
   // nuova attivazione: la carta si alza tra le fiamme azzurre; dal secondo anello in poi c'è la scena CHAIN
   if (nuova) { hold = Math.max(hold, M.attiva(V, nuova, V.chain.length, tAtt)); testoEffetto(nuova, tAtt); if (V.chain.length >= 2) { const ch = V.chain; M.dopo(hold, () => SC.chainStack(ch)); hold += 1340; } }
@@ -957,6 +961,11 @@ function runFx() {
   if (ak && ak !== prevAtk) { // se nessuno risponde la carta parte subito (la scritta arriva con lo scatto); il colpo finale invece si annuncia prima
     const px = viewQ[0] ? viewQ[0].v : RP && RP.playing && RP.seq[RP.i + 1] ? RP.seq[RP.i + 1].v : null, subito = !!px && !px.attack && !px.chain.length && !fatale; detto = !V.attack.t && !subito;
     if (!first) { if (!subito) play('target'); if (detto) AT.direttoScritta(); hold = Math.max(hold, fatale ? 1000 : subito ? (V.attack.t ? 420 : 60) : 700); }
+  }
+  if (chiuso && !TUT) {
+    // aspetta che i LP arrivino a zero; con la resa scendono subito
+    const p = 1 - V.winner, vinto = V.winner === V.me, vivo = !RP && !last.solo, calo = prima && prima[p] > lp[p]; if (lp[p] > 0 && /arreso|giocato/.test(V.winReason || '')) M.dopo(120, () => AT.azzera(p, V.me));
+    hold = FI.scena(V, { subito: first, t: !vivo ? 'FINISHED' : vinto ? 'VICTORY' : 'DEFEAT', tinta: !vivo ? '' : vinto ? 'vince' : 'perde', t0: colpo && colpo.letale ? 3300 : calo ? 1500 : 400, suono: vivo && !vinto ? ['duellose', 4.9] : ['duelwin', 5.6] });
   }
   if (!ak && atkPend) { if (prevAtk) play(atkPend, 0, Math.max(0, (HIT[atkPend] || .45) - .1)); atkPend = ''; } // scena saltata
   AT.mira(V, ak !== prevAtk); prevAtk = ak;

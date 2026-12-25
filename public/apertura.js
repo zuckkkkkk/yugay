@@ -5,6 +5,7 @@ import { $, el, esc } from './util.js';
 import { cam, U, posto, project } from './campo.js';
 import { metti, togli, an } from './scene.js';
 import { play } from './sound.js';
+import { ALTA, lettera } from './lettere.js';
 import * as M from './moti.js';
 import * as X from './vfx.js';
 import * as MT from './mate.js';
@@ -83,16 +84,8 @@ function sua(V, t0) {
 
 // ---------------- DUEL ----------------
 // ogni lettera arriva da sinistra fuori misura, tutte scattano alla stessa altezza, un contorno si stacca e vola via.
-// Le lettere sono disegnate qui: aste larghe 94, tratti orizzontali alti 74, angoli tondi, inclinate di 10°.
 // x = centro finale, h = altezza fuori misura, w = larghezza della lettera, S = [istante, distanza dal posto], P / F = opacità di lettera e contorno nel tempo
-const LR = 96, lr = 26, FORME = {
-  D: [390, w => `M0 0H${w - LR}A${LR} ${LR} 0 0 1 ${w} ${LR}V${423 - LR}A${LR} ${LR} 0 0 1 ${w - LR} 423H0ZM94 74V349H${w - 94 - lr}A${lr} ${lr} 0 0 0 ${w - 94} ${349 - lr}V${74 + lr}A${lr} ${lr} 0 0 0 ${w - 94 - lr} 74Z`],
-  U: [381, w => `M0 0H94V349H${w - 94 - lr}A${lr} ${lr} 0 0 0 ${w - 94} ${349 - lr}V0H${w}V${423 - LR}A${LR} ${LR} 0 0 1 ${w - LR} 423H0Z`],
-  E: [338, w => `M16 0H${w}V74H94V163H${w - 20}V241H94V${349 - lr}A${lr} ${lr} 0 0 0 ${94 + lr} 349H${w}V423H${LR}A${LR} ${LR} 0 0 1 0 ${423 - LR}V16A16 16 0 0 1 16 0Z`],
-  L: [335, w => `M0 0H94V${349 - lr}A${lr} ${lr} 0 0 0 ${94 + lr} 349H${w}V423H${LR}A${LR} ${LR} 0 0 1 0 ${423 - LR}Z`],
-};
-const lettera = (c, T) => `<svg viewBox="-300 -240 600 480">${T.map(x => `<path class="${x}" fill-rule="evenodd" transform="skewX(-10.1) translate(${-FORME[c][0] / 2} -211.5)" d="${FORME[c][1](FORME[c][0])}"/>`).join('')}</svg>`;
-const ALTA = 423, DA = 1890, FINE = 1830, LET = [
+const DA = 1890, FINE = 1830, LET = [
   { c: 'D', x: -606, h: 542, S: [[0, -363], [118, -363], [120, -348], [160, -305], [200, -240], [240, -216], [280, -155], [320, -135], [360, -81], [400, -54], [440, -39], [480, -19], [520, -4], [560, 0]], P: [[0, .16], [118, .14], [122, .88], [1545, .88], [1560, .28], [1640, .36], [1668, .30], [1672, 0]], F: [[828, 0], [832, .9], [1715, .9], [1735, .25], [1790, .22], [1800, 0]] },
   { c: 'U', x: -140, h: 128, S: [[0, -178], [198, -178], [200, -143], [240, -112], [280, -85], [320, -62], [360, -31], [400, -15], [440, -8], [480, 0]], P: [[78, 0], [82, .12], [198, .14], [202, .9], [1465, .88], [1470, 0], [1525, 0], [1530, .24], [1610, .20], [1614, 0]], F: [[828, 0], [832, .9], [1614, .9], [1618, 0], [1690, 0], [1695, .22], [1730, .3], [1735, .95], [1790, .8], [1800, 0]] },
   { c: 'E', x: 297, h: 878, S: [[0, -703], [238, -703], [240, -606], [280, -463], [320, -340], [360, -166], [400, -93], [440, -50], [480, -12], [520, 0]], P: [[118, 0], [122, .10], [238, .13], [242, .86], [1535, .86], [1545, .28], [1630, .06], [1655, .06], [1658, .8], [1682, .7], [1686, 0]], F: [[828, 0], [832, .9], [1715, .9], [1735, .2], [1790, .15], [1800, 0]] },

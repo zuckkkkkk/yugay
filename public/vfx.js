@@ -36,7 +36,10 @@ void main() { vec2 u = vU; vec4 D = vD; vec3 c = vC.rgb; float a = vC.a, r = len
   else if (k < 17.5) { L = (gs(u.y / .5) + gs(u.y / .16) * 1.3) * smoothstep(0., .12, u.x) * smoothstep(1., .75, u.x) * (.75 + .4 * ns(vec2(u.x * D.x - uT * 14., 3.))); c = mix(c, W, gs(u.y / .16) * .8); } // 17 raggio
   else if (k < 18.5) { float n = fb(u * 3. + D.x); L = smoothstep(1., .0, r + (n - .5) * .8); }                                                                                  // 18 chiazza morbida
   else if (k < 19.5) { float n = fb(vec2(u.x * D.x - uT * 6., u.y * 1.7 + D.y)), w = mix(max(.12, D.w), .95, u.x), q = w - abs(u.y) - (n - .32) * 1.15; L = smoothstep(0., .5, q); cov = smoothstep(-.02, .16, q) * a * D.z; c = mix(c * .55, c * 1.5 + .12, smoothstep(.2, .75, q)); }                     // 19 fiamma lungo un nastro
-  else { float w = smoothstep(.10, .32, u.x) * smoothstep(1., .5, u.x); L = step(0., u.x) * w * smoothstep(1., .35, abs(u.y) / max(.12, u.x)); }                       // 20 striscia radiale
+  else if (k < 20.5) { float w = smoothstep(.10, .32, u.x) * smoothstep(1., .5, u.x); L = step(0., u.x) * w * smoothstep(1., .35, abs(u.y) / max(.12, u.x)); }                       // 20 striscia radiale
+  else if (k < 21.5) { vec2 q = vec2(u.x + u.y * D.x, u.y + u.x * D.y); float e = max(abs(q.x) * 1.2 + abs(q.y) * .3, abs(q.y) * 1.05); cov = smoothstep(1., .9, e) * a; L = cov / max(a, .001); c *= .55 + .9 * step(q.y * D.z, q.x) + 1.1 * smoothstep(.72, .92, e) * step(0., q.x - q.y); } // 21 coccio scuro (copre)
+  else if (k < 22.5) { float n = fb(vec2(u.x * 2.1 + D.y, u.y * 4.2 + D.y * 1.7)), e = exp(-r * r * 3.4) * smoothstep(1., .35, r), v = e * (.5 + 1.25 * n); L = pow(v, 1.7) * 2.3 + v * .22; vec3 h = .55 + .55 * cos(6.2832 * (u.x * .45 + D.y * .31 + vec3(0., .33, .67))); c = mix(mix(c, h * 1.2, D.z * (1. - smoothstep(.1, .6, v))), W, smoothstep(.42, .95, v) * D.x); } // 22 bagliore sfrangiato, con i bordi colorati
+  else { float w = smoothstep(-1., -.35, u.x) * smoothstep(1., .35, u.x), y = u.y / (.35 + .65 * w); L = (exp(-y * y * 7.) * .75 + exp(-y * y * 40.) * D.x) * w; c = mix(c, W, exp(-y * y * 30.) * D.x); } // 23 raggio morbido
   L *= a; gl_FragColor = vec4(min(c * L, vec3(1.6)), clamp(cov, 0., 1.)); }`;
 
 const N = 18, MAX = 1600; // numeri per vertice, quadrati al massimo
@@ -140,6 +143,19 @@ export function cometa(A, B, { c = COL.ciano, dur = .36, alto = .9, lato = .18, 
 export function scoppio(X, Y, { c = COL.ciano, r = 118, dur = .95, z = .15, vetri = 26, a = 1, rit = 0 } = {}) {
   fx(dur, (t, k) => { const g = eo(k * 5, 3), al = a * (1 - su(.08, .32, k)); bb(X, Y, z, r * (.35 + .75 * g), r * (.35 + .75 * g), 0, [.9, 1, 1], al * 1.5, 0, [1, 0, 0, 0]); bb(X, Y, z, r * 2.3 * g, r * 2.3 * g, 0, c, al * .7, 11, [X * 7 + Y, 26, .2, 0]); bb(X, Y, z, r * (.6 + .7 * eo(k * 2)), r * (.6 + .7 * eo(k * 2)), 0, [c[0] * .5, c[1] * .55, 1], a * .75 * su(.03, .12, k) * (1 - su(.35, 1, k)), 7, [X, 1, 5, 0]); }, rit);
   sciame(dur * 1.2, Array.from({ length: quanti(vetri) }, () => { const an = R() * 6.283, v = rr(.8, 3.6); return { x: X + rr(-.3, .3), y: Y + rr(-.4, .4), z: z + .1, vx: Math.cos(an) * v, vy: Math.sin(an) * v, vz: rr(.6, 3.4), at: 1.6, g: 5.2, v: rr(.5, 1.1), d0: rr(7, 22), d1: rr(4, 10), a: 1.1, c: R() < .5 ? c : [.35, .55, 1], k: 3, fo: rr(.35, .9), ro: R() * 6, vr: rr(-11, 11), s: R() * 6, us: .6 }; }), rit);
+}
+// carta dello sconfitto che esplode a fine duello: sfera bianca col bordo celeste, cupola che si apre tra le crepe di luce, cocci scuri che cadono sul campo con la loro ombra
+export function esplode(X, Y, Z, { r = 128, s = 1, rit = 0 } = {}) {
+  const c = [.30, .95, .92], S = Array.from({ length: 7 }, () => ({ a: R() * 6.283, l: rr(.55, 1), s: R() * 50 }));
+  const L = Array.from({ length: quanti(15) }, () => { const a = rr(.05, 3.09), v = rr(1.0, 4.2); return { x: X + Math.cos(a) * .45, y: Y - s * Math.sin(a) * .4, z: Z + rr(-.1, .3), vx: Math.cos(a) * v, vy: -s * Math.sin(a) * v * .8, vz: rr(-.4, 2.1), v: rr(.45, .95), d: rr(7, 21), f: rr(.4, .85), ro: R() * 6, vr: rr(-9, 9), k: [rr(-.6, .6), rr(-.4, .4), rr(-1, 1), 0], c: rr(.10, .24) }; });
+  fx(1, (t, p, dt) => { for (const q of L) { const k = t / q.v; if (k >= 1) continue; const f = Math.exp(-1.1 * dt); q.vx *= f; q.vy *= f; q.vz -= 5 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z = Math.max(.02, q.z + q.vz * dt); q.ro += q.vr * dt; const a = 1 - su(.72, 1, k);
+    pl(q.x + q.z * .22, q.y - q.z * .55, .015, q.d / U * (1.1 + q.z * .5), q.d / U * (.8 + q.z * .4), q.ro, [0, 0, 0], a * .42, 2, [q.k[0] * 20, 3, 0, 0]); bb(q.x, q.y, q.z, q.d, q.d * q.f, q.ro, [q.c, q.c * 1.05, q.c * 1.2], a, 21, q.k); } }, rit);
+  fx(.62, t => { const g = eo(t / .10, 2), R1 = r * (.62 + .42 * g + .75 * eo((t - .08) / .4, 2)), b = 1 - su(.10, .24, t), al = 1 - su(.26, .60, t);
+    bb(X, Y, Z, r * 1.6 * (.5 + .5 * g), r * 1.6 * (.5 + .5 * g), 0, [.95, 1, 1], b * 2.6, 0, [1, 0, 0, 0]); bb(X, Y, Z, r * 3.1 * g, r * 3.1 * g, 0, c, b * .75, 0, Z4);
+    bb(X, Y, Z, R1, R1, 0, c, al * (.55 + .5 * b), 7, [X * 3 + t, 1.3, 2.2, 0]); bb(X, Y, Z, R1 * 1.5, R1 * 1.5, 0, [.08, .50, .54], al * .55, 0, Z4);
+    for (const q of S) bo(X, Y, Z, Math.cos(q.a) * R1 * .52, Math.sin(q.a) * R1 * .52, R1 * .52 * q.l, 26, q.a, [.62, 1, .98], su(.05, .09, t) * (1 - su(.20, .50, t)) * 1.5, 9, [2.6, q.s, 0, 0]);
+    bb(X, Y, Z, 500, 360, 0, c, .28 * (1 - su(.12, .6, t)), 0, Z4); }, rit);
+  scintille(X, Y, Z, { num: 26, c: [.6, 1, .97], v: 4.4, dur: .7, g: 4, d: 5, su: 2, rit });
 }
 // nastro di frecce dall'attaccante al bersaglio: resta finché non si chiama via()
 export function freccia(A, B, { c = COL.ciano, w = 24, alto = .55, pronta } = {}) { const P = curva(A, B, alto, 0), S0 = project(...A), S1 = project(...B), L = Math.hypot(S1.x - S0.x, S1.y - S0.y) / cam.q / (w * 3.6); const e = fx(9999, t => { const g = pronta ? 1 : su(0, .22, t), m = 16, pts = [], al = e.o ? cl((e.d - t) / .2) : 1; for (let i = 0; i <= m; i++) pts.push(P(i / m * g)); nastro(pts, w * 2.4, c, al * .16, 17, [4, 0, 0, 0]); nastro(pts, w, c, al, 8, [Math.max(1.5, L), 0, 0, 0]); }); return e; }

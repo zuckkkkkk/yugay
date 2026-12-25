@@ -92,6 +92,8 @@ export function danno(p, n, V, { battaglia, letale, da } = {}) {
   if (mio && !letale) { const f = el('div', 'fx hurt'); $('#fx').append(f); setTimeout(() => f.remove(), 700); }
   return battaglia ? 950 : 620;
 }
+// resa: i LP vanno a zero di colpo
+export function azzera(p, me) { conta(p, me, +scatola(p, me).textContent || 0, 0, 160, 0, 'giu'); }
 // punti vita guadagnati: numero azzurro grande che entra nei LP, che salgono contando con l'alone blu
 export function cura(p, n, V, da) {
   const me = V.me, mio = p === me, box = scatola(p, me), r = box.getBoundingClientRect(), e = metti('numero su', String(n)), [lx, ly] = palcoDa(r.left + r.width / 2, r.top + r.height / 2), x0 = mio ? lx + 120 : lx - 220, y0 = mio ? ly - 170 : ly + 110, D = 760, P = (x, y, s) => `translate(${x}px, ${y}px) scale(${s})`;
