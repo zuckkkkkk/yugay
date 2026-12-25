@@ -5,6 +5,7 @@ import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck,
 import { replayDuel } from './shared/room.mjs';
 import * as MD from './mdfx.js';
 import * as SC from './scene.js';
+import * as EV from './evoca.js';
 import * as AT from './attacco.js';
 import { LocalGame } from './tutorial/runner.mjs';
 import { showProfile, setAvatar, avatarOf, forgetProfiles } from './profile.js';
@@ -215,8 +216,12 @@ async function preFx(nv) {
     const code = NAME2CODE.get(m[2]); if (!code) continue;
     const mats = [...m[3].matchAll(/«([^»]+)»/g)].map(x => NAME2CODE.get(x[1])).filter(Boolean);
     const kind = { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]], u0 = newUid(nv, code, true); scene.set(u0, kind);
-    const snd = play(kind + 'summon', 0, EXTRA_SND[kind][0], EXTRA_SND[kind][1] - .15);
-    await MD.summonScene(kind, mats, code, u0, { matUids: matUids(mats), onCut: () => { if (snd) snd.stop(.2); play('overcut'); } }); if (snd) snd.stop();
+    const D = CARDS[code], mu = matUids(mats), su = u => [...V.emz, ...V.players.flatMap(p => p.m)].find(c => c && c.uid === u), liv = mats.map((c, i) => (su(mu[i]) || {}).level || (CARDS[c] || {}).level || 0), it = mats.findIndex(c => ((CARDS[c] || {}).sub || []).includes('Tuner')), over = overUid(u0, code);
+    if (over) MD.preload(code, rars[u0]);
+    // i materiali diventano luce e cadono nel Cimitero, poi parte la scena; il suono va avanti fino all'atterraggio
+    const dm = M.materiali(V, nv, mu.filter(Boolean), kind, M.fotoMani()); for (const u of mu) if (u) giaVia.add(u); if (dm) { play('tribute', 0, 0, .9); await sleep(dm); } if (SC.saltato()) continue;
+    const snd = play(kind + 'summon', 0, EXTRA_SND[kind][0], EXTRA_SND[kind][1] - EXTRA_SND[kind][0] - .15);
+    await EV.evoca(kind, { mats, matUids: mu, code, uid: u0, frecce: D.arrows, livelli: [it < 0 ? '' : liv[it], liv.reduce((a, b, i) => i === it ? a : a + b, 0)], tun: mats.map((_, i) => i === it) }, over ? () => { if (snd) snd.stop(.2); return MD.taglio(code, rars[u0], kind, () => play('overcut')); } : null); if (snd && SC.saltato()) snd.stop();
   }
   // mostri grandi (Livello 7+) evocati normalmente o specialmente: la carta intera al centro, come nel gioco
   for (const l of lines) {
@@ -224,13 +229,14 @@ async function preFx(nv) {
     if (!m) continue;
     const code = NAME2CODE.get(m[1]), D = code && CARDS[code];
     const uid = code ? newUid(nv, code) : 0;
-    if (D && D.kind === 'monster' && ((D.level || 0) >= 7 || overUid(uid, code)) && !scene.has(uid)) { scene.set(uid, 'normal'); if (/normalmente/.test(l) && lines.some(x => /offre come tributo/.test(x))) { play('bigtribute'); tribSnd = true; } await MD.cardShow(code, uid, () => play('overcut')); }
+    if (D && D.kind === 'monster' && ((D.level || 0) >= 7 || overUid(uid, code)) && !scene.has(uid)) { scene.set(uid, 'normal'); if (/normalmente/.test(l) && lines.some(x => /offre come tributo/.test(x))) { play('bigtribute'); tribSnd = true; } if (overUid(uid, code)) await MD.taglio(code, rars[uid], 'normal', () => play('overcut'), true); else await EV.mostra(code, uid); }
   }
   // calcolo dei danni: qui la carta attacca davvero
   if (V.attack && !nv.attack && !lines.some(l => /attacco si interrompe/.test(l))) await attacca(V.attack, nv);
 }
+let giaVia = new Set(); // materiali già usciti di scena nella scena di evocazione
 let scene = new Map(), foto0 = null, lastHold = 0, coinAt = 0; // scene: uid -> tipo di scena appena vista, la carta arriva dal centro dello schermo
-document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.fx.scene')) SC.skipAll(); }, true);
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.fx.scene, #evoca')) SC.skipAll(); }, true);
 
 function cardEl(c, opts = {}) {
   const e = el('div', 'card');
@@ -863,7 +869,7 @@ function soundsFromLog(lines, mv, tAtt) {
   out.slice(0, 5).forEach((x, i) => { const q = QUANDO.find(([re]) => re.test(x)), k = q && q[1].find(z => T[z] !== undefined); play(x, (k !== undefined ? T[k] : /summon$|tribute$/.test(x) && T.scena !== undefined ? T.scena : /^(activate|effect|target)$/.test(x) ? tAtt + (x === 'target' ? 250 : 0) : i * 140) / 1000 / M.passo()); });
 }
 // dove stanno i momenti importanti dentro i file (secondi, misurati sulle onde)
-const EXTRA_SND = { fusion: [0, 5.2], synchro: [0, 5.85], link: [0, 6.25], xyz: [.85, 6.85] }; // [inizio della scena, atterraggio]
+const EXTRA_SND = { fusion: [0, 5.2], synchro: [0, 5.85], link: [0, 6.25], xyz: [.65, 6.95] }; // [inizio della scena, atterraggio]
 const NOME_FASE = { 'Draw Phase': 'draw', 'Standby Phase': 'standby', 'Main Phase 1': 'main1', 'Battle Phase': 'battle', 'Main Phase 2': 'main2', 'End Phase': 'end' };
 const COIN_FROM = 2.8, START_HIT = .93;                                                 // moneta che gira; colpo di «DUEL»
 const HIT = { attack_terra: 1.1, attack_acqua: 1.2, attack_vento: 1.3, attack_fuoco: .45, attack_luce: .43, attack_oscurita: 1, bigattack_terra: 1.1, bigattack_acqua: 1.75, bigattack_vento: 1.5, bigattack_fuoco: 1.55, bigattack_luce: 1.2, bigattack_oscurita: 1.5, directattack: .6, bigdirectattack: .8 };
@@ -871,6 +877,7 @@ let atkSnd = '', atkPend = '', dashed = null, tribSnd = false, detto = false;
 function runFx() {
   if (quietSync) { quietSync = false; resetFx(); prevPhaseKey = V.turn + ':' + V.phase; coinShown = true; endPlayed = !!V.ended; }
   const first = prevLP === null;
+  if (first) setTimeout(EV.prepara, 900); // le luci delle evocazioni si preparano mentre il duello comincia
   let hold = 0, battle = false;
   const lines = newLogLines();
   const pk2 = V.prompt ? V.actions + ':' + V.prompt.type : '';
@@ -888,9 +895,10 @@ function runFx() {
     // cosa dice il registro di questo aggiornamento
     const names = re => { const out = new Set(); for (const l of lines) if (re.test(l)) for (const m of l.matchAll(/«([^»]+)»/g)) out.add(m[1]); return out; };
     battle = lines.some(l => l.startsWith('Calcolo danni'));
-    mv = M.muovi(foto0, V, { mani: mani0, righe: lines, distrutte: names(/^Distrutte: /), normali: names(/evoca normalmente|evoca per scoperta/), scene, over: overUid, tPesca, colpo: dashed, nome: c => c.code ? CARDS[c.code].name : null });
+    mv = M.muovi(foto0, V, { mani: mani0, righe: lines, distrutte: names(/^Distrutte: /), normali: names(/evoca normalmente|evoca per scoperta/), scene, over: overUid, tPesca, gia: giaVia, colpo: dashed, nome: c => c.code ? CARDS[c.code].name : null });
     M.scivola(mani0); hold = mv.fine;
   }
+  giaVia = new Set();
   const nuova = V.chain.length > prevChain && !first && !lampo ? V.chain[V.chain.length - 1] : null, tAtt = nuova && mv.arrivi.has(nuova.uid) ? mv.arrivi.get(nuova.uid) + 120 : nuova ? Math.max(0, mv.fine - 150) : 0;
   soundsFromLog(lines, mv, tAtt);
   for (const u of mv.arrivi.keys()) scene.delete(u);
@@ -906,7 +914,7 @@ function runFx() {
   prevChain = V.chain.length;
   // fasi e turno: una fascia per ogni fase passata, come nel gioco
   const pk = V.turn + ':' + V.phase;
-  if (pk !== prevPhaseKey && V.turn > 0) {
+  if (pk !== prevPhaseKey && V.turn > 0 && !first) {
     const nuovo = prevPhaseKey.split(':')[0] !== String(V.turn), opp = V.tp !== V.me; let t = tFasi;
     if (nuovo && V.turn > 1) { play('nextturn'); SC.turnChange(opp); }
     else if (nuovo) { const pre = START_HIT - .3, dl = Math.max(pre * 1000, coinAt + 2300 - Date.now()); play('duelstart', dl / 1000 - pre); setTimeout(() => MD.bigText('DUEL', 'duel', 1100), dl); t = Math.max(t, dl + 1000); }

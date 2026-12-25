@@ -104,6 +104,8 @@ function spiralSvg() {
 // carta overframe: dopo il lampo parte la scena con il mostro che esce dalla carta (overin.js)
 const over = (code, uid) => { const r = rarOf && rarOf(uid); return isOver(code, r) ? r : ''; };
 const cut = (code, r, kind, play) => cutIn({ code, r, kind, wait, play, mount: (c, h) => fx(c, h) });
+// scena del mostro overframe che esce dalla carta (overin.js), da sola
+export const taglio = (code, r, kind, play, intera) => cutIn({ code, r, kind, wait, play, breve: !intera, mount: (c, h) => fx(c, h) });
 export async function summonScene(kind, matCodes, code, uid, { matUids = [], onCut } = {}) {
   const D = CARDS[code] || {};
   const mats = matCodes.slice(0, 5);

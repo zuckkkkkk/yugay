@@ -4,7 +4,7 @@
 import { $, el } from './util.js';
 import { cam, U, OY, posto, project, unproject } from './campo.js';
 import * as X from './vfx.js';
-import { play } from './sound.js';
+import { arrivo } from './evoca.js';
 
 let cartaDi = null, vel = 1, timer = [], infoDi = null;
 export const usa = (carta, info) => { cartaDi = carta; infoDi = info; };
@@ -105,7 +105,7 @@ function scendi(v, m, me, t0) {
   const P = posaZona(m.a.k, m.c, me), mostro = !/^\d[sf]/.test(m.a.k), da = m.da.t, alto = mostro ? 2.6 : 2.3, scena = m.scena;
   nascondi(m.a.k, mostro && m.c.faceup);
   let T, K; const sopra = { ...P, Z: alto, rx: 0, mano: false };
-  if (scena) { T = [0, 300, 620, 710]; K = [{ t: T[1], ...sopra, e: 'linear' }, { t: T[2], ...sopra, e: GIU }, { t: T[3], ...P }]; }
+  if (scena) { T = [0, 480, 940, 1030]; const g = corto(0, P.rz); K = [{ t: 190, ...v.p, s: v.p.s * 1.12, rz: g * .22 - 4, e: LISCIO }, { t: T[1], ...sopra, rz: P.rz, e: 'linear' }, { t: T[2], ...sopra, Z: alto + .15, e: GIU }, { t: T[3], ...P }]; }
   else if (da === 'hand') { T = mostro ? [0, 300, 600, 690] : [0, 270, 400, 490]; const gira = { ry: P.ry }; K = [{ t: T[1] * .55, X: (v.p.X * .35 + P.X * .65), Y: (v.p.Y * .35 + P.Y * .65), Z: alto * .85, rx: 0, rz: P.rz, s: P.s, mano: false, ...gira }, { t: T[1], ...sopra, e: 'linear' }, { t: T[2], ...sopra, e: GIU }, { t: T[3], ...P }]; }
   else if (da === 'gy' || da === 'ban') { T = [0, 350, 600, 690]; K = [{ t: 130, X: v.p.X, Y: v.p.Y, Z: 1.0, s: P.s, ry: v.p.ry + 60 }, { t: T[1], ...sopra, e: 'linear' }, { t: T[2], ...sopra, e: GIU }, { t: T[3], ...P }]; }
   else { T = [0, 380, 640, 730]; K = [{ t: 140, X: v.p.X, Y: v.p.Y, Z: 1.1, s: P.s }, { t: T[1], ...sopra, e: 'linear' }, { t: T[2], ...sopra, e: GIU }, { t: T[3], ...P }]; }
@@ -170,6 +170,7 @@ export function muovi(A, V, ctx) {
   const B = foto(V), me = V.me, L = [], tolti = A.n.hand.map((x, p) => ({ hand: x, deck: A.n.deck[p], extra: A.n.extra[p] })), ora = B.n;
   const dH = [0, 1].map(p => ora.hand[p] - A.n.hand[p]), dD = [0, 1].map(p => ora.deck[p] - A.n.deck[p]), dE = [0, 1].map(p => ora.extra[p] - A.n.extra[p]); void tolti;
   const stessa = A.me === me, righe = ctx.righe || [];
+  const gia = ctx.gia || new Set(); // materiali già usciti di scena prima dell'evocazione
   // carte che si vedono adesso
   for (const [uid, b] of B.at) {
     const a = A.at.get(uid);
@@ -189,11 +190,12 @@ export function muovi(A, V, ctx) {
   }
   // pescate dell'avversario: si vede solo il dorso
   for (const p of [0, 1]) if (p !== me || !Array.isArray(V.players[p].hand)) for (let i = 0; i < dH[p] && i < 8; i++) L.push({ uid: 0, c: null, ca: null, da: { t: 'deck', k: p + 'deck', p }, a: { t: 'hand', k: p + 'hand', p } });
+  for (let i = L.length - 1; i >= 0; i--) if (gia.has(L[i].uid)) L.splice(i, 1);
   if (!L.length) return { fine: 0, arrivi: new Map(), tempi: {} };
   // partenza di ogni carta
   const sue = [...(ctx.mani ? ctx.mani.sue : [])].reverse(); let nSue = 0;
   const partenza = m => {
-    const d = m.da; if (m.scena) { const p = posaMano({ x: cam.cx, y: cam.cy - 20 * cam.q, w: 330 * cam.q }, false, 3.4); return { ...p, rz: 0, mano: true }; }
+    const d = m.da; if (m.scena) return { ...posaMano(arrivo(), false, 3.4), rz: 0, mano: true };
     if (d.t === 'z') return posaZona(d.k, m.ca, me); if (d.t === 'ov') { const p = posto(d.k, me); return { X: p.x, Y: p.y, Z: .05, rz: op(me, d.p) ? 180 : 0, ry: 0, s: .9 }; }
     if (d.t === 'hand') { const suo = op(me, d.p); if (!suo) return posaMano((stessa && ctx.mani && ctx.mani.mie.get(m.uid)) || manoVuota(false), false); const q = stessa && sue[nSue++ % Math.max(1, sue.length)]; return posaMano(q || manoVuota(true), true); }
     if (d.t === 'nulla') { const P = posaZona(m.a.k, m.c, me); return { ...P, Z: 2.6 }; }
@@ -219,6 +221,31 @@ export function muovi(A, V, ctx) {
 }
 // le carte rimaste in mano scivolano al nuovo posto
 export function scivola(mani) { if (!mani) return; for (const e of document.querySelectorAll('#myHand .card')) { const a = mani.mie.get(+e.dataset.uid); if (!a) continue; const b = e.getBoundingClientRect(), dx = a.x - (b.left + b.width / 2); if (Math.abs(dx) > 2) e.animate([{ translate: dx + 'px 0' }, { translate: '0 0' }], { duration: 260 / vel, easing: 'cubic-bezier(.3,.8,.3,1)' }); } }
+
+// ---------------- materiali di un'evocazione ----------------
+// Prima della scena i materiali sul Terreno diventano luce (verde per la Synchro, rossa per il Link, oro per la Xyz, viola per la Fusione),
+// una colonna sale verso l'alto e le carte ricompaiono aperte a ventaglio sopra al Cimitero, poi cadono dentro. Restituisce la durata.
+const MATE = { fusion: [[.62, .22, 1], [.85, .5, 1]], link: [[1, .06, .20], [1, .45, .55]], synchro: [[.35, 1, .20], [.7, 1, .5]], xyz: [[1, .84, .30], [1, .97, .72]] };
+export function materiali(V, nv, uids, kind, mani) {
+  const me = V.me, A = foto(V).at, B = foto(nv).at, [c, c2] = MATE[kind] || MATE.fusion, pile = {}; let fine = 0, i = 0;
+  for (const u of uids) {
+    const a = A.get(u), b = B.get(u); if (!a) continue; const via = b && (b.t === 'gy' || b.t === 'ban') ? b : null, t0 = i++ * (kind === 'xyz' ? 130 : 45); let pronta = t0;
+    if (a.t === 'z') {
+      const P = posaZona(a.k, a.c, me), w = P.s * cam.g.mw, h = P.s * cam.g.mh, rot = P.def ? Math.PI / 2 : 0, v = new Volo(a.c, P); nascondi(a.k); v.vela('#fff', [[0, 0], [90, 1], [260, 1]], t0);
+      dopo(t0 + 60, () => { X.riquadro(P.X, P.Y, .08, w, h, { c, dur: .42, rot, pieno: 1, cresce: .28 }); X.riquadro(P.X, P.Y, .3, w * .95, h * .95, { c: c2, dur: .34, rot, pieno: .8, cresce: .1 }); X.luce(P.X, P.Y, .2, { r: 190, r1: 230, dur: .5, c, a: .8 }); });
+      dopo(t0 + 170, () => { v.via(); X.colonna(P.X, P.Y, { c: c2, w: 34, alt: 980, dur: .42, a: 1.2, sf: .5 }); X.colonna(P.X, P.Y, { c, w: 74, alt: 760, dur: .40, a: .9, sf: .9 }); X.scintille(P.X, P.Y, .3, { num: 18, c: c2, v: 1.4, dur: .6, g: 0, d: 5, su: 4 }); });
+      if (kind === 'synchro' || kind === 'link') dopo(t0 + 250, () => X.anello(P.X, P.Y, { r0: .22, r1: kind === 'link' ? .7 : 1.25, th: .055, dur: .5, c, a: 1, fill: 0 }));
+      pronta = t0 + 400; fine = Math.max(fine, t0 + 640);
+    }
+    if (!via) { if (a.t === 'hand' || a.t === 'extra') continue; continue; }
+    const n = pile[via.k] = (pile[via.k] || 0) + 1, D = posaPila(via.k, me), suo = op(me, +via.k[0]), rz = suo ? 180 : 0, s = Math.min(1, cam.g.sw / cam.g.mw) * 1.06, vx = (suo ? 1 : -1) * (n - 1) * .42, G = { X: D.X + vx + (suo ? .12 : -.12), Y: D.Y + .06 * (n - 1), Z: 1.5 + n * .02, rx: 0, ry: 0, rz: rz - 6 + n * 4, s, mano: false }; let v, t1;
+    if (a.t === 'z') { v = new Volo(via.c, { ...G, Z: 1.9 }); v.e.style.opacity = 0; v.e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 110 / vel, delay: pronta / vel, fill: 'both' }); t1 = v.vola([{ t: 130, ...G, e: 'linear' }, { t: 330, ...G, Z: G.Z + .06, e: LISCIO }], pronta); }
+    else { let da; if (a.t === 'hand') { const m = !suo && mani && mani.mie.get(u), e = m && document.querySelector(`#myHand .card[data-uid="${u}"]`); if (e) e.classList.add('via-ora'); da = posaMano(m || manoVuota(op(me, a.p)), op(me, a.p)); } else if (a.t === 'gy' || a.t === 'ban') da = { ...posaPila(a.k, me), s: .4 }; else da = posaPila(a.k, me); v = new Volo(via.c, da); t1 = v.vola([{ t: 170, X: mix2(da.X, G.X), Y: mix2(da.Y, G.Y), Z: 2.2, rx: 0, ry: 0, mano: false, e: LISCIO }, { t: 380, ...G, e: 'linear' }, { t: 560, ...G, Z: G.Z + .06, e: LISCIO }], t0); }
+    const giu = v.vola([{ t: 90, X: D.X, Y: D.Y, rz, e: 'ease-in' }, { t: 220, X: D.X, Y: D.Y, Z: .05, s: s * .42, rz }], t1); nelBuco(v, via.k, me, giu - 170, true); dopo(giu, () => v.via()); fine = Math.max(fine, giu);
+  }
+  return fine;
+}
+const mix2 = (a, b) => (a + b) / 2;
 
 // ---------------- attivazione di un effetto ----------------
 // La carta si alza e brucia di fiamme azzurre mentre il campo si scurisce; poi scende e prende il numero della catena.

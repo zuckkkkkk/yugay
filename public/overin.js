@@ -58,7 +58,7 @@ function flutter(cv, img, t) {
 }
 
 // la scena; mount(classe, html) crea l'elemento, wait è l'attesa che si può saltare
-export async function cutIn({ code, r, kind, mount, wait, play }) {
+export async function cutIn({ code, r, kind, mount, wait, play, breve }) { // breve: la carta è già uscita dalla luce nella scena di evocazione
   const D = CARDS[code], sub = D.sub || [], link = sub.includes('Link'), xyz = sub.includes('Xyz'), n = Math.min(13, D.level || 0);
   const url = await Promise.race([preload(code, r), new Promise(ok => setTimeout(ok, 900))]);
   const img = new Image(); if (url) { img.src = url; await img.decode().catch(() => {}); }
@@ -80,16 +80,16 @@ export async function cutIn({ code, r, kind, mount, wait, play }) {
   const g = z.getContext('2d'); g.lineJoin = 'round'; let t0 = performance.now(), done = false, shot = -1;
   const step = now => {
     if (done || !sc.isConnected) return; const t = now - t0;
-    if (t < TIME.flutter + 60) flutter(fly, url ? img : null, Math.max(0, Math.min(1, t / TIME.flutter)));
+    if (!breve && t < TIME.flutter + 60) flutter(fly, url ? img : null, Math.max(0, Math.min(1, t / TIME.flutter)));
     // tre scariche di fulmini, come nel video
-    const u = t - TIME.flutter, on = [330, 660, 1010].findIndex(x => u >= x && u < x + 90);
+    const u = t - (breve ? 30 : TIME.flutter), on = [330, 660, 1010].findIndex(x => u >= x && u < x + 90);
     if (on >= 0) { const f = (u / 45) | 0; if (f !== shot) { shot = f; g.clearRect(0, 0, z.width, z.height); const m = mon.getBoundingClientRect(); for (let i = 0; i < 7; i++) bolt(g, (m.left + m.width * rnd(.15, .85)) * .7, (m.top + m.height * rnd(.15, .8)) * .7, rnd(0, 6.3), rnd(40, 170)); } }
     else if (shot >= 0) { shot = -1; g.clearRect(0, 0, z.width, z.height); }
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
   try {
-    sc.classList.add('a'); await wait(TIME.flutter);
+    sc.classList.add('a'); await wait(breve ? 30 : TIME.flutter);
     if (play) play(); sc.classList.add('b'); await wait(TIME.cut);
     sc.classList.add('c'); await wait(TIME.fade);
   } finally { done = true; if (!sc.classList.contains('c')) sc.remove(); else setTimeout(() => sc.remove(), 60); }

@@ -10,7 +10,7 @@ void main() { vU = aU; vC = aC; vD = aD; vK = aK;
   float y = -aP.y * ${U.toFixed(2)} - ${OY.toFixed(1)}, z = aP.z * ${U.toFixed(2)}, y2 = y * ${Math.cos(TILT).toFixed(6)} - z * ${Math.sin(TILT).toFixed(6)}, z2 = y * ${Math.sin(TILT).toFixed(6)} + z * ${Math.cos(TILT).toFixed(6)}, w = (${F.toFixed(1)} - z2) / ${F.toFixed(1)};
   vec2 p = vec2(aP.x * ${U.toFixed(2)} + aO.x, y2 + aO.y) * uV.z, c = uV.xy / uS * 2. - 1.;
   gl_Position = vec4((c * w + p * 2. / uS) * vec2(1., -1.), 0., w); }`;
-const FS = `precision highp float; varying vec2 vU; varying vec4 vC, vD; varying float vK; uniform float uT;
+export const FS = `precision highp float; varying vec2 vU; varying vec4 vC, vD; varying float vK; uniform float uT;
 float h1(float n) { return fract(sin(n * 127.1) * 43758.5453); } float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
 float fb(vec2 p) { return ns(p) * .55 + ns(p * 2.1 + 7.) * .29 + ns(p * 4.3 + 19.) * .16; }
