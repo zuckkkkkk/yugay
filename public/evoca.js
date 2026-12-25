@@ -116,8 +116,15 @@ const gira = (x, y, z, rx, ry, rz) => { let s = Math.sin(rz), c = Math.cos(rz); 
 function cerchio(cx, cy, r, rx, ry, rz, z, c, a, k, D) { q4(UQ.map(([u, v]) => { const [x, y, q] = gira(u * r, v * r, z, rx, ry, rz); const s = pr(x, y, q); return [cx + s[0], cy + s[1], s[2]]; }), UQ, c, a, k, D); }
 // ---------------- carte ----------------
 const TX = new Map();
-async function trama(code, uid) {
-  const r = rarDi(uid), key = code + ':' + (r || ''); if (TX.has(key)) return TX.get(key); let u = cardImg(code, true); if (r && r !== 'c' && r !== 'sr') { try { u = await baseFor(code, r, true) || u; } catch {} }
+const inArrivo = new Map();
+function trama(code, uid) {
+  const r = rarDi(uid), key = code + ':' + (r || ''); if (TX.has(key)) return Promise.resolve(TX.get(key));
+  if (!inArrivo.has(key)) inArrivo.set(key, nuovaTrama(code, r, key).finally(() => inArrivo.delete(key))); return inArrivo.get(key);
+}
+// le immagini di una scena si caricano mentre i materiali stanno ancora andando al Cimitero
+export function scalda(codes, uids) { if (init()) codes.forEach((c, i) => c && trama(c, uids[i])); }
+async function nuovaTrama(code, r, key) {
+  let u = cardImg(code, true); if (r && r !== 'c' && r !== 'sr') { try { u = await baseFor(code, r, true) || u; } catch {} }
   const im = new Image(); im.src = u; try { await im.decode(); } catch { return null; } if (!gl) return null; const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   if (TX.size > 24) { const [k0, t0] = TX.entries().next().value; gl.deleteTexture(t0); TX.delete(k0); } TX.set(key, t); return t;
 }
@@ -187,7 +194,7 @@ const SCENE = {
       carta(S.ct, { x: 0, y: 0, w: 372, s: mix(.55, 1.06, eo(e, 2)) - .06 * su(3.16, 3.4, t), rz: -2.1 * o, ry: .5 * o, onda: [o * 1.5, t * 17], bianco: 1 - su(2.92, 3.05, t), caldo: .8 * su(2.9, 3.0, t) * (1 - su(3.12, 3.36, t)), a: su(2.86, 2.93, t), bordo: [.95, .42, .62, 1 - su(3.4, 3.8, t)] }); const l = su(3.06, 3.12, t) * (1 - su(3.12, 3.36, t)); bb(0, 0, 520, 620, 0, [1, .85, 1], l * .8, 0, [1, 0, 0, 0]); lampi(0, 0, 3, 250, 170, [1, .9, 1], l, t); }
   } },
   link: { cut: 4.02, piena: 4.62, fine: 5.18, f(S, t) {
-    const fl = su(4.03, 4.09, t) * (1 - su(4.34, 4.66, t)); velo([0, 0, 0], .82 * su(0, .2, t) * (1 - su(5.10, 5.20, t)) * (1 - .62 * fl)); materiali(S, t); if (t < 1.16) return;
+    const fl = su(4.03, 4.11, t) * (1 - su(4.42, 4.74, t)); velo([0, 0, 0], .82 * su(0, .2, t) * (1 - su(5.10, 5.20, t)) * (1 - .62 * fl)); materiali(S, t); if (t < 1.16) return;
     const T = 351, cy = -49, n = S.fr.length, per = n > 1 ? .96 / n : .48, t0 = n > 1 ? 2.17 : 2.62, T1 = 3.18, px = 1.3 / (T * W3.v[2] * (cv.width / cam.W));
     // ogni freccia: un nastro rosso si arrotola attorno, poi la freccia si accende con i suoi fasci e il centro lampeggia
     let acc = 0, lam = 0, cir = 0; const POS = { TL: [-1, -1], T: [0, -1], TR: [1, -1], L: [-1, 0], R: [1, 0], BL: [-1, 1], B: [0, 1], BR: [1, 1] }, ORD = ['TL', 'T', 'TR', 'L', 'R', 'BL', 'B', 'BR'];
@@ -204,7 +211,7 @@ const SCENE = {
     // la carta esce dal bianco ribaltandosi verso chi guarda
     if (t > 3.32) { const K = (T, V) => chiavi(t, T, V), W = 372;
       const s = K([3.32, 3.55, 3.75, 3.85, 3.92, 3.98, 4.05], [.36, .41, .48, .61, .775, .88, 1]), y = K([3.32, 3.75, 3.85, 3.92, 3.98, 4.05], [-140, -148, -126, -83, -47, -4]) + 20, rx = K([3.32, 3.55, 3.65, 3.75, 3.85, 3.92, 3.98, 4.05, 4.10], [1.56, 1.46, 1.33, 1.13, .71, .49, .35, .16, 0]);
-      if (fl > 0) circuiti(S, t, fl); const w = su(4.07, 4.12, t) * (1 - su(4.24, 4.44, t)), im = lin(4.10, 4.46, t), nb = [.30, .80, 1, su(4.06, 4.1, t) * (1 - su(4.3, 4.6, t))];
+      if (fl > 0) circuiti(S, t, fl); const w = su(4.11, 4.17, t) * (1 - su(4.30, 4.52, t)), im = lin(4.15, 4.54, t), nb = [.30, .80, 1, su(4.06, 4.1, t) * (1 - su(4.36, 4.68, t))];
       if (w > 0) { bb(0, 20, 470, 600, 0, [.20, .85, 1], w * 1.0, 0, Z4); bb(0, 20, 330, 440, 0, [.75, .98, 1], w * .9, 0, Z4); }
       carta(S.ct, { x: 0, y, w: W, s, rx, bianco: w, bordo: nb }); if (im > 0 && im < 1) { const z = 1 + .50 * ei(im, 1.2); carta(S.ct, { x: 0, y: 20, w: W, s: z, bianco: 1 - .72 * su(.32, .85, im), a: 1 - su(.40, 1, im), tinta: [.25, .92, 1, .85], bordo: [.3, .95, 1, 1 - im] }); bb(0, 20, 250 * z, 350 * z, 0, [.85, 1, 1], (1 - su(.30, .75, im)) * .8, 0, Z4); }
       for (const p of S.px) { const q = (t - 4.12 - p.r) / p.d; if (q <= 0 || q >= 1) continue; const g = eo(q, 2); bb(p.x * (1 + 1.1 * g), 20 + p.y * (1 + .9 * g), p.s * (1 - .3 * q), p.s * (1 - .3 * q), 0, p.c, (1 - su(.6, 1, q)) * 1.1, 33, [.8, .8, 0, 0]); } }

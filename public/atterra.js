@@ -31,9 +31,10 @@ export function normale(X, Y, w, h, rot, _, f = 1) {
 
 export function link(X, Y, w, h, rot) {
   luce(X, Y, .1, { r: 190, r1: 270, dur: 1, c: [.03, .24, .95], a: .75, b: 0, picco: .04 }); aura(X, Y, w, h, rot, [.06, .82, 1], .25, .33); velo(X, Y, w, h, rot, [.03, .22, .62], .60, .20);
-  scatola(X, Y, w, h, { c: COL.giallo, rit: .05, alt: 3, sf: 1.5, dur: 1, a: 1.0, rot });
+  scatola(X, Y, w, h, { c: COL.giallo, rit: .03, alt: 3, sf: 1.5, dur: 1, a: 1.0, rot });
+  fx(.75, t => pl(X, Y, .075, w / 2, h / 2, rot, [1, .74, .06], .46 * su(.05, .11, t) * (1 - su(.30, .62, t)), 14, [.72, 1, 0, 0])); // la luce gialla copre anche la carta
   // tre esagoni grandi che si aprono e diventano blu
-  fx(.98, t => { const r = .13 + .30 * eo(t / .36, 2), a = su(0, .03, t) * (1 - su(.42, .98, t)), c = tinta([.16, .92, 1], [.05, .42, 1], (t - .15) / .4); for (const [x, y] of [[-.43, -.23], [.44, -.23], [0, .49]]) pl(X + x, Y + y, .05, r * 1.12, r * 1.12, 0, c, a * 1.15, 28, [.017 / r, 0, 0, 0]); });
+  fx(.98, t => { const r = .13 + .30 * eo(t / .36, 2), a = su(0, .03, t) * (1 - su(.42, .98, t)), c = tinta([.16, .92, 1], [.05, .42, 1], (t - .15) / .4); for (const [x, y] of [[-.43, -.23], [.44, -.23], [0, .49]]) { const q = r * 1.12; pl(X + x, Y + y, .05, q, q, 0, c, a * 1.05, 49, [.015 / r, -x / q, -y / q, w / 2 / q]); } });
   // esagoni piccoli che volano via girando, alcuni scuri
   const E = Array.from({ length: quanti(17) }, (_, i) => { const a = R() * TAU; return { a, r0: rr(.30, .46), r1: rr(.55, 1.05), z: rr(.1, .7), s: rr(.035, .085), g: R() * TAU, vg: rr(-1.6, 1.6), i: rr(-.4, 1.35), vi: rr(-.8, .8), d: rr(.6, 1), n: i % 4 === 3 }; });
   fx(1, t => { for (const q of E) { const k = t / q.d; if (k >= 1) continue; const r = mix(q.r0, q.r1, eo(t / .8, 2.2)), z = .1 + q.z * eo(t / .7, 2), g = q.g + q.vg * t, i = q.i + q.vi * t, c = Math.cos(g), s = Math.sin(g), ci = Math.cos(i), si = Math.sin(i), l = q.s * 1.12; ds([X + Math.cos(q.a) * r, Y + Math.sin(q.a) * r * 1.12, z], [c * l, s * l, 0], [-s * ci * l, c * ci * l, si * l], q.n ? [.02, .03, .07] : [.18, .85, 1], (1 - su(.55, 1, k)) * (q.n ? .85 : 1), 28, q.n ? [.05, 1, 1, 0] : [.09, 0, 0, 0]); } });

@@ -6,6 +6,7 @@ import { cam, U, OY, posto, project, unproject } from './campo.js';
 import * as X from './vfx.js';
 import { arrivo } from './evoca.js';
 import { ARRIVO } from './atterra.js';
+import { play } from './sound.js';
 
 let cartaDi = null, vel = 1, timer = [], infoDi = null;
 export const usa = (carta, info) => { cartaDi = carta; infoDi = info; };
@@ -54,6 +55,8 @@ const manoVuota = suo => { const v = cam.v; return { x: cam.cx, y: suo ? (v ? ca
 // giro più corto tra due angoli
 const corto = (a, b) => { while (b - a > 180) b -= 360; while (b - a < -180) b += 360; return b; };
 
+// suono dopo t millesimi (alla velocità del replay); non si perde se il campo si ridisegna prima
+const suona = (n, t = 0) => play(n, Math.max(0, t) / 1000 / vel);
 // ---------------- una carta in volo ----------------
 export class Volo {
   constructor(c, posa, { scoperta } = {}) {
@@ -107,12 +110,13 @@ function scendi(v, m, me, t0) {
   const P = posaZona(m.a.k, m.c, me), mostro = !/^\d[sf]/.test(m.a.k), da = m.da.t, alto = mostro ? 2.6 : 2.3, scena = m.scena;
   nascondi(m.a.k, mostro && m.c.faceup);
   let T, K; const sopra = { ...P, Z: alto, rx: 0, mano: false };
-  if (scena) { T = [0, 480, 940, 1030]; const g = corto(0, P.rz); K = [{ t: 190, ...v.p, s: v.p.s * 1.12, rz: g * .22 - 4, e: LISCIO }, { t: T[1], ...sopra, rz: P.rz, e: 'linear' }, { t: T[2], ...sopra, Z: alto + .15, e: GIU }, { t: T[3], ...P }]; }
+  // dal centro dello schermo: cresce, poi vola girando in senso orario; se scende in difesa dal lato dell'avversario prende prima la rincorsa all'indietro
+  if (scena) { T = [0, 590, 940, 1030]; K = [{ t: 210, ...v.p, s: v.p.s * 1.12, rz: P.rz === 90 ? -45 : P.suo ? 0 : -3, e: LISCIO }, { t: T[1], ...sopra, rz: P.rz, e: 'linear' }, { t: T[2], ...sopra, Z: alto + .15, e: GIU }, { t: T[3], ...P }]; }
   else if (da === 'hand') { T = mostro ? [0, 300, 600, 690] : [0, 270, 400, 490]; const gira = { ry: P.ry }; K = [{ t: T[1] * .55, X: (v.p.X * .35 + P.X * .65), Y: (v.p.Y * .35 + P.Y * .65), Z: alto * .85, rx: 0, rz: P.rz, s: P.s, mano: false, ...gira }, { t: T[1], ...sopra, e: 'linear' }, { t: T[2], ...sopra, e: GIU }, { t: T[3], ...P }]; }
   else if (da === 'gy' || da === 'ban') { T = [0, 350, 600, 690]; K = [{ t: 130, X: v.p.X, Y: v.p.Y, Z: 1.0, s: P.s, ry: v.p.ry + 60 }, { t: T[1], ...sopra, e: 'linear' }, { t: T[2], ...sopra, e: GIU }, { t: T[3], ...P }]; }
   else { T = [0, 380, 640, 730]; K = [{ t: 140, X: v.p.X, Y: v.p.Y, Z: 1.1, s: P.s }, { t: T[1], ...sopra, e: 'linear' }, { t: T[2], ...sopra, e: GIU }, { t: T[3], ...P }]; }
   if (da === 'gy' || da === 'ban') { const b = posaPila(m.da.k, me); dopo(t0, () => da === 'gy' ? X.vortice(b.X, b.Y, b.r, { dur: .7, spettro: 0 }) : X.gorgo(b.X, b.Y, b.r, { dur: .8 })); }
-  v.vola(K, t0); const g = t0 + T[3];
+  v.vola(K, t0); const g = t0 + T[3]; if (!scena) suona('presa', g - 480);
   dopo(g, () => { mostra(m.a.k); v.via(); atterra(m, P, me, mostro); }); return g;
 }
 // carte sulle altre zone: posto e lati sul piano
@@ -126,15 +130,17 @@ function atterra(m, P, me, mostro) {
 // ---------------- uscite ----------------
 // La carta è ferma sopra il buco: la cornice si accende (azzurra per il Cimitero, viola per le bandite), poi la carta diventa bianca, si gira di taglio e viene risucchiata.
 // t0 = inizio del volo, ta = quando si accende la cornice, posa = dov'è la carta. Restituisce le ultime tappe: finiscono dopo GIUBUCO millesimi
+let ultimoBuco = -1e9;
 const GIUBUCO = 420, SOPRA = .45, gorghi = {}, ventaglio = (n = 0, N = 1, suo) => (suo ? -1 : 1) * ((N - 1) / 2 - n) * Math.min(.55, 1.5 / Math.max(1, N - 1)); // più carte insieme stanno affiancate sopra il buco
 function inghiotti(v, k, me, t0, ta, posa) {
   const b = posaPila(k, me), ban = k.endsWith('ban'), s = Math.min(1, cam.g.sw / cam.g.mw), su = { X: b.X, Y: b.Y, rx: 0, mano: false }; v.cornice(ban ? 'viola' : 'ciano', t0 + ta); v.vela('#fff', [[0, 0], [70, .95], [120, 1]], t0 + ta + 290);
   dopo(t0 + ta + 340, () => { const ora = performance.now(); if (ora - (gorghi[k] || -1e9) > 260 / vel) (ban ? X.gorgo : X.vortice)(b.X, b.Y, b.r); gorghi[k] = ora; const z = document.querySelector(`#board [data-pile="${k}"]`); if (z) z.classList.add('pieno'); });
+  const q = performance.now() + (t0 + ta + 480) / vel; if (Math.abs(q - ultimoBuco) > 90) { ultimoBuco = q; suona(v.daMano ? 'discard' : 'carddrop', t0 + ta + 480); } // arriva un attimo dopo i fantasmi, come nel gioco; più carte insieme fanno un suono solo
   return [{ t: ta + 290, ...posa, e: 'ease-in' }, { t: ta + 350, ...su, Z: .30, s: s * .9, e: 'linear' }, { t: ta + 390, ...su, Z: .18, s: s * .68, ry: 55, e: 'linear' }, { t: ta + GIUBUCO, ...su, Z: .06, s: s * .5, ry: 88 }];
 }
 function alBuco(v, m, me, t0) { // dal campo, dalla mano o da un altro buco verso Cimitero o bandite
   const b = posaPila(m.a.k, me), da = m.da.t, s = Math.min(1, cam.g.sw / cam.g.mw), rz = op(me, +m.a.k[0]) ? 180 : 0, su = { X: b.X, Y: b.Y, Z: SOPRA, rx: 0, rz, ry: 0, s, mano: false }; let K, ta, posa = su;
-  if (da === 'hand') { const c = { X: v.p.X * .45, Y: op(me, m.da.p) ? 1.5 : -1.5, Z: 3.0, rx: -10, rz, ry: 0, s: 1.15, mano: false }; ta = 700; K = [{ t: 230, ...c, e: 'linear' }, { t: 430, ...c, e: LISCIO }, { t: 660, ...su, e: 'linear' }]; }
+  if (da === 'hand') { v.daMano = true; suona('presa', t0); const c = { X: v.p.X * .45, Y: op(me, m.da.p) ? 1.5 : -1.5, Z: 3.0, rx: -10, rz, ry: 0, s: 1.15, mano: false }; ta = 700; K = [{ t: 230, ...c, e: 'linear' }, { t: 430, ...c, e: LISCIO }, { t: 660, ...su, e: 'linear' }]; }
   else if (da === 'deck') { ta = 410; posa = { ...su, X: b.X + ventaglio(m.n, m.N, op(me, m.a.p)), Z: SOPRA + (m.n || 0) * .02 }; K = [{ t: 260, ...posa, e: 'linear' }]; }
   else { ta = 380; K = [{ t: 110, X: v.p.X * .72 + b.X * .28, Y: v.p.Y * .72 + b.Y * .28, Z: 1, rx: 0, s: v.p.s || s, e: 'linear' }, { t: 230, X: v.p.X * .16 + b.X * .84, Y: v.p.Y * .16 + b.Y * .84, Z: .85, rz: rz + 5, s, e: 'ease-out' }, { t: 310, ...su, e: 'linear' }]; }
   const D = v.vola([...K, ...inghiotti(v, m.a.k, me, t0, ta, posa)], t0); dopo(D, () => v.via()); return D;
@@ -293,7 +299,7 @@ export function attiva(V, l, i, t0) {
 // ---------------- numero della catena ----------------
 // lampo bianco quando il numero si attacca alla carta, con la catena che per un attimo ne stringe due angoli
 function numero(sel, P) {
-  const d = document.querySelector(sel); if (!d) return; d.classList.remove('dopo'); d.animate([{ filter: 'brightness(7)', scale: 1.05 }, { filter: 'brightness(3)', scale: 1, offset: .3 }, { filter: 'none', scale: 1 }], { duration: 230 / vel, easing: 'ease-out' }); if (!P) return;
+  const d = document.querySelector(sel); if (!d) return; d.classList.remove('dopo'); suona('numero'); d.animate([{ filter: 'brightness(7)', scale: 1.05 }, { filter: 'brightness(3)', scale: 1, offset: .3 }, { filter: 'none', scale: 1 }], { duration: 230 / vel, easing: 'ease-out' }); if (!P) return;
   const c = el('div', 'anelli', '<i></i><i></i>'), w = P.s * cam.g.mw * U * cam.q, h = P.s * cam.g.mh * U * cam.q; c.style.cssText = `width: ${w}px; height: ${h}px; transform: translate(-50%, -50%) translateZ(${9 * cam.q}px) rotate(${P.def ? 90 : 0}deg)`; d.parentNode.append(c);
   c.animate([{ filter: 'brightness(5)', opacity: 1 }, { filter: 'none', offset: .16 }, { opacity: 1, offset: .9 }, { opacity: 0 }], { duration: 850 / vel, fill: 'both' }).onfinish = () => c.remove();
 }
@@ -304,7 +310,7 @@ export function risolto(V, l) { const b = foto(V).at.get(l.uid), d = b && docume
 export function scoppia(r, T, giallo, me) {
   const S = strato(), p = posto(r.b.k, me), d = el('div', 'cd' + (giallo ? ' giallo' : ''), r.n); d.style.transform = `translate3d(${px(p.x)}, ${((-p.y * U - OY) * cam.q).toFixed(1)}px, ${px(.06)})`; S.append(d); const g = d.offsetWidth / 71 / cam.q;
   if (!giallo) dopo(Math.max(0, T - 170), () => { d.classList.add('giallo', 'scoppia'); lampoGiallo(p, g); });
-  dopo(T, () => { d.classList.add('giallo', 'scoppia'); X.numero(p.x, p.y, .12, g); d.animate([{ opacity: 1, filter: 'brightness(3.4)' }, { opacity: .95, filter: 'brightness(1.8)', offset: .3 }, { opacity: 0, filter: 'brightness(1.3)' }], { duration: 430 / vel, fill: 'both' }).onfinish = () => d.remove(); }); return T + 300;
+  dopo(T, () => { d.classList.add('giallo', 'scoppia'); suona('scoppia'); X.numero(p.x, p.y, .12, g); d.animate([{ opacity: 1, filter: 'brightness(3.4)' }, { opacity: .95, filter: 'brightness(1.8)', offset: .3 }, { opacity: 0, filter: 'brightness(1.3)' }], { duration: 430 / vel, fill: 'both' }).onfinish = () => d.remove(); }); return T + 300;
 }
 // la camera si sposta verso chi viene colpito e torna: v = pixel a 1080 (positivo = la scena scende)
 export function sposta(v, dur = 620) { const a = v * cam.q; trasla([[0, 0], [.05, a], [.18, a * .68], [.34, a * .49], [.5, a * .2], [.7, a * .05], [1, 0]], dur); }

@@ -3,6 +3,7 @@
 import { el, esc, cardImg } from './util.js';
 import { applyRar } from './rarity.js';
 import { passo } from './moti.js';
+import { play } from './sound.js';
 
 const palco = () => document.querySelector('#palco .c');
 const vivi = new Set(); // elementi delle scene in corso
@@ -84,7 +85,7 @@ function pila(sc, links) {
 }
 // CHAIN: le carte salgono dal basso, la catena le lega, le lettere cadono al loro posto
 export function chainStack(links) {
-  const D = 1360, sc = metti('scena-catena scene'), L = pila(sc, links); buio(.62, 260, 880, 200);
+  const D = 1360, sc = metti('scena-catena scene'), L = pila(sc, links); buio(.62, 260, 880, 200); play('catena');
   L.forEach(([e, P], i) => { const r = i ? 60 : 170; an(e, [{ transform: T(P, P.da[0], P.da[1], 1.02), opacity: 0 }, { opacity: 1, offset: .5 }, { transform: T(P), opacity: 1 }], 430, { r, e: 'cubic-bezier(.12,.7,.3,1)' });
     an(e.querySelector('.nu'), [{ opacity: 0, translate: '-50% 40%' }, { opacity: 1, translate: '-50% -58%', offset: .7 }, { opacity: 1, translate: '-50% -50%' }], 260, { r: r + 170, e: 'ease-out' });
     an(e.querySelector('.al'), [{ opacity: 0, scale: 1 }, { opacity: .95, scale: 1.01, offset: .2 }, { opacity: 0, scale: i ? 1.05 : 1.1 }], 420, { r: 640, e: 'ease-out' }); });
@@ -94,7 +95,7 @@ export function chainStack(links) {
 }
 // RESOLVE: lettere enormi una dopo l'altra, poi le carte legate; quella che si risolve lampeggia, cresce e sfuma
 export function resolveStart(links) {
-  const D = 1840, sc = metti('scena-catena scene'), L = pila(sc, links); buio(.62, 260, 1380, 180);
+  const D = 1840, sc = metti('scena-catena scene'), L = pila(sc, links); buio(.62, 260, 1380, 180); play('risolvi'); play('anello', 1.08 / passo());
   scritta('RESOLVE', { x: -4, y: -9, h: 170, sx: .87, dur: 1300, fermo: 330, L: [[60, -85, 990], [190, 75, 930], [150, -80, 1010], [290, 95, 940], [250, -90, 1080], [410, 95, 1040], [370, -90, 1110]] });
   an(sc, [{ opacity: 0 }, { opacity: 0, offset: 960 / D }, { opacity: 1, offset: 1150 / D }, { opacity: 1, offset: 1690 / D }, { opacity: 0 }], D);
   L.forEach(([e, P], i) => { an(e, i ? [{ transform: T(P, -14, -26) }, { transform: T(P), offset: .2 }, { transform: T(P) }] : [{ transform: T(P, 20, 34) }, { transform: T(P), offset: .2 }, { transform: T(P), offset: .5, easing: 'cubic-bezier(.4,0,.6,1)' }, { transform: T(P, 0, 0, 1.13) }], D - 960, { r: 960 }); if (!i) lampo(e, 1290); });
@@ -107,7 +108,7 @@ function lampo(e, r) {
 // gli anelli dopo il primo: solo la carta, che appare, lampeggia, cresce e sfuma (a sinistra i dispari, a destra i pari)
 const UNO = { s: { x: -301, y: 77, w: 395, h: 575, m: '.937,-.148,.236,1.005', n: 150, nx: -130, ny: 222, an: 190 }, d: { x: 318, y: 90, w: 395, h: 575, m: '.96,.14,-.2,1', n: 160, nx: 100, ny: 236, an: 190 } };
 export function resolveLink(l, num) {
-  const D = 900, P = UNO[num % 2 ? 's' : 'd'], sc = metti('scena-catena scene una'), e = cartaCatena(l, num, P, 1); sc.append(e); buio(.55, 220, 500, 180);
+  const D = 900, P = UNO[num % 2 ? 's' : 'd'], sc = metti('scena-catena scene una'), e = cartaCatena(l, num, P, 1); sc.append(e); buio(.55, 220, 500, 180); play('anello', .12 / passo());
   an(e, [{ transform: T(P, -8, 62, .97), opacity: 0, easing: 'cubic-bezier(.2,.7,.4,1)' }, { transform: T(P), opacity: 1, offset: .32 }, { transform: T(P), opacity: 1, offset: .55, easing: 'cubic-bezier(.4,0,.7,1)' }, { transform: T(P, 0, 0, 1.12), opacity: 1, offset: .84 }, { transform: T(P, 0, 0, 1.17), opacity: 0 }], D); lampo(e, 330);
   setTimeout(() => togli(sc), D / passo()); return 760;
 }

@@ -122,6 +122,16 @@ const SYN = {
   // i due compagni ai lati del campo quando li tocchi: Nibiru fa le fusa, il piccione sbatte le ali
   fusa: t => { for (let i = 0; i < 40; i++) { const q = i / 40, r = q < .56 ? Math.sin(q / .56 * Math.PI) : .8 * Math.sin((q - .56) / .44 * Math.PI); noise(t + i * .043, .030, { type: 'lowpass', f0: q < .56 ? 330 : 250, f1: 150, peak: .05 + .42 * r, q: .8, a: .006 }); } },
   ali: t => { for (let i = 0; i < 5; i++) { noise(t + .16 + i * .25, .10, { f0: 620, f1: 1500, peak: .30 - .03 * i, q: .7, a: .03 }); noise(t + .27 + i * .25, .07, { type: 'lowpass', f0: 520, f1: 200, peak: .34 - .03 * i, a: .012 }); } },
+  // ---- duello: numero della catena, CHAIN, RESOLVE, carta presa dalla mano, mirino: sintetizzati qui sulle bande misurate nei replay ----
+  numero: t => colpi(t, [[0, -11, -14, -12, -3, -13, -5, 5, 6], [.01, -10, -17, -19, -3, -7, 4, 21, 22], [.02, -10, -13, -16, -4, 3, 14, 22, 19], [.04, -15, -10, -7, -3, 3, 16, 23, 17], [.1, -16, -13, -18, -9, -7, 1, 8, 24], [.135, -25, -21, -17, -10, -13, 0, 7, 20], [.155, -19, -15, -21, -11, -13, -6, 1, 5], [.475, -25, -25, -25, -25, -25, -24, -15, -11]], [[11909, .01, .14, -53], [11844, .02, .14, -53], [12080, .01, .12, -55], [6714, .01, .1, -55], [5466, .01, .12, -58], [6096, .04, .1, -61], [653, .06, .3, -70]]),
+  scoppia: t => colpi(t, [[0, 10, 5, 4, 8, -1, 0, -2, -8], [.04, 17, 14, 14, 13, 6, 7, 7, -2], [.09, 23, 10, 12, 21, 19, 8, 15, 6], [.12, 15, 13, 18, 20, 18, 10, 12, 11], [.14, 23, 18, 21, 19, 12, 12, 10, 7], [.175, 7, 4, 14, 16, 8, 7, 10, 6], [.19, 10, 8, 6, 9, 4, 8, 7, 2], [.23, 1, 4, 4, 4, 0, 2, 3, -4], [.29, 14, 0, -4, -5, -9, -4, -1, -6], [.495, 5, -10, -10, -9, -13, -9, -3, -14]], [[90, .02, .16, -40], [407, .1, .2, -54]]),
+  catena: t => { colpi(t, [[0, -11, -7, -14, 4, -8, -17, -21, -25], [.025, -10, -10, -13, 0, -7, -11, 3, 12], [.09, 22, 21, 19, 13, 13, 15, 22, 19], [.12, 17, 7, 3, 10, 9, 20, 16, 16], [.14, 8, 7, 8, 14, 24, 15, 22, 20], [.175, 11, 11, 24, 18, 7, 12, 16, 20], [.22, 14, 17, 5, 1, 4, 16, 21, 24], [.245, 15, 8, 3, 8, 16, 7, 16, 28], [.295, 7, 7, 15, 13, 13, 15, 17, 23], [.35, 5, -2, -4, -2, -3, 2, 11, 17], [.41, -7, -3, 7, 9, 9, 14, 15, 20], [.465, -7, -5, -4, -6, -7, 5, 8, 23], [.765, -25, -16, -10, -8, 4, 2, 0, -5], [1.09, -25, -25, -24, -16, -6, -8, -8, -14]], [[10277, .16, .12, -43], [10242, .16, .10, -49], [11894, .16, .10, -51], [7787, .16, .08, -54], [5469, .08, .08, -52], [3143, .67, .9, -43], [1476, .67, .14, -50], [3993, .67, .6, -64], [6278, .67, .7, -62]]); noise(t + .67, .95, { f0: 1380, f1: 1350, q: 5, peak: .085, a: .008 }); },
+  risolvi: t => colpi(t, [[0, -8, -5, -3, 4, 4, 5, 4, 6], [.02, 11, 17, 12, 13, 13, 19, 17, 13], [.035, 22, 20, 19, 13, 13, 14, 16, 19], [.075, 12, 6, 8, 9, 24, 13, 12, 13], [.11, 12, 11, 15, 26, 11, 19, 11, 8], [.14, 15, 20, 22, 12, 14, 17, 16, 19], [.175, 19, 19, 10, 14, 16, 23, 19, 6], [.2, 22, 8, 8, 22, 21, 11, 6, 2], [.265, 16, 24, 16, 13, 8, 11, 9, 3], [.3, 21, 14, 10, 8, 15, 13, 13, 7], [.385, 11, 6, 17, 1, 8, 3, 8, 5], [.505, 8, 12, 10, 7, 22, -3, 4, -7], [.715, 9, 2, 16, 9, 20, 3, 13, -12], [.995, -7, -18, -7, -10, 1, -15, -15, -25]], [[4508, .18, 1.5, -51], [4664, .2, .2, -60], [7845, .4, .8, -72], [79, .5, .7, -50]]),
+  anello: t => colpi(t, [[0, -4, -5, -2, 4, 4, 0, 1, 5], [.02, 8, 15, 13, 12, 10, 17, 16, 13], [.04, 22, 19, 19, 11, 12, 16, 17, 20], [.07, 16, 6, 2, 10, 9, 21, 17, 14], [.08, 10, 5, 6, 11, 24, 13, 9, 12], [.11, 11, 11, 12, 26, 8, 6, 8, 10], [.13, 9, 12, 25, 11, 9, 6, 15, 11], [.165, 14, 17, 6, 3, 4, 14, 20, 21], [.19, 15, 8, 3, 7, 16, 6, 14, 27], [.24, 8, 7, 15, 12, 13, 15, 17, 23], [.355, -6, -5, 4, 8, 10, 13, 15, 21], [.615, -12, -19, -14, -14, -15, -16, -7, 2]], [[10271, .14, .12, -46], [11900, .14, .1, -52], [5460, .06, .08, -54]]),
+  presa: t => colpi(t, [[0, -25, -25, -25, -25, -25, -25, -25, -25], [.02, -24, -24, -16, -13, -7, 5, 12, 7], [.035, -25, -22, -22, -20, -5, 6, 14, 11], [.04, -25, -19, -17, -3, 1, 6, 13, 13], [.045, -25, -17, -13, 2, 18, 18, 13, 12], [.065, -25, -25, -21, -9, 5, 6, 11, 7], [.075, -25, -25, -25, -18, -14, -7, -4, -8], [.28, -25, -25, -25, -25, -25, -25, -25, -25]]),
+  mirino: t => colpi(t, [[0, -10, 0, 16, 2, 9, 4, 5, 0], [.035, 1, 1, 17, 9, 12, 13, 10, 7], [.055, -4, 6, 10, 4, -1, 7, 9, 2], [.11, -8, 7, 16, 3, 3, 6, 2, -2], [.16, -5, -2, 7, 2, 1, 6, 0, -1], [.185, -12, -3, -3, -7, -4, -5, -2, -15], [.195, -18, -7, 2, 0, 0, 5, 1, 1], [.23, -11, -13, -2, -7, 2, 5, 3, 3], [.25, -10, -8, -4, -11, -9, -8, -8, -20], [.415, -17, -18, -11, -16, -20, -20, -23, -25]], [[314, .02, .16, -51], [454, .02, .12, -57], [996, .02, .1, -62], [3515, .1, .2, -64], [10505, .12, .3, -70], [10560, .12, .3, -73]]),
+  lama: t => colpi(t, [[0, -25, -12, -10, -20, -17, -14, -6, 0], [.02, -25, -19, -11, -19, -4, -2, 9, 17], [.025, -25, -17, -18, -19, -15, -8, -2, 10], [.105, -25, -22, -13, -15, -10, -2, 5, 16], [.15, -10, -11, -11, -3, 5, 8, 10, 5], [.175, -4, -10, -3, 0, 6, 15, 19, 2], [.23, -3, -1, -3, 3, 15, 21, 22, 12], [.25, -6, -4, -5, 7, 11, 17, 24, 8], [.31, -7, -12, -2, 4, 14, 20, 18, 6], [.56, -24, -25, -21, -13, -4, 7, 3, -7]]),
+  // ---- fine duello ----
   // ---- apertura delle buste: sintetizzati qui, accordati su tempi, note e bande misurate in Master Duel ----
   packwarp: t => { noise(t, .75, { f0: 300, f1: 7000, peak: .4, q: .7, a: .55 }); tone('sawtooth', 90, 420, t, .5, .35, .10); tone('sine', 220, 1500, t, .55, .3, .12); noise(t + .78, .7, { f0: 5000, f1: 500, peak: .5, q: .5 }); tone('sine', 95, 38, t + .78, .008, .9, .75); bells([1046, 1568, 2093, 3136], t + .85, 1.3, .22); },
   packok: t => { noise(t, .2, { f0: 7000, f1: 9500, peak: .3, q: 1.6, a: .02 }); tone('sine', 1400, 1410, t, .003, .07, .2); tone('sine', 8400, 11400, t, .01, .24, .12); parts([[4190, 1], [4450, .9], [4975, .7], [5496, .6], [8382, .6]], t, .004, .3, .3); },
@@ -151,6 +161,16 @@ function layers(t, pts, vol = 0) {
     g.gain.setValueAtTime(.0001, t); for (const [at, v] of pts) g.gain.exponentialRampToValueAtTime(Math.max(.0001, 10 ** ((v[k] + vol - CAL[k]) / 20)), t + Math.max(.004, at)); g.gain.exponentialRampToValueAtTime(.0001, t + end); src.connect(a); a.connect(b); b.connect(g); g.connect(master); src.start(t, k * .13); src.stop(t + end + .02); });
 }
 
+// come layers, ma con otto bande (da 60 Hz a 16 kHz) e i livelli già pronti: per i colpi, dove contano anche i bassi
+const OTTO = [88, 177, 354, 707, 1414, 2828, 5657, 11314], CAL8 = [29.6, 32.6, 35.6, 39.2, 42.1, 45, 47.6, 49.9];
+// note = [frequenza, inizio, durata, dB]: le parti metalliche che risuonano dentro al colpo
+function colpi(t, pts, note = []) {
+  noise(t, .001, { peak: .0002 }); const end = pts.at(-1)[0] + .06;
+  OTTO.forEach((f, k) => { const src = ctx.createBufferSource(), a = ctx.createBiquadFilter(), b = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = noiseBuf; src.loop = true; a.type = b.type = 'bandpass'; a.frequency.value = b.frequency.value = f;
+    g.gain.setValueAtTime(.0001, t); for (const [at, ...v] of pts) g.gain.exponentialRampToValueAtTime(Math.max(.0001, 10 ** ((v[k] - (k ? 5 : 1) - CAL8[k]) / 20)), t + Math.max(.003, at)); g.gain.exponentialRampToValueAtTime(.0001, t + end); src.connect(a); a.connect(b); b.connect(g); g.connect(master); src.start(t, Math.random() * .8); src.stop(t + end + .02); });
+  for (const [f, da, d, db] of note) { const o = ctx.createOscillator(), g = ctx.createGain(), A = 10 ** (db / 20); o.frequency.value = f; g.gain.setValueAtTime(.00001, t + da); g.gain.exponentialRampToValueAtTime(A, t + da + .004); g.gain.exponentialRampToValueAtTime(A * .012, t + da + d); o.connect(g); g.connect(master); o.start(t + da); o.stop(t + da + d + .02); }
+}
+
 // sottofondo dell'apertura buste: battito basso a coppie e un tappeto di due note
 let mus = 0, musT = 0, musN = 0, musSrc = null;
 export function packMusic(on) {
@@ -176,8 +196,8 @@ export function play(name, delay = 0, from = 0, to = 0, late = false) {
     const c = ac(), now = performance.now();
     // primo tocco: l'audio si accende un attimo dopo, il suono si recupera se è ancora attuale
     if (c.state !== 'running') { if (!late) Promise.resolve(c.resume()).then(() => { if (c.state === 'running' && performance.now() - now < 350) play(name, delay, from, to, true); }).catch(() => {}); return; }
-    if (lastPlay[name + from] && now - lastPlay[name + from] < 60) return;
-    lastPlay[name + from] = now;
+    const key = name + from + '@' + Math.round(delay * 5); if (lastPlay[key] && now - lastPlay[key] < 60) return; // lo stesso suono due volte nello stesso momento
+    lastPlay[key] = now;
     const t = c.currentTime + 0.01 + delay;
     if (files[name]) { const s = c.createBufferSource(); s.buffer = files[name];
       const g = c.createGain(), e = [s, g]; s.connect(g); g.connect(master);

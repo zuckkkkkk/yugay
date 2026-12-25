@@ -51,8 +51,8 @@ function connect(code) {
   ws.onclose = () => { clearInterval(pingT); if (wsCode === code && location.hash.startsWith('#/r/')) { setStatus('Connessione persa, mi ricollego…'); setTimeout(() => { if (wsCode === code) connect(code); }, Math.min(8000, 500 * 2 ** retry++)); } };
 }
 function sendMsg(o) { if (TUT) { tutSend(o); return; } if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else toast('Non connesso'); }
-function answer(a) { if (RP || framesBusy()) return; closePrompt(); sendMsg({ t: 'answer', a, n: last ? last.n : undefined }); }
-window.__answer = a => { if (framesBusy()) return false; answer(a); return true; };
+function answer(a) { if (RP || !pronta()) return; closePrompt(); sendMsg({ t: 'answer', a, n: last ? last.n : undefined }); }
+window.__answer = a => { if (!pronta()) return false; answer(a); return true; };
 
 // ---------------- schermate ----------------
 const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'shop', 'profilo', 'game'];
@@ -172,7 +172,7 @@ async function onState(m) {
 // un duello che comincia: portale di luce, tavolo vuoto, lancio della moneta; poi riprende la coda delle viste
 let entrata = null; // passaggio al campo in corso
 async function inizioDuello(v) {
-  const io = entrata = {}; stopFrames(); const gen = pumpGen; SC.clearSkip(); pumping = true; document.body.classList.add('pumping'); if (!V) A.prepara(); // tavolo vuoto anche prima del portale
+  const io = entrata = {}; stopFrames(); const gen = pumpGen; SC.clearSkip(); pumping = true; attuale = false; document.body.classList.add('pumping'); if (!V) A.prepara(); // tavolo vuoto anche prima del portale
   await PT.entra({ pronto: immagini([v]), cambia: () => { resetFx(); A.prepara(); coinShown = true; V = v; render(); }, apri: A.zoom });
   if (entrata !== io) return; entrata = null; M.setPasso(1); SC.clearSkip(); await sleep(A.ZOOM - 480);
   if (gen !== pumpGen) return; if (moneta()) await sleep(2300);
@@ -188,22 +188,23 @@ async function immagini(L) {
 // coda delle viste: ogni aggiornamento passa dalle scene "prima" (evocazioni, catena che si risolve),
 // poi si disegna il campo e partono le animazioni "dopo"; il prossimo aggiornamento aspetta che finiscano.
 const FRAME_MS = 300;
-let viewQ = [], pumping = false, pumpGen = 0;
+let viewQ = [], pumping = false, pumpGen = 0, attuale = false; // attuale = sul campo c'è già l'ultima vista: mancano solo le animazioni
 const sleep = ms => SC.wait(ms); // segue la velocità del replay e si salta toccando lo schermo
 function framesBusy() { return pumping; }
+const pronta = () => !pumping || (attuale && !viewQ.length); // si può già scegliere mentre l'ultima carta finisce di posarsi
 function stopFrames() { viewQ = []; pumpGen++; pumping = false; document.body.classList.remove("pumping"); SC.skipAll(); }
 function enqueueViews(list) { viewQ.push(...list); pump(); }
 async function pump() {
   if (pumping) return;
-  pumping = true; document.body.classList.add("pumping"); const gen = pumpGen;
+  pumping = true; attuale = false; document.body.classList.add("pumping"); const gen = pumpGen;
   try {
     while (viewQ.length && gen === pumpGen) {
-      const nx = viewQ.shift(); SC.clearSkip(); M.setPasso(RP ? RP.speed : 1);
+      const nx = viewQ.shift(); attuale = false; SC.clearSkip(); M.setPasso(RP ? RP.speed : 1);
       const lampo = RP && RP.speed > 2; // a 4x niente scene: si vede solo il campo che cambia
       if (!lampo) { try { await preFx(nx.v); } catch (e) { console.warn(e); } }
       if (gen !== pumpGen) return;
-      V = nx.v; render();
-      const hold = lampo ? (nx.frame ? 500 : 0) : Math.max(lastHold || 0, nx.frame ? FRAME_MS : 0);
+      V = nx.v; render(); attuale = true;
+      const hold = lampo ? (nx.frame ? 500 : 0) : Math.max(lastHold || 0, nx.frame && !attesa ? FRAME_MS : 0);
       if (hold && (viewQ.length || !lampo)) await sleep(hold);
     }
   } finally { if (gen === pumpGen) { pumping = false; document.body.classList.remove("pumping"); if (V) renderPrompt(); } }
@@ -259,6 +260,7 @@ async function preFx(nv) {
     if (!e.mu || !e.mu.some(Boolean)) {
       const mu = e.mu = matUids(mats, nv), su = u => [...V.emz, ...V.players.flatMap(p => p.m)].find(c => c && c.uid === u); e.liv = mats.map((c, i) => (su(mu[i]) || {}).level || (CARDS[c] || {}).level || 0);
       // i materiali diventano luce e cadono nel Cimitero; il suono va avanti fino all'atterraggio
+      EV.scalda([...mats.slice(0, 5), code], [...mu.slice(0, 5), uid]);
       const dm = M.materiali(V, nv, mu.filter(Boolean), kind, M.fotoMani()); for (const u of mu) if (u) giaVia.add(u); if (dm) { play('tribute', 0, 0, .9); await sleep(dm); }
     }
     if (!sulCampo(nv, uid)) { attesa = e; continue; }
@@ -916,6 +918,7 @@ function soundsFromLog(lines, mv, tAtt) {
   const at = [...scene].find(([u, k]) => EXTRA_SND[k] && mv.arrivi.has(u));
   if (kind) { take(/^(xyz|fusion|synchro|link)summon$/); take(/^specialsummon$/); if (!at && !scene.size) play(kind + 'summon', (T.arrivo || 0) / 1000 / M.passo(), EXTRA_SND[kind][1]); } // senza scena (replay veloce): solo l'atterraggio
   if (at) { take(/^specialsummon$/); play(at[1] + 'summon', Math.max(0, mv.arrivi.get(at[0]) / 1000 / M.passo() - .1), EXTRA_SND[at[1]][1]); }
+  if (T.gy !== undefined || T.ban !== undefined || T.scarto !== undefined || T.rotta !== undefined) while (take(/^(carddrop|discard|banished)$/)); // li fa partire la carta quando il buco la inghiotte
   atkSnd = take(/attack/); while (take(/^(nextturn|phase|battlephase)$/)); take(/coinflip/); take(/^damage$|^gainlp$/);
   if (tribSnd) { take(/^bigtribute$/); tribSnd = false; }
   if (T.scena !== undefined && !at && !out.some(x => /summon$|tribute$/.test(x))) out.unshift('specialsummon');
@@ -988,7 +991,7 @@ function runFx() {
   if (!ak) detto = false;
   if (ak && ak !== prevAtk) { // se nessuno risponde la carta parte subito (la scritta arriva con lo scatto); il colpo finale invece si annuncia prima
     const px = viewQ[0] ? viewQ[0].v : RP && RP.playing && RP.seq[RP.i + 1] ? RP.seq[RP.i + 1].v : null, subito = !!px && !px.attack && !px.chain.length && !fatale; detto = !V.attack.t && !subito;
-    if (!first) { if (!subito) play('target'); if (detto) AT.direttoScritta(); hold = Math.max(hold, fatale ? 1000 : subito ? (V.attack.t ? 420 : 60) : 700); }
+    if (!first) { if (!subito) play('mirino'); if (detto) { play('lama', .05); AT.direttoScritta(); } hold = Math.max(hold, fatale ? 960 : subito ? (V.attack.t ? 420 : 60) : 700); }
   }
   if (chiuso && !TUT) {
     // aspetta che i LP arrivino a zero; con la resa scendono subito
@@ -997,7 +1000,7 @@ function runFx() {
   }
   if (!ak && atkPend) { if (prevAtk) play(atkPend, 0, Math.max(0, (HIT[atkPend] || .45) - .1)); atkPend = ''; } // scena saltata
   AT.mira(V, ak !== prevAtk); prevAtk = ak;
-  lastHold = hold; AT.finalBlow(fatale);
+  lastHold = attesa ? 0 : hold; AT.finalBlow(fatale); // materiali già andati: la scena parte subito
   if (V.turn > 0 || RP) coinShown = true; if (!coinShown) moneta();
 }
 // lancio della moneta: chi vince sceglie chi comincia
@@ -1090,7 +1093,7 @@ function rpPlay(on, dopo = 900) {
     await stepAnimated(RP.i + 1);
     if (RP !== me || !RP.playing) return;
     const nx = RP.seq[RP.i + 1];
-    RP.t = setTimeout(tick, (nx && (nx.frame || attesa || nx.v.logCount === V.logCount) ? 0 : 260) / RP.speed); // le scelte senza effetti visibili non fanno pausa
+    RP.t = setTimeout(tick, (nx && (nx.frame || attesa || nx.v.logCount === V.logCount || (V.attack && letale(V, V.attack))) ? 0 : 260) / RP.speed); // le scelte senza effetti visibili non fanno pausa
   };
   RP.t = setTimeout(tick, dopo / RP.speed);
 }
