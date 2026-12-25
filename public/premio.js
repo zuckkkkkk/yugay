@@ -5,12 +5,15 @@ import { XP_BEER } from './shared/level.mjs';
 import { play } from './sound.js';
 
 const oggi = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format();
-let chiesto = '';
+let chiesto = '', messa = 0; // messa = birra già presa ma non ancora festeggiata, perché nel frattempo è cominciato un duello
+const inGioco = () => document.body.dataset.screen === 'game';
 // si chiama a ogni pagina del menu: la domanda parte una volta sola al giorno per account
 export async function premio() {
-  if (!S.me || !S.token) return; const k = S.me.id + oggi(); if (chiesto === k) return; chiesto = k;
-  try { await syncWallet(); const n = await claimDaily(); if (n) finestra(n); } catch { chiesto = ''; }
+  if (!S.me || !S.token) return; const k = S.me.id + oggi(); if (messa) { finestra(messa); messa = 0; return; } if (chiesto === k) return; chiesto = k;
+  try { await syncWallet(); const n = await claimDaily(); if (n) { if (inGioco()) messa = n; else finestra(n); } } catch { chiesto = ''; }
 }
+// in duello non si resta con la finestra davanti
+export const chiudiPremio = () => document.querySelector('.premio')?.remove();
 // chi lascia la pagina aperta riceve la birra quando ci torna il giorno dopo
 document.addEventListener('visibilitychange', () => { if (!document.hidden && document.querySelector('.menu-screen:not(.hidden), .sub-screen:not(.hidden)')) premio(); });
 

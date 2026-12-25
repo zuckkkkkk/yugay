@@ -17,7 +17,7 @@ import * as X from './vfx.js';
 import * as PT from './portale.js';
 import * as A from './apertura.js';
 import * as FI from './finale.js';
-import { premio } from './premio.js';
+import { premio, chiudiPremio } from './premio.js';
 import { XP_BEER } from './shared/level.mjs';
 import { W, loadWallet, syncWallet, claimLessons, lessonsDone, markDone, resetWallet, applyRar } from './rarity.js';
 import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, AFK_MINUTES, rarByUid } from './shared/rarity.mjs';
@@ -65,6 +65,7 @@ function route() {
   const h = location.hash || '#/';
   let m;
   entrata = null; if (!uscendo) { PT.ferma(); A.ferma(); FI.ferma(); }
+  if (/^#\/(r|replay|tutorial)\/./.test(h)) chiudiPremio();
   if ((m = h.match(/^#\/tutorial\/([\w-]+)/))) { closeWs(); RP = null; stopReplay(); startTut(m[1]); return; }
   if (TUT) endTut();
   if ((m = h.match(/^#\/r\/([A-Z]{4})/i))) {
@@ -971,7 +972,7 @@ function runFx() {
   if (chiuso && !TUT) {
     // aspetta che i LP arrivino a zero; con la resa scendono subito
     const p = 1 - V.winner, vinto = V.winner === V.me, vivo = !RP && !last.solo, calo = prima && prima[p] > lp[p]; if (lp[p] > 0 && /arreso|giocato/.test(V.winReason || '')) M.dopo(120, () => AT.azzera(p, V.me));
-    hold = FI.scena(V, { subito: first, t: !vivo ? 'FINISHED' : vinto ? 'VICTORY' : 'DEFEAT', tinta: !vivo ? '' : vinto ? 'vince' : 'perde', t0: colpo && colpo.letale ? 3300 : calo ? 1500 : 400, suono: vivo && !vinto ? ['duellose', 4.9] : ['duelwin', 5.6] });
+    chiudiDetail(); hold = FI.scena(V, { subito: first, t: !vivo ? 'FINISHED' : vinto ? 'VICTORY' : 'DEFEAT', tinta: !vivo ? '' : vinto ? 'vince' : 'perde', t0: colpo && colpo.letale ? 3300 : calo ? 1500 : 400, suono: vivo && !vinto ? ['duellose', 4.9] : ['duelwin', 5.6] });
   }
   if (!ak && atkPend) { if (prevAtk) play(atkPend, 0, Math.max(0, (HIT[atkPend] || .45) - .1)); atkPend = ''; } // scena saltata
   AT.mira(V, ak !== prevAtk); prevAtk = ak;
@@ -1189,7 +1190,10 @@ function tutRender() {
   for (const k of hl) {
     if (k === 'phase') $('#phaseDisc').classList.add('tut-hl');
     else if (k === 'extra' || k === 'gy') document.querySelector(`[data-pile="${V.me}${k}"]`)?.classList.add('tut-hl');
-    else for (const e of document.querySelectorAll('#board .card[data-uid], #myHand .card[data-uid]')) { const c = uidMap.get(+e.dataset.uid); if (c && c.code === k) e.classList.add('tut-hl'); }
+    else {
+      let viste = 0; for (const e of document.querySelectorAll('#board .card[data-uid], #myHand .card[data-uid]')) { const c = uidMap.get(+e.dataset.uid); if (c && c.code === k) { e.classList.add('tut-hl'); viste++; } }
+      if (!viste) for (const [t, L] of [['gy', V.players[V.me].gy], ['ban', V.players[V.me].ban], ['extra', V.players[V.me].extra]]) if (Array.isArray(L) && L.some(c => c.code === k)) { document.querySelector(`[data-pile="${V.me}${t}"]`)?.classList.add('tut-hl'); break; } // dentro una pila: si illumina la pila
+    }
   }
 }
 function tutEndPanel() {

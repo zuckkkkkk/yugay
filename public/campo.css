@@ -173,7 +173,7 @@ body.replay #phaseDisc { display: block !important; }
 #effetto.via { animation: effOut .22s ease-in forwards; } #effetto b { color: #ffd257; } #effetto em { font-style: normal; color: #ffb545; }
 @keyframes effIn { from { transform: translateX(100%); } } @keyframes effOut { to { transform: translateX(100%); } }
 #game.det #effetto { right: calc(var(--det, 270px) + 18 * var(--qh)); width: calc(620 * var(--qh)); max-height: calc(270 * var(--qh)); } /* accanto ai dettagli aperti, non sotto */
-#game.vert #effetto { top: calc(var(--st) + 66px); font-size: 12.5px; max-height: 92px; padding: 9px 14px 9px 18px; width: min(96vw, 420px); z-index: 22; }
+#game.vert #effetto { top: calc(var(--st) + 66px); font-size: 12px; line-height: 1.26; max-height: 136px; padding: 9px 14px 9px 18px; width: min(96vw, 420px); z-index: 22; }
 #chainBox { position: absolute; left: auto !important; right: calc(var(--sr) + 12 * var(--qh)); top: calc(var(--st) + 352 * var(--qh)); transform: none; width: calc(300 * var(--qh)); z-index: 18; flex-direction: column; }
 #chainBox::before { content: 'CATENA' !important; display: block; order: 0 !important; font: italic 700 calc(20 * var(--qh))/1.3 'TT Titoli', sans-serif !important; letter-spacing: 1px; color: #bff6ee !important; text-shadow: 0 0 8px #000, 0 0 10px #21c7b8; }
 #chainBox .link { max-width: none; border-radius: 0; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%); background: linear-gradient(90deg, #05080ff0, #0d1626e6); border: 0; border-left: 4px solid #2f86f0; font-size: calc(20 * var(--qh)); } #chainBox .link.opp { border-left-color: #f0243c; }

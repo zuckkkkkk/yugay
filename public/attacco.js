@@ -68,7 +68,7 @@ export function colpo(V, d, { resta, danno: n, letale }) {
   // ritorno della carta al suo posto
   const T = letale ? 2950 : d.t ? 190 : 330, C = d.casa, R = letale ? 420 : 300;
   v.vola([{ ...d.posa, t: T, X: d.posa.X - d.ux * .18, Y: d.posa.Y - d.uy * .18, e: 'cubic-bezier(.4, 0, .3, 1)' }, { t: T + R * .7, X: C.X, Y: C.Y, Z: 1.0, rz: C.rz, s: C.s, e: 'ease-in' }, { ...C, t: T + R }]);
-  M.dopo(T + R, () => { v.via(); if (resta) M.mostra(d.k); }); return { fine: letale ? 3600 : d.t ? 560 : 950, ritorno: T + R };
+  M.dopo(T + R, () => { v.via(); if (resta) M.mostra(d.k, true); }); return { fine: letale ? 3600 : d.t ? 560 : 950, ritorno: T + R };
 }
 
 // ---------------- punti vita ----------------

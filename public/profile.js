@@ -15,12 +15,14 @@ export function setArt(e, code, big) { if (!CARDS[code]) { e.style.backgroundIma
 export function setAvatar(e, name, code) { e.textContent = setArt(e, code) ? '' : (name || '?')[0].toUpperCase(); }
 export async function myProfile(force) { if (P && P.uid === S.me.id && !force) return P; try { P = { ...(await api('/api/profile')), uid: S.me.id }; pub.set(S.me.id, P); } catch { P = P && P.uid === S.me.id ? P : { uid: S.me.id }; } return P; }
 // immagine di un giocatore qualsiasi, per il duello: subito quella già nota, poi si aggiorna
+const inArrivo = new Map(); // id → chi va avvisato quando arriva l'immagine
 export function avatarOf(id, then) {
   if (!id) return '';
-  if (!pub.has(id)) { pub.set(id, {}); api('/api/profile/' + encodeURIComponent(id)).then(r => { pub.set(id, r); if (r.avatar) then(); }).catch(() => {}); }
-  return pub.get(id).avatar || '';
+  if (inArrivo.has(id)) inArrivo.get(id).add(then);
+  else if (!pub.has(id)) { const chi = new Set([then]), dove = pub; inArrivo.set(id, chi); api('/api/profile/' + encodeURIComponent(id)).then(r => { dove.set(id, r); inArrivo.delete(id); if (r.avatar) for (const f of chi) f(); }).catch(() => { dove.set(id, {}); inArrivo.delete(id); }); }
+  return (pub.get(id) || {}).avatar || '';
 }
-export const forgetProfiles = () => { pub = new Map(); P = null; };
+export const forgetProfiles = () => { pub = new Map(); inArrivo.clear(); P = null; };
 
 const best = code => { let b = null; for (const r of FOILS) if (owned(code, r.id)) b = r; return b; };
 const done = code => owned(code, topRarity(code)) > 0;

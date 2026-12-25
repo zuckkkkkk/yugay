@@ -527,7 +527,7 @@ body.pumping #tgtArrows { display: none; }
 .tut-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .tut-btns .btn { flex: 1; min-width: 120px; }
 /* in partita */
-#tutGoal { position: fixed; top: calc(env(safe-area-inset-top) + 60px); left: 12px; z-index: 18; width: clamp(200px, 19vw, 330px); background: linear-gradient(180deg, #101a4ef2, #0a1030f2); border: 1px solid #d8f34a88; border-radius: 12px; padding: 8px 14px 10px; box-shadow: 0 8px 30px #000b; pointer-events: none; }
+#tutGoal { position: fixed; top: calc(env(safe-area-inset-top) + max(60px, 10.4vh)); left: 12px; z-index: 18; width: clamp(200px, 19vw, 330px); background: linear-gradient(180deg, #101a4ef2, #0a1030f2); border: 1px solid #d8f34a88; border-radius: 12px; padding: 8px 14px 10px; box-shadow: 0 8px 30px #000b; pointer-events: none; }
 #tutGoal .tg-l { font-size: .72em; color: #b8c2f0; letter-spacing: .5px; text-transform: uppercase; font-weight: 800; }
 #tutGoal .tg-g { font-weight: 900; font-size: 1.02em; color: #f5f7ff; margin-top: 2px; }
 #tutGoal .tg-h { font-size: .86em; color: #d6ddff; margin-top: 4px; line-height: 1.35; }
@@ -657,7 +657,7 @@ body.tut #undoBtn { z-index: 19; }
 @media (max-width: 600px) { .po-cards { --pw: min(28vw, 15.5vh); grid-template-columns: repeat(3, var(--pw)); gap: 4px 12px; } .pack { align-items: flex-start; gap: 12px; padding: 12px; } }
 @media (max-height: 480px) { .po-cards { gap: 2px 8px; } #packOpen { gap: 8px; } #packOpen.po-fx > .po-n { top: 8px; } .pk-l { min-height: 0; } }
 /* telefono in verticale: l'obiettivo del tutorial sta sopra il campo, dove c'è spazio, così non copre le zone */
-@media (max-width: 899px) and (orientation: portrait) { #tutGoal { top: calc(env(safe-area-inset-top) + 46px); bottom: auto; font-size: .82em; } }
+@media (max-width: 899px) and (orientation: portrait) { #tutGoal { top: calc(env(safe-area-inset-top) + 78px); bottom: auto; font-size: .82em; } }
 /* telefono in orizzontale: a sinistra del campo */
 @media (max-width: 899px) and (orientation: landscape) { #tutGoal { left: 8px; transform: none; width: min(27vw, 240px); top: 44px; bottom: auto; font-size: .76em; } }
 

@@ -78,6 +78,7 @@ export function entra(suo, ms) {
 // fine del duello: chi perde si accuccia e resta così, l'altro festeggia quando arriva la scritta
 export function sconfitto(suo, ms) {
   if (!apri()) return; const p = L[suo ? 1 : 0], v = L[suo ? 0 : 1]; foglio(p.tipo, 'triste'); if (!ms) { mostra(p, true); mostra(v, true); p.che = 'triste'; p.da = null; p.t0 = performance.now() - 5000; vai(); return; }
+  for (const t of attese) clearTimeout(t); attese = []; for (const m of L) if (!m.qui) mostra(m, true); // resa prima che fossero arrivati
   dopo(ms, () => cambia(p, 'triste')); dopo(ms + 2300, () => { v.volte = 2; cambia(v, 'mossa'); });
 }
 export function vivo() { for (const m of L) if (m.che !== 'riposo') { m.che = 'riposo'; m.volte = 0; m.da = null; m.t0 = performance.now(); } vai(); }

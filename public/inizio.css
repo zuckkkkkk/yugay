@@ -41,7 +41,7 @@
 .velo-duel s { position: absolute; background: linear-gradient(90deg, #fff, #ffffffb0 30%, #fff 60%, #ffffff90); }
 
 /* ---------------- fine del duello (finale.js) ---------------- */
-#game.finito :is(.pl, #mid, #backLobby, #sndBtn, #bottombar, #replayBar, #undoBtn, .maz .cnt, #detail) { opacity: 0 !important; pointer-events: none !important; transition-duration: .08s; }
+#game.finito :is(.pl, #mid, #backLobby, #sndBtn, #bottombar, #replayBar, #undoBtn, .maz .cnt, #chainBox, #effetto) { opacity: 0 !important; pointer-events: none !important; transition-duration: .08s; }
 #game.finito #scena { pointer-events: none; }
 #game .hand .card.esplosa, #board .esplosa :is(.mazzo, .cnt) { visibility: hidden; }
 #scena { transition: filter .12s linear; } #game.sfocato #scena { filter: blur(calc(4.6 * var(--q))) brightness(.80) saturate(.94); transition: filter .62s linear; }

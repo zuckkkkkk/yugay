@@ -96,7 +96,7 @@ function insegna(k, def) {
   const z = document.querySelector(`#board [data-zone="${k}"]`); if (!z) return; const s = el('div', 'insegna', def ? SCUDO : SPADE); z.append(s); s.animate([{ opacity: 0, scale: 1.35 }, { opacity: .95, scale: 1, offset: .16 }, { opacity: .9, offset: .6 }, { opacity: 0 }], { duration: 900 / vel, fill: 'both' }).onfinish = () => s.remove();
   const i = z.querySelector('.zi'); if (i) i.classList.remove('dopo');
 }
-const mostra = k => { const z = document.querySelector(`#board [data-zone="${k}"]`); if (z) z.classList.remove('vuota-ora'); };
+const mostra = (k, valori) => { const z = document.querySelector(`#board [data-zone="${k}"]`); if (z) { z.classList.remove('vuota-ora'); if (valori) z.querySelector('.zi')?.classList.remove('dopo'); } };
 const nascondi = (k, valori) => { const z = document.querySelector(`#board [data-zone="${k}"]`); if (z) { z.classList.add('vuota-ora'); const i = z.querySelector('.zi'); if (i && valori) i.classList.add('dopo'); } };
 
 // ---------------- arrivi ----------------
