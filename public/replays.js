@@ -4,7 +4,7 @@ import { play } from './sound.js';
 import { CARDS } from './carddata.mjs';
 import { applyRar } from './rarity.js';
 import { setArt, setAvatar, avatarOf } from './profile.js';
-import { TAGS, MAX_TAGS, MAX_REPS } from './shared/replay.mjs';
+import { forza, TAGS, MAX_TAGS, MAX_REPS } from './shared/replay.mjs';
 
 // scintille viola che salgono nello sfondo dei menu (solo CSS: si fermano da sole quando la schermata è nascosta)
 for (const s of document.querySelectorAll('.sub-screen')) { const p = el('div', 'pulv'), a = (x, y) => (x + Math.random() * (y - x)).toFixed(2); p.innerHTML = Array.from({ length: 34 }, (_, i) => { const x = i < 24 ? a(52, 100) : a(0, 60), t = a(4.2, 8); return `<i style="--x:${x}%;--y:${a(40, 112)}%;--t:${t}s;--a:-${a(0, t)}s;--g:${a(-60, 60)}deg;--dx:${a(-60, 60)}px"></i>`; }).join(''); s.prepend(p); }
@@ -106,7 +106,7 @@ async function modifica(r) {
   for (const t of TAGS) { const b = el('button', 'pil' + (tag.has(t) ? ' on' : ''), t); b.onclick = () => { if (!tag.has(t) && tag.size >= MAX_TAGS) { toast('Al massimo ' + MAX_TAGS + ' tag'); return; } play('button'); tag.has(t) ? tag.delete(t) : tag.add(t); b.classList.toggle('on', tag.has(t)); }; g.append(b); }
   if (io >= 0) {
     W.co.append(el('h5', '', `Carte rappresentative<small>fino a ${MAX_REPS}: la prima sta al centro</small>`)); const c = el('div', 're-tc'), segna = () => c.childNodes.forEach(b => { const i = carte.indexOf(b.dataset.c); b.classList.toggle('on', i >= 0); b.innerHTML = i >= 0 ? `<u>${i + 1}</u>` : ''; }); W.co.append(c);
-    for (const [k] of R.decks[io]) if (CARDS[k]) { const b = el('button'); b.dataset.c = k; b.title = short(CARDS[k].name); b.style.backgroundImage = `url(${cardImg(k)})`; b.onclick = () => { const i = carte.indexOf(k); if (i < 0 && carte.length >= MAX_REPS) { toast('Al massimo ' + MAX_REPS + ' carte: togline una'); return; } play('cardpick'); i >= 0 ? carte.splice(i, 1) : carte.push(k); segna(); }; c.append(b); } segna();
+    for (const [k] of [...R.decks[io]].filter(([k]) => CARDS[k]).sort(([a], [b]) => forza(b) - forza(a))) { const b = el('button'); b.dataset.c = k; b.title = short(CARDS[k].name); b.style.backgroundImage = `url(${cardImg(k)})`; b.onclick = () => { const i = carte.indexOf(k); if (i < 0 && carte.length >= MAX_REPS) { toast('Al massimo ' + MAX_REPS + ' carte: togline una'); return; } play('cardpick'); i >= 0 ? carte.splice(i, 1) : carte.push(k); segna(); }; c.append(b); } segna();
   }
   W.pie.append(tasto('CANCEL', () => W.chiudi()), tasto('SALVA', async () => { if (await scheda(r, { tags: [...tag], ...(io >= 0 ? { reps: carte } : {}) })) W.chiudi(); }, 'si'));
 }

@@ -4,7 +4,7 @@ import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
 import { showHome, showRooms, showDecks, showBuilder, selectedDeck, loadDecks, betChallenge, checkBets } from './menus.js';
 import { guardaMazzo, showReplays, shareReplay } from './replays.js';
 import { replayDuel } from './shared/room.mjs';
-import * as MD from './mdfx.js';
+import * as MD from './overin.js';
 import * as SC from './scene.js';
 import * as EV from './evoca.js';
 import * as AT from './attacco.js';
@@ -155,7 +155,7 @@ async function onState(m) {
   if (m.status === 'waiting') { $('#waitCode').textContent = m.code; $('#copyMsg').textContent = ''; }
   if (m.status === 'new') { sendMsg({ t: 'start' }); return; }
   if (!m.views) return;
-  if (m.code !== fxRoom) { fxRoom = m.code; resetFx(); rars = {}; }
+  if (m.code !== fxRoom) { fxRoom = m.code; resetFx(); rars = {}; chiudiDetail(); }
   Object.assign(rars, m.rar); warmOver(m.views);
   let k = 0;
   if (m.solo) { k = m.views.findIndex(v => v.prompt); if (k < 0) k = V ? V.me : 0; }
@@ -171,7 +171,7 @@ async function onState(m) {
 // un duello che comincia: portale di luce, tavolo vuoto, lancio della moneta; poi riprende la coda delle viste
 let entrata = null; // passaggio al campo in corso
 async function inizioDuello(v) {
-  const io = entrata = {}; stopFrames(); const gen = pumpGen; SC.clearSkip(); pumping = true; document.body.classList.add('pumping');
+  const io = entrata = {}; stopFrames(); const gen = pumpGen; SC.clearSkip(); pumping = true; document.body.classList.add('pumping'); if (!V) A.prepara(); // tavolo vuoto anche prima del portale
   await PT.entra({ pronto: immagini([v]), cambia: () => { resetFx(); A.prepara(); coinShown = true; V = v; render(); }, apri: A.zoom });
   if (entrata !== io) return; entrata = null; M.setPasso(1); SC.clearSkip(); await sleep(A.ZOOM - 480);
   if (gen !== pumpGen) return; if (moneta()) await sleep(2300);
@@ -816,13 +816,17 @@ function placeBar(bar, anchor) {
   bar.classList.remove('pop'); void bar.offsetWidth; bar.classList.add('pop');
 }
 function hideBar() { $('#actbar').classList.add('hidden'); if (selEl) { selEl.classList.remove('selected'); selEl = null; } }
-document.addEventListener('click', e => { if (!e.target.closest('#actbar') && !e.target.closest('.card') && !e.target.closest('.mydeck')) hideBar(); });
+document.addEventListener('click', e => {
+  if (e.target.closest('#actbar') || e.target.closest('.card') || e.target.closest('.mydeck')) return; hideBar();
+  if (e.target.closest('#scena, #mid, .hand')) chiudiDetail(); // un tocco sul tavolo vuoto chiude i dettagli
+});
 // colonna di destra (PC): riepilogo della catena in alto, sotto i dettagli della carta cliccata
 function placeDetail() {
   const d = $('#detail'), cb = $('#chainBox');
   if (getComputedStyle(d).getPropertyValue('--wide').trim() !== '1') { d.style.top = ''; return; }
   d.style.top = V && V.chain.length ? (cb.getBoundingClientRect().bottom + 8) + 'px' : '';
 }
+const chiudiDetail = () => { $('#detail').classList.add('hidden'); $('#game').classList.remove('det'); };
 function showDetail(c, force) {
   const d = $('#detail');
   if (!c || !c.code) return;
@@ -831,7 +835,7 @@ function showDetail(c, force) {
   const rr = rars[c.uid];
   if (rr) { const img = d.querySelector('.dtop img'), w = el('span', 'dimg'); img.replaceWith(w); w.append(img); applyRar(w, c.code, rr, true, img); }
   if (c.atk !== undefined && c.faceup) d.querySelector('.meta').innerHTML += `<br><b>Ora: ATK ${c.atk}${c.def !== null && c.def !== undefined ? ' / DEF ' + c.def : ''}</b>${c.neg ? ' · effetti annullati' : ''}`;
-  d.classList.remove('hidden');
+  d.classList.remove('hidden'); $('#game').classList.toggle('det', getComputedStyle(d).getPropertyValue('--wide').trim() === '1'); $('#game').style.setProperty('--det', d.offsetWidth + 'px');
   if (TUT) tutUi('detail');
 }
 
@@ -839,7 +843,7 @@ function showDetail(c, force) {
 let prevLogCount = null, prevPromptKey = '', endPlayed = false;
 let quietSync = false;
 let fxRoom = null, prevLP = null, prevChain = 0, prevPhaseKey = '', prevAtk = '', coinShown = false;
-function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; A.ferma(); FI.ferma(); atkPend = atkSnd = ''; dashed = null; resolving = false; scene = new Map(); foto0 = null; M.ferma(); AT.fermaLP(); AT.mira(null); AT.finalBlow(false); }
+function resetFx() { viaEffetto(); prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; A.ferma(); FI.ferma(); atkPend = atkSnd = ''; dashed = null; resolving = false; scene = new Map(); foto0 = null; M.ferma(); AT.fermaLP(); AT.mira(null); AT.finalBlow(false); }
 function fxEl(cls, html, x, y) { const e = el('div', 'fx ' + cls, html); if (x !== undefined) { e.style.left = x + 'px'; e.style.top = y + 'px'; } $('#fx').append(e); setTimeout(() => e.remove(), 2200); return e; }
 // suoni presi dal video di Master Duel: per ogni riga nuova del registro, il primo suono che corrisponde
 const ATTR_KEY = { LUCE: 'luce', 'OSCURITÀ': 'oscurita', ACQUA: 'acqua', FUOCO: 'fuoco', TERRA: 'terra', VENTO: 'vento' };
@@ -990,9 +994,11 @@ function testoEffetto(l, t) {
   const D = CARDS[l.code]; if (!D) return; const e = $('#effetto'), R = righeDi(D), et = l.label && l.label !== 'Attivazione' ? l.label : '';
   // la riga giusta è quella che ha più parole in comune con l'etichetta dell'effetto
   const par = x => new Set((x.toLowerCase().match(/[a-zà-ù]{4,}/g) || [])), K = par(et); let best = R.length > 1 ? R[R.length - 1] : R[0] || '', bs = 0; for (const r of R) { let n = 0; const p = par(r); for (const w of K) if (p.has(w)) n++; if (n > bs) { bs = n; best = r; } }
-  M.dopo(t + 60, () => { e.classList.remove('via', 'hidden'); e.innerHTML = `<b>${esc(D.name)}</b> ${esc(best.length > 330 ? best.slice(0, 325) + '…' : best)}`; e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; });
-  M.dopo(t + 1900, () => { e.classList.add('via'); });
+  M.dopo(t + 60, () => { e.classList.remove('via', 'hidden'); e.innerHTML = `<b>${esc(D.name)}</b> ${esc(best.length > 330 ? best.slice(0, 325) + '…' : best)}`; e.style.animation = 'none'; void e.offsetWidth; e.style.animation = '';
+    clearTimeout(effT); effT = setTimeout(() => e.classList.add('via'), 1840 / M.passo()); }); // orologio a parte: M.ferma() non deve lasciarlo appeso
 }
+let effT = 0;
+const viaEffetto = () => { clearTimeout(effT); $('#effetto').classList.add('hidden'); };
 // ---------------- attacchi ----------------
 // la carta prende la rincorsa e si schianta sul bersaglio nell'istante del colpo (anche del suono); poi il campo si aggiorna e runFx disegna il colpo
 async function attacca(at, nv) {
@@ -1008,7 +1014,7 @@ async function openReplay(id) {
     const rec = (await api('/api/replays/' + id)).replay; await coperta; if (entrata !== io) return;
     const mine = rec.players.findIndex(p => S.me && p.id === S.me.id);
     RP = { rec, seat: mine >= 0 ? mine : 0, seq: [], i: 0, playing: false, speed: 1, t: null };
-    fxRoom = 'rp:' + id; resetFx(); buildSeq();
+    fxRoom = 'rp:' + id; resetFx(); chiudiDetail(); buildSeq();
     last = { t: 'state', solo: false, format: rec.format, score: rec.score || [0, 0], status: 'replay', players: rec.players.map(p => p.name), ids: rec.players.map(p => p.id), ready: [], n: 0 };
     A.prepara(); mostra(0); await immagini(RP.seq.slice(0, 3).map(x => x.v));
   })();
@@ -1131,7 +1137,7 @@ function brainrot(on) {
 function startTut(id) {
   const L = lessonById(id);
   if (!L || L.soon) { location.hash = '#/tutorial'; return; }
-  wsCode = null; last = null; V = null; lastRevealN = 0; stopFrames(); resetFx(); fxRoom = null; rars = {};
+  wsCode = null; last = null; V = null; lastRevealN = 0; stopFrames(); resetFx(); chiudiDetail(); fxRoom = null; rars = {};
   TUT = { id, lesson: L, game: new LocalGame(L), hint: !L.exam, savedDone: false };
   document.body.classList.add('tut'); brainrot(true);
   $('#tutEnd').classList.add('hidden'); $('#waitRoom').classList.add('hidden'); $('#sheet').classList.add('hidden');

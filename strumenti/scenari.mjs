@@ -339,4 +339,24 @@ try {
   ck('album: solo archetipi, niente staple né token', ARCHETYPES.length === 1 && ARCHETYPES[0].id === 'teletubbylandia' && ARCHETYPES[0].cards.length === 35);
   ck('rarità massima: Starlight con la overframe, se no Platinum', topRarity('27') === 'cr' && topRarity('01') === 'pl' && ARCHETYPES[0].cards.every(c => canHave(c, topRarity(c))));
 } catch (e) { fails++; console.log('ERR S', e.stack); }
+// V) premio di accesso: 1 birra al giorno, il giorno cambia a mezzanotte in Italia
+try {
+  const ck = (n, ok) => check('V: ' + n, ok, { logs: [] }), db = new Map(), kv = { get: async k => structuredClone(db.get(k)), put: async (k, v) => { db.set(k, structuredClone(v)); }, delete: async k => { db.delete(k); } }, vero = Date.now;
+  const entra = async t => { Date.now = () => Date.parse(t); try { return (await handleData(kv, { id: 'a', name: 'a' }, 'POST', '/api/wallet/daily', {}))[1]; } finally { Date.now = vero; } };
+  let w = await entra('2026-12-25T22:59:00Z'); ck('prima volta: 1 birra e 10 EXP', w.gained === 1 && w.beers === 1 && w.xp === XP_BEER);
+  w = await entra('2026-12-25T22:59:50Z'); ck('stesso giorno: niente', w.gained === 0 && w.beers === 1);
+  w = await entra('2026-12-25T23:00:10Z'); ck('passata la mezzanotte italiana: di nuovo', w.gained === 1 && w.beers === 2);
+  w = await entra('2026-12-24T12:00:00Z'); ck('orologio indietro: niente', w.gained === 0);
+  w = (await handleData(kv, { id: 'a', name: 'a' }, 'POST', '/api/wallet/claim', { lessons: ['campo'] }))[1]; ck('un altro guadagno non cancella il giorno', w.day === '2026-12-26' && w.beers === 7);
+} catch (e) { fails++; console.log('ERR V', e.stack); }
+// W) replay: privati finché non si decide, etichette e carte solo valide, ognuno ha la sua scheda
+try {
+  const ck = (n, ok) => check('W: ' + n, ok, { logs: [] }), db = new Map(), kv = { get: async k => structuredClone(db.get(k)), put: async (k, v) => { db.set(k, structuredClone(v)); }, delete: async k => { db.delete(k); } };
+  const call = async (id, path, body) => handleData(kv, { id, name: id }, body ? 'POST' : 'GET', path, body), lista = async (id, di) => (await call(id, '/api/replays' + (di ? '/di/' + di : '')))[1].replays;
+  await addReplay(kv, { id: 'rrrr1', created: Date.now(), format: 'single', solo: false, duelNo: 1, score: [1, 0], players: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], winner: 0, prize: null, first: 1, decks: [[['01', 2], ['27', 1], ['35', 1]], [['02', 1]]], actions: [] });
+  let r = (await lista('a'))[0]; ck('nasce privato, senza etichette, con tre carte rappresentative', !r.pub && !r.tags.length && r.reps[0].length === 3 && r.first === 1 && (await lista('b', 'a')).length === 0);
+  const [st, x] = await call('a', '/api/replays/rrrr1/scheda', { pub: true, tags: ['Epico', 'Inventata', 'Epico', 'OTK'], reps: ['35', '02', '01'] }); ck('etichette e carte non valide scartate', st === 200 && x.entry.pub && x.entry.tags.join() === 'Epico,OTK' && x.entry.reps[0].join() === '35,01');
+  const v = await lista('b', 'a'); ck('pubblico: si vede dal profilo di chi lo ha scelto e non da quello dell’altro', v.length === 1 && v[0].tags.join() === 'Epico,OTK' && !v[0].own && (await lista('a', 'b')).length === 0);
+  r = (await lista('b'))[0]; ck('la scheda dell’altro giocatore non cambia', !r.pub && !r.tags.length); ck('un duello di altri non si rende pubblico', (await call('c', '/api/replays/rrrr1/scheda', { pub: true }))[0] === 404 && (await call('c', '/api/replays/rrrr1'))[0] === 200 && (await call('c', '/api/replays/rrrr1/scheda', { pub: true }))[0] === 400);
+} catch (e) { fails++; console.log('ERR W', e.stack); }
 console.log(fails ? fails + ' PROVE FALLITE' : 'Tutte le prove passate');

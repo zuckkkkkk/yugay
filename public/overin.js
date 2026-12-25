@@ -6,6 +6,7 @@ import { el, esc, cardImg } from './util.js';
 import { CARDS } from './carddata.mjs';
 import { baseFor } from './rarity.js';
 import { RAR, OVER } from './shared/rarity.mjs';
+import { wait } from './scene.js';
 
 export const isOver = (code, r) => !!(r && RAR[r] && RAR[r].over && OVER.includes(code) && (CARDS[code] || {}).kind === 'monster');
 const COL = { fusion: '#c45cff', link: '#4ac8ff', synchro: '#3cffd2', xyz: '#ffd23a', normal: '#ffb84a' };
@@ -126,3 +127,6 @@ export function wobble(cardEl) {
   // translateZ: nel campo in 3D la carta inclinata non deve infilarsi sotto il tappeto
   return cardEl.animate(K.map(([x, y, z, s]) => ({ transform: `${b}translateZ(${s === 1 ? 0 : 16}px) perspective(400px) rotateX(${x}deg) rotateY(${y}deg) rotateZ(${z}deg) scale(${s})` })), { duration: 1200, easing: 'ease-in-out' });
 }
+// la scena sopra al campo; intera = parte dalla carta ferma, altrimenti la carta è appena uscita dalla luce dell'evocazione
+const sopra = (cls, html) => { const e = el('div', 'fx ' + cls, html); document.getElementById('fx').append(e); return e; };
+export const taglio = (code, r, kind, play, intera) => cutIn({ code, r, kind, wait, play, breve: !intera, mount: sopra });

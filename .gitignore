@@ -3,3 +3,4 @@ node_modules/
 .dev.vars
 local/dati/
 utenti.json
+__pycache__/

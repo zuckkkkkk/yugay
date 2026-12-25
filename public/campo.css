@@ -14,6 +14,8 @@
 #sfondo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #0b0605, transparent calc(50% - 1290 * var(--q)), transparent calc(50% + 1290 * var(--q)), #0b0605); opacity: 0; }
 .lumi b { position: absolute; width: calc(300px * var(--s) * 1); width: calc(300 * var(--q) * var(--s)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(closest-side, #ffb04a4d, #ff8a2a1f 45%, transparent); animation: lume 2.8s ease-in-out calc(var(--n) * -.73s) infinite; pointer-events: none; }
 @keyframes lume { 0%, 100% { opacity: .55; scale: .96; } 22% { opacity: .95; scale: 1.03; } 38% { opacity: .62; } 57% { opacity: 1; scale: 1.05; } 74% { opacity: .7; } }
+/* i compagni sui piedistalli (mate.js): sopra allo sfondo, sotto alle carte */
+#mate { position: absolute; inset: 0; pointer-events: none; } #mate canvas { position: absolute; visibility: hidden; }
 /* piano inclinato: il campo (#board) e le carte in volo (#voli) hanno la stessa camera */
 #board, #voli { position: absolute; inset: 0; perspective: calc(2167 * var(--q)); perspective-origin: var(--cx) var(--cy); display: block; padding: 0 !important; }
 #voli { pointer-events: none; z-index: 7; }
@@ -69,7 +71,6 @@
 #game .piano .card.tgt { box-shadow: none !important; } #game .piano .card.tgt::before { content: ""; position: absolute; inset: calc(-3 * var(--q)); border-radius: inherit; box-shadow: 0 0 0 max(2px, 4 * var(--q)) #ffe23a, 0 0 calc(18 * var(--q)) calc(4 * var(--q)) #ffc21a; animation: bersaglio .4s steps(2, jump-none) 2, usabile 1.2s .8s ease-in-out infinite; }
 @keyframes bersaglio { from { opacity: 0; } to { opacity: 1; } }
 /* il mirino resta solo come numero dell'anello che bersaglia la carta */
-.card .reticle svg { display: none; } .card .reticle { animation: none; filter: none; }
 
 /* buchi di Cimitero e carte bandite: si accendono quando dentro c'è qualcosa */
 .piano .zone.pile { cursor: pointer; border-radius: 50%; border: 0; }
@@ -167,10 +168,11 @@ body.replay #phaseDisc { display: block !important; }
 #game.vert #bottombar.ended { bottom: calc(max(var(--sb), 10px) + 78px); width: 94vw; }
 
 /* testo dell'effetto attivato, in alto a destra come nel gioco: entra da destra */
-#effetto { position: absolute; z-index: 19; right: 0; top: calc(var(--st) + 130 * var(--qh)); width: min(calc(825 * var(--qh)), 100vw); max-height: calc(210 * var(--qh)); overflow: hidden; padding: calc(16 * var(--qh)) calc(26 * var(--qh)) calc(16 * var(--qh)) calc(30 * var(--qh)); box-sizing: border-box; font: 500 calc(23 * var(--qh))/1.28 'TT Testo', sans-serif; color: #fff; background: linear-gradient(180deg, #05070be0, #0a0c12d1); box-shadow: inset 0 0 0 calc(2.5 * var(--qh)) #8d9097; animation: effIn .28s cubic-bezier(.2, .8, .3, 1); pointer-events: none; }
+#effetto { position: absolute; z-index: 24; right: 0; top: calc(var(--st) + 130 * var(--qh)); width: min(calc(825 * var(--qh)), 100vw); max-height: calc(210 * var(--qh)); overflow: hidden; padding: calc(16 * var(--qh)) calc(26 * var(--qh)) calc(16 * var(--qh)) calc(30 * var(--qh)); box-sizing: border-box; font: 500 calc(23 * var(--qh))/1.28 'TT Testo', sans-serif; color: #fff; background: linear-gradient(180deg, #05070be0, #0a0c12d1); box-shadow: inset 0 0 0 calc(2.5 * var(--qh)) #8d9097; animation: effIn .28s cubic-bezier(.2, .8, .3, 1); pointer-events: none; }
 #effetto::before, #effetto::after { content: ""; position: absolute; left: 0; width: calc(15 * var(--qh)); height: calc(15 * var(--qh)); background: #c9ccd2; } #effetto::before { top: 0; clip-path: polygon(0 0, 100% 0, 0 100%); } #effetto::after { bottom: 0; clip-path: polygon(0 0, 100% 100%, 0 100%); }
 #effetto.via { animation: effOut .22s ease-in forwards; } #effetto b { color: #ffd257; } #effetto em { font-style: normal; color: #ffb545; }
 @keyframes effIn { from { transform: translateX(100%); } } @keyframes effOut { to { transform: translateX(100%); } }
+#game.det #effetto { right: calc(var(--det, 270px) + 18 * var(--qh)); width: calc(620 * var(--qh)); max-height: calc(270 * var(--qh)); } /* accanto ai dettagli aperti, non sotto */
 #game.vert #effetto { top: calc(var(--st) + 66px); font-size: 12.5px; max-height: 92px; padding: 9px 14px 9px 18px; width: min(96vw, 420px); z-index: 22; }
 #chainBox { position: absolute; left: auto !important; right: calc(var(--sr) + 12 * var(--qh)); top: calc(var(--st) + 352 * var(--qh)); transform: none; width: calc(300 * var(--qh)); z-index: 18; flex-direction: column; }
 #chainBox::before { content: 'CATENA' !important; display: block; order: 0 !important; font: italic 700 calc(20 * var(--qh))/1.3 'TT Titoli', sans-serif !important; letter-spacing: 1px; color: #bff6ee !important; text-shadow: 0 0 8px #000, 0 0 10px #21c7b8; }

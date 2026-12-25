@@ -4,7 +4,7 @@ import { CARDS } from '../carddata.mjs';
 export const TAGS = ['Epico', 'Rimonta', 'OTK', 'Combo', 'Topdeck', 'Handtrap', 'Testa a testa', 'Sfortuna', 'Balotta', 'Rosicata', 'Da rivedere', 'Torneo'];
 export const MAX_TAGS = 4, MAX_REPS = 3;
 
-const forza = c => (CARDS[c].zone === 'extra' ? 1e5 : 0) + (CARDS[c].kind === 'monster' ? 1e4 : 0) + (CARDS[c].atk || 0);
+export const forza = c => (CARDS[c].zone === 'extra' ? 1e5 : 0) + (CARDS[c].kind === 'monster' ? 1e4 : 0) + (CARDS[c].atk || 0);
 // carte di quel giocatore che si sono viste: sul Terreno, al Cimitero o bandite
 export function carteViste(duel, p) {
   const L = [...duel.emz]; for (const P of duel.P) L.push(...P.m, ...P.s, P.f, ...P.gy, ...P.ban);
