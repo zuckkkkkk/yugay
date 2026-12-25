@@ -3,6 +3,7 @@
 import { Duel, PromptError } from './engine.mjs';
 import { rarByUid, MIN_MINUTES, AFK_MINUTES } from './rarity.mjs';
 import { deckProblems, deckForEngine, cleanDeck, STARTER } from './decks.mjs';
+import { carteViste, chiInizia, rappresentative } from './replay.mjs';
 
 // ricostruisce un duello da seme + risposte (usato anche dal visore dei replay)
 export const RULES_V = 4;
@@ -46,7 +47,7 @@ export class RoomCore {
     const dk = deck ? cleanDeck(deck) : { ...STARTER };
     const errs = deckProblems(dk);
     if (errs.length) throw new Error('Mazzo non valido: ' + errs[0]);
-    return dk.rar ? { name: dk.name, main: dk.main, extra: dk.extra, rar: dk.rar } : { name: dk.name, main: dk.main, extra: dk.extra };
+    return { name: dk.name, main: dk.main, extra: dk.extra, ...(dk.cover ? { cover: dk.cover } : {}), ...(dk.rar ? { rar: dk.rar } : {}) };
   }
   get names() { return this.d.players.map(p => p.name); }
   get engineDecks() { return this.d.players.map(p => deckForEngine(p.deck || STARTER)); }
@@ -99,7 +100,8 @@ export class RoomCore {
       rar: this.d.players.map(p => (p.deck && p.deck.rar) || {}), decks: this.engineDecks, seed: this.d.seed, chooser: this.d.chooser, rv: this.d.rv, actions: this.d.actions.map(x => [...x]),
       bet: this.d.bet ? this.d.bet.beers : 0,
       prize: this.d.paid ? this.d.players[w].id : null, // chi prende le birre
-      winner: w, reason: this.duel.winReason, turns: this.duel.turnCount,
+      winner: w, reason: this.duel.winReason, turns: this.duel.turnCount, first: chiInizia(this.duel),
+      reps: this.engineDecks.map((dk, p) => rappresentative(dk, carteViste(this.duel, p), (this.d.players[p].deck || STARTER).cover)),
     });
   }
   handle(user, msg) {

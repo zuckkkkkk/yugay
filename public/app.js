@@ -1,8 +1,8 @@
 import { CARDS } from './carddata.mjs';
 import { play, toggleMute, isMuted } from './sound.js';
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
-import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck, loadDecks, shareReplay, betChallenge, checkBets } from './menus.js';
-import { guardaMazzo } from './replays.js';
+import { showHome, showRooms, showDecks, showBuilder, selectedDeck, loadDecks, betChallenge, checkBets } from './menus.js';
+import { guardaMazzo, showReplays, shareReplay } from './replays.js';
 import { replayDuel } from './shared/room.mjs';
 import * as MD from './mdfx.js';
 import * as SC from './scene.js';
@@ -121,7 +121,7 @@ $('#logClose').onclick = () => $('#logPanel').classList.add('hidden');
 // il registro si chiude anche toccando fuori
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#logPanel, #logBtn')) $('#logPanel').classList.add('hidden'); }, true);
 $('#promptPeek').onclick = () => { peek = false; renderPrompt(); };
-$('#sheet').onclick = e => { if (e.target.id === 'sheet') $('#sheet').classList.add('hidden'); };
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') { $('#sheet').classList.add('hidden'); $('#sheetPanel').classList.remove('largo'); } };
 // uscita dalla partita: a duello finito la stanza si chiude quando escono tutti
 function leaveGame() {
   if (TUT) { esciDa(() => { location.hash = '#/tutorial'; }); return; }

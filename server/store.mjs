@@ -6,13 +6,20 @@ import { RAR, cleanRar, canHave, openPack, grant, ownedOf, MAX_COPIES, FRAG_DUP,
 import { CARDS } from '../public/carddata.mjs';
 import { XP_BEER } from '../public/shared/level.mjs';
 import { LESSON_IDS } from '../public/tutorial/ids.mjs';
+import { TAGS, MAX_TAGS, MAX_REPS, rappresentative } from '../public/shared/replay.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const REPLAY_DAYS = 3;
 const MAX_DECKS = 40, MAX_REPLAYS = 200;
 
 const alive = (rec, now) => rec && ((rec.favCount || 0) > 0 || now - rec.created < REPLAY_DAYS * DAY);
-const summary = (rec, e) => ({ id: rec.id, created: rec.created, format: rec.format, solo: rec.solo, duelNo: rec.duelNo, bet: rec.bet || 0, score: rec.score, players: rec.players.map(p => ({ name: p.name, deck: p.deck })), winner: rec.winner, reason: rec.reason, turns: rec.turns, fav: !!e.fav, own: !!e.own, expires: e.fav ? null : rec.created + REPLAY_DAYS * DAY });
+// le etichette, le carte scelte, il lucchetto (fav) e «pubblico» sono di ciascun giocatore: stanno nella sua voce, non nel replay
+const summary = (rec, e, uid) => ({
+  id: rec.id, created: rec.created, format: rec.format, solo: rec.solo, duelNo: rec.duelNo, bet: rec.bet || 0, score: rec.score,
+  players: rec.players.map(p => ({ id: p.id, name: p.name, deck: p.deck })), winner: rec.winner, reason: rec.reason, turns: rec.turns, first: rec.first ?? null,
+  reps: rec.players.map((p, i) => (e.reps && p.id === uid && (!rec.solo || !i) ? e.reps : (rec.reps && rec.reps[i]) || rappresentative(rec.decks && rec.decks[i]))),
+  tags: e.tags || [], pub: !!e.pub, fav: !!e.fav, own: !!e.own, expires: e.fav ? null : rec.created + REPLAY_DAYS * DAY,
+});
 
 export async function addReplay(kv, rec) {
   if (await kv.get('rep:' + rec.id)) return; // già registrato
@@ -131,12 +138,19 @@ export async function handleData(kv, me, method, path, body) {
         if (rec && !alive(rec, now)) await kv.delete('rep:' + e.id);
         continue;
       }
-      keep.push(e); out.push(summary(rec, e));
+      keep.push(e); out.push(summary(rec, e, me.id));
     }
     if (keep.length !== list.length) await kv.put('ul:' + me.id, keep);
+    return [200, { replays: out, max: MAX_REPLAYS }];
+  }
+  // replay resi pubblici da un giocatore: si vedono nel suo profilo
+  m = path.match(/^\/api\/replays\/di\/([^/]{1,60})$/);
+  if (m && method === 'GET') {
+    let uid; try { uid = decodeURIComponent(m[1]); } catch { return [400, { error: 'Non valido' }]; }
+    const out = []; for (const e of ((await kv.get('ul:' + uid)) || []).filter(x => x.pub && x.own)) { const rec = await kv.get('rep:' + e.id); if (alive(rec, now) && (e.fav || now - rec.created < REPLAY_DAYS * DAY)) out.push({ ...summary(rec, e, uid), own: false, fav: false }); }
     return [200, { replays: out }];
   }
-  m = path.match(/^\/api\/replays\/([\w]{4,40})(\/fav)?$/);
+  m = path.match(/^\/api\/replays\/([\w]{4,40})(\/fav|\/scheda)?$/);
   if (m) {
     const id = m[1];
     const rec = await kv.get('rep:' + id);
@@ -145,13 +159,22 @@ export async function handleData(kv, me, method, path, body) {
     if (method === 'GET' && !m[2]) {
       if (!alive(rec, now)) return [404, { error: 'Replay non trovato o scaduto (i replay non preferiti durano ' + REPLAY_DAYS + ' giorni)' }];
       if (!e) { e = { id, fav: false, own: false, added: now }; list.unshift(e); await kv.put('ul:' + me.id, list.slice(0, MAX_REPLAYS)); }
-      return [200, { replay: rec, entry: summary(rec, e) }];
+      return [200, { replay: rec, entry: summary(rec, e, me.id) }];
+    }
+    // scheda del replay: pubblico o privato, etichette, carte rappresentative del proprio mazzo
+    if (method === 'POST' && m[2] === '/scheda') {
+      if (!rec || !e) return [404, { error: 'Replay non trovato' }];
+      const b = body || {}, io = rec.players.findIndex(p => p.id === me.id);
+      if (b.pub !== undefined) { if (!e.own) return [400, { error: 'Puoi rendere pubblici solo i tuoi duelli' }]; e.pub = !!b.pub; }
+      if (Array.isArray(b.tags)) e.tags = [...new Set(b.tags.map(String).filter(x => TAGS.includes(x)))].slice(0, MAX_TAGS);
+      if (Array.isArray(b.reps) && io >= 0) { const mie = new Set(((rec.decks && rec.decks[io]) || []).map(x => x[0])); e.reps = [...new Set(b.reps.map(String).filter(c => mie.has(c)))].slice(0, MAX_REPS); if (!e.reps.length) delete e.reps; }
+      await kv.put('ul:' + me.id, list); return [200, { entry: summary(rec, e, me.id) }];
     }
     if (method === 'POST' && m[2]) {
       if (!rec || !e) return [404, { error: 'Replay non trovato' }];
       const fav = !!(body && body.fav);
       if (fav !== !!e.fav) { e.fav = fav; rec.favCount = Math.max(0, (rec.favCount || 0) + (fav ? 1 : -1)); await kv.put('rep:' + id, rec); await kv.put('ul:' + me.id, list); }
-      return [200, { entry: summary(rec, e) }];
+      return [200, { entry: summary(rec, e, me.id) }];
     }
     if (method === 'DELETE' && !m[2]) {
       if (e) {

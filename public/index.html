@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Duelli TT">
 <link rel="icon" href="icon.svg">
 <title>Duelli Teletubbylandia</title>
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="campo.css"><link rel="stylesheet" href="scene.css"><link rel="stylesheet" href="inizio.css">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="campo.css"><link rel="stylesheet" href="scene.css"><link rel="stylesheet" href="inizio.css"><link rel="stylesheet" href="menu.css">
 </head>
 <body>
 <div id="app">
@@ -128,10 +128,10 @@
 
   <!-- REPLAY -->
   <section id="replays" class="screen sub-screen hidden">
-    <header class="subhead"><a href="#/duel" class="back">‹</a><h2>Replay</h2></header>
-    <div class="rooms-body">
-      <p class="small">I replay preferiti (★) restano finché non li cancelli. Gli altri spariscono dopo 3 giorni. Con «Condividi» copi il link da mandare agli amici.</p>
-      <div id="replayList" class="room-list"></div>
+    <header class="subhead"><a href="#/duel" class="back" aria-label="Indietro">‹</a><h2>Replay</h2><div class="hinfo re-n" id="replayN"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M9.500 12.500A17 17 0 1 0 22 5" fill="none" stroke="currentColor" stroke-width="3.600"/><path d="M1.500 5.500L14 3.500L13 16Z M17 14.500L31.500 22L17 29.500Z" fill="currentColor"/></svg><b></b></div></header>
+    <div class="re-corpo">
+      <div class="re-elenco" id="replayList"></div><div class="re-barra" id="replayBarra"><i></i></div>
+      <div class="re-lato" id="replayLato"></div>
     </div>
   </section>
 

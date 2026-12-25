@@ -321,35 +321,3 @@ $('#bDelete').onclick = async () => {
   catch (e) { toast(e.message); }
 };
 $('#bBack').onclick = e => { if (B && B.dirty && !window.confirm('Ci sono modifiche non salvate. Uscire lo stesso?')) e.preventDefault(); };
-
-// ---------------- replay ----------------
-const fmtDate = t => new Date(t).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-export async function showReplays() {
-  const box = $('#replayList'); box.innerHTML = '<p class="small">Carico…</p>';
-  try {
-    const { replays } = await api('/api/replays');
-    box.innerHTML = '';
-    if (!replays.length) box.innerHTML = '<p class="small">Nessun replay. I tuoi duelli finiti si salvano qui da soli.</p>';
-    for (const r of replays) {
-      const [a, b] = r.players;
-      const win = r.players[r.winner] ? r.players[r.winner].name : '?';
-      const left = r.expires ? Math.max(0, Math.ceil((r.expires - Date.now()) / 3600000)) : null;
-      const d = el('div', 'room replay-row');
-      d.innerHTML = `<div><b>${esc(a.name)}</b> <span class="small">(${esc(a.deck || '')})</span> vs <b>${esc(b.name)}</b> <span class="small">(${esc(b.deck || '')})</span>
-        <div class="small">${fmtDate(r.created)} · ${r.bet ? 'Birre Match da ' + r.bet + ' 🍺' : r.format === 'bo3' ? 'Match al meglio dei 3, duello ' + r.duelNo : 'Al meglio di 1'} · vince ${esc(win)} · ${r.turns} turni${r.own ? '' : ' · condiviso con te'}${left !== null ? ' · scade tra ' + (left > 24 ? Math.round(left / 24) + ' giorni' : left + ' ore') : ''}</div></div>`;
-      const btns = el('div', 'rbtns');
-      const pl = el('button', 'btn gold', '▶ Guarda'); pl.onclick = () => { location.hash = '#/replay/' + r.id; };
-      const fv = el('button', 'btn' + (r.fav ? ' on' : ''), r.fav ? '★' : '☆'); fv.title = r.fav ? 'Togli dai preferiti' : 'Tieni per sempre (preferito)';
-      fv.onclick = async () => { try { await api('/api/replays/' + r.id + '/fav', { fav: !r.fav }); showReplays(); } catch (e) { toast(e.message); } };
-      const sh = el('button', 'btn', 'Condividi'); sh.onclick = () => shareReplay(r.id);
-      const del = el('button', 'btn ghost', '🗑'); del.title = 'Cancella';
-      del.onclick = async () => { if (!window.confirm('Cancellare questo replay dalla tua lista?')) return; try { await api('/api/replays/' + r.id, null, 'DELETE'); showReplays(); } catch (e) { toast(e.message); } };
-      btns.append(pl, fv, sh, del); d.append(btns); box.append(d);
-    }
-  } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
-}
-export async function shareReplay(id) {
-  const link = location.origin + '/#/replay/' + id;
-  try { if (navigator.share) { await navigator.share({ title: 'Replay Duelli Teletubbylandia', url: link }); return; } } catch {}
-  try { await navigator.clipboard.writeText(link); toast('Link copiato: ' + link); } catch { window.prompt('Copia il link del replay:', link); }
-}
