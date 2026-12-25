@@ -1,0 +1,41 @@
+/* Passaggi tra menu e campo, inizio e fine del duello. --k = un pixel "a 1080" sullo schermo di adesso (lo calcola portale.js) */
+#ingresso { position: fixed; inset: 0; z-index: 400; overflow: hidden; }
+#ingresso.hidden { display: none; }
+#ingresso canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.car { position: absolute; inset: 0; pointer-events: none; }
+/* CONNECTING con la carta che gira, in basso a destra */
+.con { position: absolute; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 59 * var(--k)); height: calc(42 * var(--k)); padding: 0 calc(max(31 * var(--k), env(safe-area-inset-right, 0px))) 0 calc(74 * var(--k)); display: flex; align-items: center; gap: calc(12 * var(--k)); background: linear-gradient(90deg, #0000, #00000073 30%); animation: conSu .12s .03s backwards; }
+.con span { font: 700 calc(41 * var(--k))/1 'TT Punti', sans-serif; letter-spacing: calc(-.6 * var(--k)); color: #fff; }
+.con svg { width: calc(34 * var(--k)); height: calc(44 * var(--k)); fill: #fff; rotate: -26deg; animation: conGira 1.5s linear infinite; overflow: visible; } .con svg g { fill: #0d0a14; stroke: #fff; stroke-width: 2; } .con svg g path { fill: none; stroke-width: 2.2; stroke-linecap: round; }
+@keyframes conGira { from { transform: rotateY(0); } to { transform: rotateY(360deg); } } @keyframes conSu { from { opacity: 0; } }
+/* rotella: triangolo doppio, poi il cerchio con le tacche */
+.giro { position: absolute; left: 50%; top: 50%; width: calc(200 * var(--k)); height: calc(200 * var(--k)); margin: calc(-112 * var(--k)) 0 0 calc(-100 * var(--k)); fill: none; stroke: #fff; animation: giroVia .02s .62s forwards; overflow: visible; }
+.giro .pi { fill: #fff; stroke: none; }
+.giro .tr { animation: giroTr .30s cubic-bezier(.2, .6, .3, 1) backwards; } .giro .ce { transform-origin: 0 0; animation: giroCe .5s .10s linear backwards; } .giro .ce path { transform-origin: 0 0; }
+@keyframes giroTr { from { opacity: 0; transform: scale(.42); } 40% { opacity: .42; transform: scale(.74); } 72% { opacity: 1; transform: scale(.92); } }
+@keyframes giroCe { 0% { opacity: 0; transform: translateY(-12px) scale(.72) rotate(-70deg); } 25% { opacity: .75; transform: translateY(-12px) scale(.82) rotate(-34deg); } 45% { opacity: .3; transform: translateY(-12px) scale(.90) rotate(-14deg); } 65% { opacity: 1; transform: translateY(-12px) scale(.98) rotate(-5deg); } 100% { transform: translateY(-12px); } }
+@keyframes giroVia { to { opacity: 0; } }
+/* il menu si allontana di lato e si spegne */
+.screen.esce { animation: menuEsce .24s .60s cubic-bezier(.5, 0, .9, .6) both; pointer-events: none; }
+@keyframes menuEsce { to { opacity: 0; transform: perspective(1400px) translate3d(-7%, -2%, 60px) rotateY(-7deg) rotateZ(-.8deg); } }
+
+/* ---------------- inizio del duello sul campo (apertura.js) ---------------- */
+#game .pl, #game #mid, #game #backLobby, #game #sndBtn, #game #logBtn, #game #bottombar, #game #replayBar, #game #undoBtn, #game .maz .cnt, #game #phaseDisc .tx > span { transition: opacity .14s linear; }
+#game:is(.apre, .quasi) :is(.pl, #mid, #backLobby, #sndBtn, #logBtn, #bottombar, #replayBar, #undoBtn, .maz .cnt, .hand .card::after, #phaseDisc .tx > span) { opacity: 0; pointer-events: none; }
+#game.apre :is(.mazzo, .hand .card) { visibility: hidden; }
+#game.quasi.conta #phaseDisc .t { opacity: .85; }
+.mazzo i.fl { inset: 0; background: linear-gradient(200deg, #fff 30%, #f6ecff 70%, #fff); border-radius: calc(4 * var(--q)); transform: translateZ(calc(var(--z) + 1px)); box-shadow: 0 0 calc(26 * var(--q)) calc(9 * var(--q)) #ffffffa0; }
+/* avviso di chi comincia: entra da destra, bordo sottile con gli angoli pieni, moneta nel cerchio */
+.avviso { position: absolute; z-index: 12; right: 0; box-sizing: border-box; min-width: calc(886 * var(--qa, var(--q))); top: calc(var(--cy) - 423 * var(--q)); height: calc(106 * var(--qa, var(--q))); padding: 0 calc(max(300 * var(--qa, var(--q)), var(--sr, 0px) + 30px)) 0 calc(24 * var(--qa, var(--q))); display: flex; align-items: center; gap: calc(12 * var(--qa, var(--q))); color: #f2f3f7; white-space: nowrap; pointer-events: none;
+  background: linear-gradient(135deg, #b9bcc6 calc(7 * var(--qa, var(--q))), #0000 0) left top / 50% 50% no-repeat, linear-gradient(45deg, #b9bcc6 calc(7 * var(--qa, var(--q))), #0000 0) left bottom / 50% 50% no-repeat, #0a0a0f9c; border: max(1px, calc(1.6 * var(--qa, var(--q)))) solid #ffffff4d; border-right: 0; }
+.avviso span { font: 500 calc(27 * var(--qa, var(--q)))/1 'TT Testo', sans-serif; text-shadow: 0 1px 3px #000; } .avviso b { font-weight: 700; }
+.avviso .mon { flex: none; width: calc(90 * var(--qa, var(--q))); height: calc(90 * var(--qa, var(--q))); border-radius: 50%; padding: calc(7 * var(--qa, var(--q))); background: conic-gradient(from 200deg, #6d7180, #f4f5fa 70deg, #9195a4 150deg, #e6e8f0 220deg, #7a7e8d 300deg, #6d7180); box-shadow: 0 0 calc(8 * var(--qa, var(--q))) #000a; }
+.avviso .mon u { display: flex; width: 100%; height: 100%; border-radius: 50%; align-items: center; justify-content: center; text-decoration: none; background: radial-gradient(circle at 40% 30%, #3a3f55, #14161f 70%); font: 700 calc(24 * var(--qa, var(--q)))/1 'TT Punti', sans-serif; color: #8f97b0; }
+#game.vert .avviso { --qa: calc(1.9 * var(--q)); min-width: 62%; top: calc(var(--cy) - 330 * var(--q)); padding-right: 26px; }
+/* DUEL: lettere bianche con i bordi rosso e celeste, il contorno che si stacca, il campo che si tinge */
+.duello { left: 0; top: 4px; width: 0; height: 0; z-index: 6; } #game.vert .duello { scale: .7; }
+.duello div { position: absolute; left: 0; top: 0; width: 0; height: 0; } .duello .pieni { z-index: 1; }
+.duello svg { position: absolute; left: -300px; top: -240px; width: 600px; height: 480px; overflow: visible; fill: none; }
+.duello .b { fill: #fbf9f8e3; } .duello .r { stroke: #ff3f73a6; stroke-width: 6; translate: -3px 0; } .duello .z { stroke: #3dffe6a6; stroke-width: 6; translate: 3.5px 1px; } .duello .g1 { stroke: #d2fff40f; stroke-width: 40; stroke-linejoin: round; } .duello .g2 { stroke: #d2fff41f; stroke-width: 18; stroke-linejoin: round; } .duello .f { stroke: #f4fffd; stroke-width: 3.4; fill: #ffffff0d; }
+#palco > .velo-duel { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: repeating-linear-gradient(0deg, #00000024 0 1px, #0000 1px 4px), radial-gradient(42% 44% at 32% 40%, #5768d970, #0000), radial-gradient(40% 52% at 76% 44%, #8a35c882, #0000), radial-gradient(30% 34% at 24% 72%, #2fc75a66, #0000), #565a6a7a; }
+.velo-duel s { position: absolute; background: linear-gradient(90deg, #fff, #ffffffb0 30%, #fff 60%, #ffffff90); }

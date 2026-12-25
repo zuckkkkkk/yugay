@@ -13,6 +13,8 @@ import { renderCampo, clearCampo } from './campo3d.js';
 import { avvia, layout, posto, piazza, project, cam } from './campo.js';
 import * as M from './moti.js';
 import * as X from './vfx.js';
+import * as PT from './portale.js';
+import * as A from './apertura.js';
 import { XP_BEER } from './shared/level.mjs';
 import { W, loadWallet, syncWallet, claimLessons, lessonsDone, markDone, resetWallet, applyRar } from './rarity.js';
 import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, AFK_MINUTES, rarByUid } from './shared/rarity.mjs';
@@ -59,6 +61,7 @@ function route() {
   if (!S.token) { show('login'); return; }
   const h = location.hash || '#/';
   let m;
+  entrata = null; if (!uscendo) { PT.ferma(); A.ferma(); }
   if ((m = h.match(/^#\/tutorial\/([\w-]+)/))) { closeWs(); RP = null; stopReplay(); startTut(m[1]); return; }
   if (TUT) endTut();
   if ((m = h.match(/^#\/r\/([A-Z]{4})/i))) {
@@ -67,7 +70,7 @@ function route() {
     return;
   }
   closeWs();
-  if ((m = h.match(/^#\/replay\/(\w+)/))) { show('game'); openReplay(m[1]); return; }
+  if ((m = h.match(/^#\/replay\/(\w+)/))) { openReplay(m[1]); return; }
   RP = null; stopReplay();
   if (h.startsWith('#/duel')) { backTo = '#/duel'; show('duelmenu'); checkBets(); }
   else if ((m = h.match(/^#\/stanze\/(single|bo3|birre)/))) { backTo = h; show('rooms'); showRooms(m[1]); }
@@ -119,13 +122,16 @@ $('#promptPeek').onclick = () => { peek = false; renderPrompt(); };
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') $('#sheet').classList.add('hidden'); };
 // uscita dalla partita: a duello finito la stanza si chiude quando escono tutti
 function leaveGame() {
-  if (TUT) { location.hash = '#/tutorial'; return; }
-  if (RP) { location.hash = '#/replay'; return; }
+  if (TUT) { esciDa(() => { location.hash = '#/tutorial'; }); return; }
+  if (RP) { esciDa(() => { location.hash = '#/replay'; }); return; }
   const st = last && last.status;
   if (st === 'playing' || st === 'between') { if (!window.confirm('Torni al menu? La partita resta aperta e puoi rientrare quando vuoi.')) return; }
   else if (st) sendMsg({ t: 'leave' });
-  goBack();
+  esciDa(goBack);
 }
+// dal campo al menu: il cerchio si chiude, si cambia schermata mentre è coperto, il cerchio si riapre
+let uscendo = false;
+function esciDa(fn) { if (uscendo) return; uscendo = true; PT.esci(fn).then(() => { uscendo = false; }); }
 
 // ---------------- stato partita ----------------
 async function onState(m) {
@@ -152,8 +158,27 @@ async function onState(m) {
   const fr = m.frames && m.frames[m.solo ? (V ? V.me : k) : 0];
   const fin = m.views[k];
   peek = false;
+  const viste = [...(fr || []).map(v => ({ v, frame: true })), { v: fin }];
+  if (entrata) { viewQ.push(...viste); return; }
+  if (!TUT && fin.turn === 0 && !fin.ended && (!V || V.ended || V.turn > 0)) { inizioDuello(fin); return; }
   if (!V) { stopFrames(); V = fin; render(); return; }
-  enqueueViews([...(fr || []).map(v => ({ v, frame: true })), { v: fin }]);
+  enqueueViews(viste);
+}
+// un duello che comincia: portale di luce, tavolo vuoto, lancio della moneta; poi riprende la coda delle viste
+let entrata = null; // passaggio al campo in corso
+async function inizioDuello(v) {
+  const io = entrata = {}; stopFrames(); const gen = pumpGen; SC.clearSkip(); pumping = true; document.body.classList.add('pumping');
+  await PT.entra({ pronto: immagini([v]), cambia: () => { resetFx(); A.prepara(); coinShown = true; V = v; render(); }, apri: A.zoom });
+  if (entrata !== io) return; entrata = null; M.setPasso(1); SC.clearSkip(); await sleep(A.ZOOM - 480);
+  if (gen !== pumpGen) return; if (moneta()) await sleep(2300);
+  if (gen !== pumpGen) return; pumping = false; document.body.classList.remove('pumping'); if (viewQ.length) pump(); else renderPrompt();
+}
+// immagini e caratteri che servono appena si apre il campo (al massimo si aspettano 5 secondi)
+const carica = src => new Promise(ok => { const i = new Image(); i.onload = i.onerror = () => ok(); i.src = src; });
+async function immagini(L) {
+  const C = new Set(); for (const v of L) for (const p of v.players) for (const c of Array.isArray(p.hand) ? p.hand : []) if (c && c.code) C.add(c.code);
+  const ar = $('#sfondo .ar'), U = [...C].slice(0, 16).map(c => cardImg(c)); U.push('ui/retro-carta.webp'); if (ar) U.push(ar.style.backgroundImage.replace(/^url\(["']?|["']?\)$/g, ''));
+  const f = ['TT Titoli', 'TT Punti', 'TT Numeri', 'TT Testo'].map(x => document.fonts.load(`700 20px '${x}'`)); await Promise.race([Promise.allSettled([...U.map(carica), ...f]), new Promise(ok => setTimeout(ok, 5000))]);
 }
 // coda delle viste: ogni aggiornamento passa dalle scene "prima" (evocazioni, catena che si risolve),
 // poi si disegna il campo e partono le animazioni "dopo"; il prossimo aggiornamento aspetta che finiscano.
@@ -235,7 +260,7 @@ async function preFx(nv) {
   if (V.attack && !nv.attack && !lines.some(l => /attacco si interrompe/.test(l))) await attacca(V.attack, nv);
 }
 let giaVia = new Set(); // materiali già usciti di scena nella scena di evocazione
-let scene = new Map(), foto0 = null, lastHold = 0, coinAt = 0; // scene: uid -> tipo di scena appena vista, la carta arriva dal centro dello schermo
+let scene = new Map(), foto0 = null, lastHold = 0; // scene: uid -> tipo di scena appena vista, la carta arriva dal centro dello schermo
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.fx.scene, #evoca')) SC.skipAll(); }, true);
 
 function cardEl(c, opts = {}) {
@@ -809,7 +834,7 @@ function showDetail(c, force) {
 let prevLogCount = null, prevPromptKey = '', endPlayed = false;
 let quietSync = false;
 let fxRoom = null, prevLP = null, prevChain = 0, prevPhaseKey = '', prevAtk = '', coinShown = false;
-function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; atkPend = atkSnd = ''; dashed = null; resolving = false; scene = new Map(); foto0 = null; M.ferma(); AT.fermaLP(); AT.mira(null); AT.finalBlow(false); }
+function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; A.ferma(); atkPend = atkSnd = ''; dashed = null; resolving = false; scene = new Map(); foto0 = null; M.ferma(); AT.fermaLP(); AT.mira(null); AT.finalBlow(false); }
 function fxEl(cls, html, x, y) { const e = el('div', 'fx ' + cls, html); if (x !== undefined) { e.style.left = x + 'px'; e.style.top = y + 'px'; } $('#fx').append(e); setTimeout(() => e.remove(), 2200); return e; }
 // suoni presi dal video di Master Duel: per ogni riga nuova del registro, il primo suono che corrisponde
 const ATTR_KEY = { LUCE: 'luce', 'OSCURITÀ': 'oscurita', ACQUA: 'acqua', FUOCO: 'fuoco', TERRA: 'terra', VENTO: 'vento' };
@@ -890,8 +915,9 @@ function runFx() {
   if (V.turn > 0 && V.turn + ':' + V.phase !== prevPhaseKey) { if (fasi[fasi.length - 1] !== V.phase) fasi.push(V.phase); if (nuovoT || prevPhaseKey.split(':')[0] !== String(V.turn)) fasi = ['draw', 'standby', ...fasi.filter(f => f !== 'draw' && f !== 'standby')]; } else fasi = [];
   const tFasi = nuovoT ? 1500 : 0, tPesca = nuovoT ? tFasi + 960 : 0;
   // carte: arrivi, spostamenti, uscite (moti.js)
-  let mv = { fine: 0, arrivi: new Map(), tempi: {} }; const lampo = RP && RP.speed > 2;
-  if (!first && foto0 && !lampo) {
+  const lampo = RP && RP.speed > 2, inizio = !first && V.turn === 1 && prevPhaseKey.startsWith('0:');
+  let mv = { fine: 0, arrivi: new Map(), tempi: {} }; if (inizio) lines.length = 0; // la mano di partenza ha la sua scena (apertura.js)
+  if (!first && foto0 && !lampo && !inizio) {
     // cosa dice il registro di questo aggiornamento
     const names = re => { const out = new Set(); for (const l of lines) if (re.test(l)) for (const m of l.matchAll(/«([^»]+)»/g)) out.add(m[1]); return out; };
     battle = lines.some(l => l.startsWith('Calcolo danni'));
@@ -917,7 +943,8 @@ function runFx() {
   if (pk !== prevPhaseKey && V.turn > 0 && !first) {
     const nuovo = prevPhaseKey.split(':')[0] !== String(V.turn), opp = V.tp !== V.me; let t = tFasi;
     if (nuovo && V.turn > 1) { play('nextturn'); SC.turnChange(opp); }
-    else if (nuovo) { const pre = START_HIT - .3, dl = Math.max(pre * 1000, coinAt + 2300 - Date.now()); play('duelstart', dl / 1000 - pre); setTimeout(() => MD.bigText('DUEL', 'duel', 1100), dl); t = Math.max(t, dl + 1000); }
+    else if (nuovo && lampo) A.ferma();
+    else if (nuovo) t = A.campo(V, { nome: V.players[V.tp].name, suono: ms => play('duelstart', Math.max(0, ms / 1000 / M.passo() - START_HIT)) });
     for (const f of fasi) { play(f === 'battle' ? 'battlephase' : 'phase', t / 1000 / M.passo()); M.dopo(t, () => SC.phaseBanner(f, opp)); t += 960; }
     hold = Math.max(hold, t);
   }
@@ -934,12 +961,12 @@ function runFx() {
   if (!ak && atkPend) { if (prevAtk) play(atkPend, 0, Math.max(0, (HIT[atkPend] || .45) - .1)); atkPend = ''; } // scena saltata
   AT.mira(V, ak !== prevAtk); prevAtk = ak;
   lastHold = hold; AT.finalBlow(fatale);
-  // lancio della moneta
-  if (V.coin && !coinShown && V.turn === 0) {
-    coinShown = true; coinAt = Date.now(); play('coinflip', 0, COIN_FROM);
-    const w = V.players[V.coin.winner].name;
-    fxEl('coin', `<div class="disc"><span>TT!</span></div><div class="res">${esc(V.coin.face.toUpperCase())}! Vince ${esc(w)}</div>`);
-  } else if (V.turn > 0) coinShown = true;
+  if (V.turn > 0 || RP) coinShown = true; if (!coinShown) moneta();
+}
+// lancio della moneta: chi vince sceglie chi comincia
+function moneta() {
+  coinShown = true; if (!V || !V.coin || V.turn > 0) return false; play('coinflip', 0, COIN_FROM);
+  fxEl('coin', `<div class="disc"><span>TT!</span></div><div class="res">${esc(V.coin.face.toUpperCase())}! Vince ${esc(V.players[V.coin.winner].name)}</div>`); return true;
 }
 // l'attacco in corso può chiudere il duello?
 function letale(v, at) {
@@ -965,20 +992,18 @@ async function attacca(at, nv) {
 
 // ---------------- visore dei replay ----------------
 async function openReplay(id) {
-  stopReplay(); stopFrames();
-  $('#replayBar').classList.remove('hidden'); document.body.classList.add('replay');
-  $('#waitRoom').classList.add('hidden'); $('#prompt').classList.add('hidden');
-  setStatus('Carico il replay…');
-  let rec;
-  try { rec = (await api('/api/replays/' + id)).replay; }
-  catch (e) { toast(e.message); location.hash = '#/replay'; return; }
-  const mine = rec.players.findIndex(p => S.me && p.id === S.me.id);
-  RP = { rec, seat: mine >= 0 ? mine : 0, seq: [], i: 0, playing: false, speed: 1, t: null };
-  fxRoom = 'rp:' + id; resetFx();
-  buildSeq();
-  last = { t: 'state', solo: false, format: rec.format, score: rec.score || [0, 0], status: 'replay', players: rec.players.map(p => p.name), ready: [], n: 0 };
-  showStep(0, true);
-  rpPlay(true);
+  stopReplay(); stopFrames(); RP = null; const io = entrata = {}, da = document.querySelector('.screen:not(.hidden):not(#game)'); let coperto; const coperta = new Promise(ok => { coperto = ok; });
+  const pronto = (async () => {
+    const rec = (await api('/api/replays/' + id)).replay; await coperta; if (entrata !== io) return;
+    const mine = rec.players.findIndex(p => S.me && p.id === S.me.id);
+    RP = { rec, seat: mine >= 0 ? mine : 0, seq: [], i: 0, playing: false, speed: 1, t: null };
+    fxRoom = 'rp:' + id; resetFx(); buildSeq();
+    last = { t: 'state', solo: false, format: rec.format, score: rec.score || [0, 0], status: 'replay', players: rec.players.map(p => p.name), ids: rec.players.map(p => p.id), ready: [], n: 0 };
+    A.prepara(); mostra(0); await immagini(RP.seq.slice(0, 3).map(x => x.v));
+  })();
+  pronto.catch(e => { if (entrata !== io) return; toast(e.message); PT.ferma(); location.hash = '#/replay'; });
+  await PT.entra({ menu: da, pronto, apri: A.zoom, cambia: () => { show('game'); $('#replayBar').classList.remove('hidden'); document.body.classList.add('replay'); $('#waitRoom').classList.add('hidden'); $('#prompt').classList.add('hidden'); setStatus(''); coperto(); } });
+  if (entrata !== io || !RP) return; entrata = null; SC.clearSkip(); rpPlay(true, A.ZOOM - 480);
 }
 function buildSeq() {
   const r = RP.rec, seat = RP.seat, seq = [];
@@ -990,12 +1015,11 @@ function buildSeq() {
   });
   RP.seq = seq;
 }
-function showStep(i, jump) {
-  if (!RP) return;
+function showStep(i, jump) { if (!RP) return; if (jump) { entrata = null; PT.ferma(); stopFrames(); resetFx(); } mostra(i); }
+function mostra(i) {
   RP.i = Math.max(0, Math.min(RP.seq.length - 1, i));
   for (const x of RP.seq.slice(RP.i, RP.i + 4)) warmOver(x.v);
   stopFrames();
-  if (jump) resetFx();
   V = RP.seq[RP.i].v;
   render();
   updRpPos();
@@ -1016,7 +1040,7 @@ function updRpPos() {
   const tot = RP.seq.filter(x => !x.frame).length - 1;
   $('#rpPos').textContent = 'Turno ' + V.turn + ' · ' + Math.max(0, n) + '/' + tot;
 }
-function rpPlay(on) {
+function rpPlay(on, dopo = 900) {
   RP.playing = on; $('#rpPlay').textContent = on ? '❚❚' : '▶';
   clearTimeout(RP.t);
   if (!on) return;
@@ -1029,7 +1053,7 @@ function rpPlay(on) {
     const nx = RP.seq[RP.i + 1];
     RP.t = setTimeout(tick, (nx && nx.frame ? 0 : 260) / RP.speed);
   };
-  RP.t = setTimeout(tick, 900 / RP.speed);
+  RP.t = setTimeout(tick, dopo / RP.speed);
 }
 function stopReplay() { if (RP) clearTimeout(RP.t); $('#replayBar').classList.add('hidden'); document.body.classList.remove('replay'); }
 const prevAction = i => { i--; while (i > 0 && RP.seq[i].frame) i--; return Math.max(0, i); };
