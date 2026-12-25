@@ -1,7 +1,22 @@
-# Duelli Teletubbylandia (v3.0)
+# Duelli Teletubbylandia (v4.0)
 
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
+
+## Novità della v4.0
+
+Il duello rifatto su Master Duel, misurando fotogramma per fotogramma il video di Federico. Grafica e modelli sono ridisegnati da zero: nessun file viene dal gioco Konami.
+
+- **Campo** (`public/campo.js`, immagini da `strumenti/arena/`): piazza delle Due Torri in 3D con i boccali, due versioni (orizzontale e verticale), inquadratura di Master Duel. Cimitero e carte bandite sono buche nel tavolo.
+- **Inizio** (`public/portale.js`, `public/apertura.js`): portale, moneta, mazzi che si accendono, mano a ventaglio, DUEL. **Fine** (`public/finale.js`): carte che esplodono, VICTORY / DEFEAT / FINISHED, pannelli dei giocatori, Rivincita, Replay, Esci.
+- **Carte in movimento** (`public/moti.js`, `public/atterra.js`): si alzano, restano sospese e cadono con la loro ombra. L'atterraggio cambia tra Evocazione Normale, Speciale, Link, Synchro, Fusione e Xyz.
+- **Scene dell'Extra Deck** (`public/evoca.js`): una per Link, Synchro, Fusione e Xyz.
+- **Catena** (`public/scene.js`): numero dell'anello, CHAIN, RESOLVE.
+- **Attacchi** (`public/attacco.js`): scatto, colpo, danni, DIRECT ATTACK, Final Blow e colpo letale. Con pochi LP il campo si crepa.
+- **Compagni sul campo** (`public/mate.js`): Nibiru il gatto dal tuo lato, un piccione delle Due Torri da quello dell'avversario. Reagiscono se li tocchi, se vinci e se perdi.
+- **Menu Replay** (`public/replays.js`): elenco, dettagli, etichette e carte in vista. Il lucchetto sostituisce la ★: un replay col lucchetto non scade. Ogni replay è **privato** finché non lo rendi pubblico; quelli pubblici si vedono nel tuo profilo. Si possono pubblicare solo i duelli giocati da te.
+- **Birra del giorno** (`public/premio.js`): 1 birra e 10 EXP al primo accesso di ogni giorno. Il giorno cambia a mezzanotte italiana, una volta per account.
+- **Scelte durante un'animazione**: se premi un pulsante mentre l'ultima carta sta ancora atterrando, la scelta non va più persa.
 
 ## Novità della v3.0
 
@@ -128,6 +143,8 @@ Serve una volta sola, dal PC:
 
 Per aggiornare l'app dopo una modifica: `npm run deploy`.
 
+Aggiornare dalla v3.0 alla v4.0: estrai lo zip sopra la cartella (Sostituisci tutto), poi `npm run deploy`. Account, mazzi, birre e replay restano. `public/fx.js` e `public/mdfx.js` non servono più: puoi cancellarli.
+
 Aggiornare dalla v1.x alla v2: estrai lo zip sopra la cartella (Sostituisci tutto), poi `npm run deploy`. La vecchia cartella `shared/` (nella cartella principale, non quella dentro `public`) non serve più: puoi cancellarli. Le stanze aperte con la versione vecchia vanno ricreate.
 
 ## Account
@@ -150,6 +167,7 @@ Le password non sono salvate in chiaro: utenti.json contiene solo un'impronta ci
 ## Suoni
 - Dalla v1.5 i suoni sono ritagliati dal video dei suoni di Master Duel che ha dato Federico (50 file mp3 in `public/suoni/`). Il pulsante 🔊 in alto li spegne/accende.
 - Abbinamenti principali: lancio moneta e inizio duello, pescata, evocazione normale / in difesa / posizionare, evocazione tramite tributo (più grossa se il mostro è di livello 7+), evocazione speciale, Xyz, Fusione, Synchro, Link, posizionare Magie/Trappole, attivare una carta, attivare un effetto, bersaglio, Battle Phase, cambio fase e turno, attacco diverso per Attributo (e più potente con 2500+ ATK), attacco diretto, danni, distruzione in battaglia / con un effetto / 3+ carte insieme, carte bandite o spostate, cercare una carta, scartare, mandare al Cimitero, rimescolare, ATK su o giù, vittoria e sconfitta.
+- Dalla v4.0 i suoni nuovi del duello (numero dell'anello, CHAIN, RESOLVE, carta che parte dalla mano, mirino, Cimitero, esplosioni) non sono file: li crea `public/sound.js` (oggetto `SYN`).
 - Apertura buste (`pack*.mp3`): ritagliati dal video fornito da Federico; ogni suono è la media di tutte le volte che compare nel video, così la musica sotto sparisce. `packmusic.mp3` è il sottofondo che si ripete.
 - I tempi dentro ai file (inizio della scena e atterraggio delle evocazioni Extra, colpo degli attacchi, moneta, DUEL) sono in `public/app.js`: `EXTRA_SND`, `HIT`, `COIN_FROM`, `START_HIT`. Se cambi uno di quei file, rimisurali.
 - Per cambiare un suono: sostituisci il file con lo stesso nome in `public/suoni/` (i nomi sono in `public/soundnames.js`), poi `node strumenti/suoni.mjs` e `npm run deploy`.
