@@ -47,6 +47,7 @@ function stampa(m, che, t, a) {
 function disegna(m, ora) {
   const im = foglio(m.tipo, 'riposo'); if (!im.naturalWidth) return; const s = im.naturalWidth / COL; if (m.cv.width !== s) m.cv.width = m.cv.height = s;
   let t = (ora - m.t0) / 1000 * FPS; if (m.che === 'mossa' && t >= N.mossa) { m.volte = (m.volte || 1) - 1; if (m.volte > 0) m.t0 = ora; else { m.che = 'riposo'; m.t0 = ora; m.da = null; } t = 0; }
+  const id = m.scatti && !m.da ? m.che + Math.floor(t) + s : ''; if (id && id === m.id) return; m.id = id; // a scatti: si ridisegna solo quando cambia fotogramma
   // "lighter" somma i due fotogrammi pesati: è una dissolvenza esatta anche dove il disegno è trasparente
   const c = m.cx; c.clearRect(0, 0, s, s); c.globalCompositeOperation = 'lighter';
   const k = m.da ? Math.min(1, (ora - m.t0) / 180) : 1; if (leggera() && m.che === 'riposo') t = 0;

@@ -119,7 +119,7 @@
 /* ---------- targhette, pulsanti ---------- */
 #topbar { position: static; padding: 0; border: 0; background: none; display: block; }
 #phases { display: none !important; }
-#game .pl { position: absolute; z-index: 20; display: block !important; min-width: 0; width: calc(382 * var(--qh)); height: calc(112 * var(--qh)); padding: 0; border: 0; background: none; box-shadow: none; }
+#game .pl { pointer-events: none; position: absolute; z-index: 20; display: block !important; min-width: 0; width: calc(382 * var(--qh)); height: calc(112 * var(--qh)); padding: 0; border: 0; background: none; box-shadow: none; }
 #game .pl::before { content: ""; position: absolute; top: calc(3 * var(--qh)); height: calc(108 * var(--qh)); left: calc(64 * var(--qh)); right: 0; background: linear-gradient(180deg, var(--rg) 0 calc(4 * var(--qh)), #04060cf0 calc(4 * var(--qh)) calc(36 * var(--qh)), transparent calc(36 * var(--qh))), repeating-linear-gradient(180deg, #0000 0 calc(3 * var(--qh)), #ffffff0a calc(3 * var(--qh)) calc(4 * var(--qh))), linear-gradient(180deg, #0a0d16c7 32%, #0a0d1699 70%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 72%, transparent); mask-image: linear-gradient(90deg, #000 72%, transparent); }
 #game .pl.me { --rg: #2f86f0; left: calc(var(--sl) + 18 * var(--qh)); bottom: calc(max(var(--sb) - 6px, 0px) + 14 * var(--qh)); }
 #game .pl.opp { --rg: #f0243c; right: calc(var(--sr) + 18 * var(--qh)); top: calc(var(--st) + 12 * var(--qh)); }
