@@ -130,3 +130,22 @@ body.leggera .pulv { display: none; } @media (prefers-reduced-motion: reduce) { 
   .dm-body { padding-top: 8px; padding-bottom: 8px; } .dm-left { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: min-content; align-content: start; gap: 7px 9px; } .dm-left h4 { margin: 0; font-size: 13px; } .dm-left h4:nth-of-type(2) { grid-area: 1 / 2; } .dm-left .tile.single { grid-area: 2 / 2; } .dm-left > .tile-row, .dm-left > .tile.birre { grid-column: 1 / -1; }
   .tile, .tile.single { min-height: 78px; } .tile.ranked { min-height: 90px; } .tile .t-top { padding: 5px 11px; font-size: .95em; } .tile .t-bot { padding: 4px 11px; font-size: .76em; } .tile .emblem, .tile.ranked .emblem { font-size: 26px; }
 }
+
+/* ---------- premio di accesso (premio.js): fascia blu, boccale che si riempie, raggi d'oro ---------- */
+.premio { position: fixed; inset: 0; z-index: 380; display: grid; place-items: center; background: #02030ac8; color: #fff; font-family: 'TT Testo', system-ui, sans-serif; text-align: center; cursor: pointer; animation: lvIn .25s ease-out; }
+.premio.via { opacity: 0; pointer-events: none; transition: opacity .24s; }
+.pr-f { position: relative; width: 100%; padding: 22px 20px 24px; overflow: hidden; background: linear-gradient(90deg, #0000, #061223f2 18%, #0a1e38fa 50%, #061223f2 82%, #0000); animation: prApre .3s cubic-bezier(.2, .8, .3, 1) both; }
+.pr-f::before, .pr-f::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, #0000, #2f9dff 25%, #d4f3ff 50%, #2f9dff 75%, #0000); } .pr-f::before { top: 0; } .pr-f::after { bottom: 0; }
+.pr-t { font: italic 700 clamp(30px, 6.4vmin, 58px)/1.05 'TT Titoli', 'TT Testo', sans-serif; text-shadow: 0 0 20px #2f9dff, 0 2px 0 #04101f; }
+.pr-b { position: relative; height: clamp(150px, 34vh, 280px); aspect-ratio: 230 / 260; margin: 14px auto 8px; }
+.pr-b svg { position: relative; height: 100%; display: block; filter: drop-shadow(0 10px 16px #000a); animation: prSu .45s .1s cubic-bezier(.2, 1.5, .4, 1) both; }
+.pr-b .raggi { position: absolute; left: 44%; top: 52%; height: 250%; aspect-ratio: 1; translate: -50% -50%; background: radial-gradient(closest-side, #ffd97a88, #ffb52e30 42%, #0000 70%), repeating-conic-gradient(#ffd46a5e 0 5deg, #0000 9deg 20deg); -webkit-mask: radial-gradient(closest-side, #000 20%, #0000 82%); mask: radial-gradient(closest-side, #000 20%, #0000 82%); animation: prGira 26s linear infinite; }
+.pr-n { position: absolute; left: 92%; bottom: 6%; font: 700 clamp(44px, 10vmin, 92px)/1 'TT Punti', 'TT Titoli', sans-serif; color: #ffe27a; text-shadow: 0 0 18px #ffab1e, 0 3px 0 #7a4b00; animation: lvPop .4s 1s cubic-bezier(.2, 1.6, .4, 1) both; }
+.pr-f p { position: relative; margin: 0 0 14px; font-size: clamp(15px, 2.6vmin, 22px); line-height: 1.45; } .pr-f p small { color: #a9c3dd; font-size: .86em; }
+.premio .mdb { --u: .86px; width: min(260px, 60vw); margin: 0 auto; }
+.pb-birra { transform: translateY(172px); animation: prSale .8s .3s cubic-bezier(.35, .1, .25, 1) forwards; } .pb-schiuma { transform-origin: 98px 78px; transform: scale(0); animation: prSchiuma .5s .88s cubic-bezier(.2, 1.7, .4, 1) forwards; }
+.pb-bolle circle { animation: prBolla 1.7s linear infinite; animation-delay: calc(var(--n) * -.23s); }
+@keyframes prApre { from { clip-path: inset(48% 0); } to { clip-path: inset(0); } } @keyframes prSu { from { transform: translateY(40px) scale(.6); opacity: 0; } } @keyframes prGira { to { rotate: 360deg; } }
+@keyframes prSale { to { transform: none; } } @keyframes prSchiuma { to { transform: none; } } @keyframes prBolla { from { transform: translateY(10px); opacity: 0; } 20% { opacity: .9; } to { transform: translateY(-140px); opacity: .3; } }
+/* telefono in verticale: targhetta del profilo e tasti in alto senza sovrapporsi */
+@media (max-width: 600px) and (orientation: portrait) { .profile { min-width: 0; padding-right: 14px; } #pxp { display: none; } .xp { width: 66px !important; } .home-tools { gap: 6px; } .home-tools .tbtn { max-width: 56px; line-height: 1.12; justify-content: flex-start; } }

@@ -2,7 +2,7 @@
 // kv = { get(k), put(k, v), delete(k) } (asincroni). Su Cloudflare è lo storage del Durable Object "Lobby",
 // in locale un file JSON.
 import { cleanDeck, deckProblems } from '../public/shared/decks.mjs';
-import { RAR, cleanRar, canHave, openPack, grant, ownedOf, MAX_COPIES, FRAG_DUP, FRAG_TICKET, PACK_CARDS, LESSON_BEERS, WIN_BEERS, PACKS, PACK_COST, MAX_OPEN } from '../public/shared/rarity.mjs';
+import { RAR, cleanRar, canHave, openPack, grant, ownedOf, MAX_COPIES, FRAG_DUP, FRAG_TICKET, PACK_CARDS, LESSON_BEERS, WIN_BEERS, DAILY_BEERS, PACKS, PACK_COST, MAX_OPEN } from '../public/shared/rarity.mjs';
 import { CARDS } from '../public/carddata.mjs';
 import { XP_BEER } from '../public/shared/level.mjs';
 import { LESSON_IDS } from '../public/tutorial/ids.mjs';
@@ -38,8 +38,10 @@ const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 export async function getWallet(kv, uid) {
   const w = (await kv.get('wallet:' + uid)) || {};
   if (w.xp === undefined) { w.xp = XP_BEER * await pastBeers(kv, uid, w); if (w.xp) await kv.put('wallet:' + uid, w); }
-  return { beers: w.beers || 0, xp: w.xp, claimed: w.claimed || [], owned: w.owned || {}, frags: w.frags || {}, tickets: w.tickets || {}, pity: w.pity || {} };
+  return { beers: w.beers || 0, xp: w.xp, claimed: w.claimed || [], owned: w.owned || {}, frags: w.frags || {}, tickets: w.tickets || {}, pity: w.pity || {}, day: w.day || '' };
 }
+// il giorno del premio di accesso cambia a mezzanotte in Italia
+export const giorno = (t = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(t);
 
 // birre guadagnate prima che esistesse l'esperienza. Lezioni: elenco sul conto. Vittorie: replay che hanno pagato il premio.
 // Se qualche replay è stato cancellato o è scaduto si guarda quanto è rimasto e quanto è stato speso (tolte le poste vinte e perse),
@@ -93,6 +95,11 @@ export async function handleData(kv, me, method, path, body) {
     const w = await getWallet(kv, me.id), fresh = [...ids].filter(id => !w.claimed.includes(id)), gained = fresh.length * LESSON_BEERS;
     if (gained) { w.claimed.push(...fresh); w.beers += gained; w.xp += gained * XP_BEER; await kv.put('wallet:' + me.id, w); }
     return [200, { ...w, gained }];
+  }
+  // premio di accesso: una volta al giorno per account, da qualsiasi dispositivo
+  if (path === '/api/wallet/daily' && method === 'POST') {
+    const w = await getWallet(kv, me.id), oggi = giorno(); if (w.day >= oggi) return [200, { ...w, gained: 0 }];
+    w.day = oggi; w.beers += DAILY_BEERS; w.xp += DAILY_BEERS * XP_BEER; await kv.put('wallet:' + me.id, w); return [200, { ...w, gained: DAILY_BEERS }];
   }
   if (path === '/api/wallet/buy' && method === 'POST') {
     const code = String(body && body.code || ''), r = String(body && body.rarity || '');

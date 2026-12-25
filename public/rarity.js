@@ -13,6 +13,8 @@ export const resetWallet = () => { setW({}); W.loaded = false; }; // all'uscita:
 export async function loadWallet() { try { return setW(await api('/api/wallet')); } catch { return W; } }
 // ids = lezioni segnate come completate; ogni lezione paga una volta sola
 export async function claimLessons(ids) { const r = await api('/api/wallet/claim', { lessons: ids }); setW(r); return r.gained || 0; }
+// premio di accesso: birre appena ricevute, 0 se oggi è già stato preso
+export async function claimDaily() { const r = await api('/api/wallet/daily', {}); setW(r); return r.gained || 0; }
 export async function buyRarity(code, rarity) { return setW(await api('/api/wallet/buy', { code, rarity })); }
 export async function openPacks(pack, n) { const r = await api('/api/wallet/open', { pack, n }); setW(r); return r.opened; }
 export async function makeTicket(rarity) { return setW(await api('/api/wallet/ticket', { rarity })); }

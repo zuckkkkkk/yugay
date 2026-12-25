@@ -1,4 +1,4 @@
-// Esperienza e livelli: ogni birra guadagnata (tutorial e vittorie) vale XP_BEER punti. Le poste dei Birre Match no:
+// Esperienza e livelli: ogni birra guadagnata (tutorial, vittorie e premio di accesso) vale XP_BEER punti. Le poste dei Birre Match no:
 // sono birre che passano da un giocatore all'altro, e scambiandosele due amici salirebbero all'infinito.
 export const XP_BEER = 10;
 // punti per passare dal livello l al successivo: 50, 75, 100, 125... sempre di più

@@ -28,9 +28,10 @@ export function showHome() {
   const name = S.me ? S.me.name : '';
   $('#pname').textContent = name;
   setAvatar($('#avatar'), name); if (S.me) myProfile().then(p => setAvatar($('#avatar'), name, p.avatar));
-  const pts = () => { const l = levelOf(W.xp); $('#ppts').textContent = W.beers; $('#plv').textContent = l.level; $('#pxpBar').style.width = 100 * l.cur / l.need + '%'; $('#pxp').textContent = l.cur + ' / ' + l.need + ' EXP'; };
-  pts(); syncWallet().then(pts);
+  punti(); syncWallet();
 }
+const punti = () => { const l = levelOf(W.xp); $('#ppts').textContent = W.beers; $('#plv').textContent = l.level; $('#pxpBar').style.width = 100 * l.cur / l.need + '%'; $('#pxp').textContent = l.cur + ' / ' + l.need + ' EXP'; };
+document.addEventListener('wallet', punti);
 
 // nuovo livello: si confronta con l'ultimo visto su questo dispositivo per questo account
 document.addEventListener('wallet', () => {

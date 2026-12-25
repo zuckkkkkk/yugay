@@ -17,6 +17,7 @@ import * as X from './vfx.js';
 import * as PT from './portale.js';
 import * as A from './apertura.js';
 import * as FI from './finale.js';
+import { premio } from './premio.js';
 import { XP_BEER } from './shared/level.mjs';
 import { W, loadWallet, syncWallet, claimLessons, lessonsDone, markDone, resetWallet, applyRar } from './rarity.js';
 import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, AFK_MINUTES, rarByUid } from './shared/rarity.mjs';
@@ -83,6 +84,7 @@ function route() {
   else if (h.startsWith('#/shop')) { show('shop'); showShop(); }
   else if (h.startsWith('#/tutorial')) { show('tutorial'); showTutMap(); }
   else { show('home'); showHome(); checkBets(); }
+  premio();
 }
 function goBack() { location.hash = backTo || '#/duel'; }
 window.addEventListener('hashchange', route);
