@@ -3,11 +3,15 @@ import { play, toggleMute, isMuted } from './sound.js';
 import { $, el, esc, short, cardImg, S, api, toast } from './util.js';
 import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck, loadDecks, shareReplay, betChallenge, checkBets } from './menus.js';
 import { replayDuel } from './shared/room.mjs';
-import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake, setTurned, turned } from './fx.js';
 import * as MD from './mdfx.js';
+import * as SC from './scene.js';
+import * as AT from './attacco.js';
 import { LocalGame } from './tutorial/runner.mjs';
 import { showProfile, setAvatar, avatarOf, forgetProfiles } from './profile.js';
 import { renderCampo, clearCampo } from './campo3d.js';
+import { avvia, layout, posto, piazza, project, cam } from './campo.js';
+import * as M from './moti.js';
+import * as X from './vfx.js';
 import { XP_BEER } from './shared/level.mjs';
 import { W, loadWallet, syncWallet, claimLessons, lessonsDone, markDone, resetWallet, applyRar } from './rarity.js';
 import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, AFK_MINUTES, rarByUid } from './shared/rarity.mjs';
@@ -46,7 +50,7 @@ window.__answer = a => { if (framesBusy()) return false; answer(a); return true;
 
 // ---------------- schermate ----------------
 const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'shop', 'profilo', 'game'];
-function show(id) { $('#logPanel').classList.add('hidden'); for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
+function show(id) { $('#logPanel').classList.add('hidden'); for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id === 'game') avvia(); else { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
 function logout() { resetWallet(); forgetProfiles(); S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
 function closeWs() { clearCampo(); $('#betRoom').classList.add('hidden'); if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
 let backTo = '#/duel';
@@ -87,18 +91,26 @@ $('#loginForm').onsubmit = async e => {
   } catch (err) { $('#loginErr').textContent = err.message; }
 };
 $('#logout').onclick = () => { if (window.confirm('Vuoi uscire dall\'account?')) logout(); };
-$('#backLobby').onclick = () => leaveGame();
+// ingranaggio: menu della partita (suoni, resa, uscita)
+$('#backLobby').onclick = e => {
+  e.stopPropagation(); play('button'); const m = $('#menuGioco'); m.classList.toggle('hidden');
+  $('#mgSuoni').textContent = isMuted() ? 'Attiva i suoni' : 'Togli i suoni'; $('#mgResa').classList.toggle('hidden', !!(RP || TUT || !V || V.ended));
+};
+$('#mgSuoni').onclick = () => { sndToggle(); $('#menuGioco').classList.add('hidden'); };
+$('#mgResa').onclick = () => { $('#menuGioco').classList.add('hidden'); surrender(); };
+$('#mgEsci').onclick = () => { $('#menuGioco').classList.add('hidden'); leaveGame(); };
+document.addEventListener('click', e => { if (!e.target.closest('#menuGioco')) $('#menuGioco').classList.add('hidden'); });
 $('#undoBtn').onclick = () => undoAction();
 $('#waitBack').onclick = () => { sendMsg({ t: 'leave' }); goBack(); };
 $('#copyLink').onclick = async () => { const link = location.origin + '/#/r/' + wsCode; try { await navigator.clipboard.writeText(link); $('#copyMsg').textContent = 'Link copiato: ' + link; } catch { $('#copyMsg').textContent = link; } };
 $('#logBtn').onclick = () => { $('#logPanel').classList.toggle('hidden'); renderLog(); };
-const sndToggle = () => { const m = toggleMute(); for (const b of ['#sndBtn', '#homeSnd span']) $(b).textContent = m ? '🔇' : '🔊'; if (!m) play('button'); };
-// vista 3D del campo (come Master Duel); si può spegnere dal menu principale
-const set3d = on => { document.body.classList.toggle('d3', on); $('#home3d').lastChild.textContent = on ? '3D sì' : '3D no'; };
-set3d(localStorage.getItem('tt_3d') !== '0');
-$('#home3d').onclick = () => { const on = !document.body.classList.contains('d3'); localStorage.setItem('tt_3d', on ? '1' : '0'); set3d(on); play('button'); };
-$('#sndBtn').onclick = sndToggle; $('#homeSnd').onclick = sndToggle;
-$('#sndBtn').textContent = isMuted() ? '🔇' : '🔊'; $('#homeSnd span').textContent = isMuted() ? '🔇' : '🔊';
+const sndIcon = () => { const m = isMuted(); $('#sndBtn').classList.toggle('muto', m); $('#homeSnd span').textContent = m ? '🔇' : '🔊'; };
+const sndToggle = () => { const m = toggleMute(); sndIcon(); if (!m) play('button'); };
+$('#sndBtn').onclick = sndToggle; $('#homeSnd').onclick = sndToggle; sndIcon();
+// grafica: piena, oppure leggera per i telefoni e i computer lenti (meno particelle, niente ombre in movimento)
+const setGraf = on => { document.body.classList.toggle('leggera', !on); $('#home3d').lastChild.textContent = on ? 'Grafica piena' : 'Grafica leggera'; };
+setGraf(localStorage.getItem('tt_graf') !== '0');
+$('#home3d').onclick = () => { const on = document.body.classList.contains('leggera'); localStorage.setItem('tt_graf', on ? '1' : '0'); setGraf(on); play('button'); };
 $('#logClose').onclick = () => $('#logPanel').classList.add('hidden');
 // il registro si chiude anche toccando fuori
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#logPanel, #logBtn')) $('#logPanel').classList.add('hidden'); }, true);
@@ -144,24 +156,24 @@ async function onState(m) {
 }
 // coda delle viste: ogni aggiornamento passa dalle scene "prima" (evocazioni, catena che si risolve),
 // poi si disegna il campo e partono le animazioni "dopo"; il prossimo aggiornamento aspetta che finiscano.
-const FRAME_MS = 650;
+const FRAME_MS = 300;
 let viewQ = [], pumping = false, pumpGen = 0;
-const sleep = ms => MD.wait(ms);
+const sleep = ms => SC.wait(ms); // segue la velocità del replay e si salta toccando lo schermo
 function framesBusy() { return pumping; }
-function stopFrames() { viewQ = []; pumpGen++; pumping = false; document.body.classList.remove("pumping"); MD.skipAll(); }
+function stopFrames() { viewQ = []; pumpGen++; pumping = false; document.body.classList.remove("pumping"); SC.skipAll(); }
 function enqueueViews(list) { viewQ.push(...list); pump(); }
 async function pump() {
   if (pumping) return;
   pumping = true; document.body.classList.add("pumping"); const gen = pumpGen;
   try {
     while (viewQ.length && gen === pumpGen) {
-      const nx = viewQ.shift(); MD.clearSkip();
-      const fast = RP && RP.speed > 1;
-      if (!fast) { try { await preFx(nx.v); } catch (e) { console.warn(e); } }
+      const nx = viewQ.shift(); SC.clearSkip(); M.setPasso(RP ? RP.speed : 1);
+      const lampo = RP && RP.speed > 2; // a 4x niente scene: si vede solo il campo che cambia
+      if (!lampo) { try { await preFx(nx.v); } catch (e) { console.warn(e); } }
       if (gen !== pumpGen) return;
       V = nx.v; render();
-      const hold = Math.max(fast ? 0 : (lastHold || 0), nx.frame ? FRAME_MS / (fast ? RP.speed : 1) : 0);
-      if (hold && (viewQ.length || !fast)) await sleep(hold);
+      const hold = lampo ? (nx.frame ? 500 : 0) : Math.max(lastHold || 0, nx.frame ? FRAME_MS : 0);
+      if (hold && (viewQ.length || !lampo)) await sleep(hold);
     }
   } finally { if (gen === pumpGen) { pumping = false; document.body.classList.remove("pumping"); if (V) renderPrompt(); } }
 }
@@ -181,7 +193,7 @@ function newUid(nv, code, extra) {
   return c ? c.uid : 0;
 }
 let rars = {}; // rarità delle carte viste finora: { uid: rarità }
-MD.setRarOf(uid => rars[uid]);
+SC.setRarOf(uid => rars[uid]);
 const overUid = (uid, code) => MD.isOver(code, rars[uid]);
 // le immagini delle overframe si preparano appena la carta è visibile, così la scena parte senza attese
 function warmOver(o) { if (!o || typeof o !== 'object') return; if (o.code && o.uid && overUid(o.uid, o.code)) MD.preload(o.code, rars[o.uid]); for (const k in o) if (typeof o[k] === 'object') warmOver(o[k]); }
@@ -190,11 +202,10 @@ function matUids(codes) { const P = V.players.flatMap(p => [...p.m, ...p.s, ...(
 async function preFx(nv) {
   if (!V || !nv || prevLogCount === null || quietSync) return;
   const lines = logDiff(nv);
-  // anelli della catena che si risolvono
-  if (V.chain.length && nv.chain.length < V.chain.length) {
-    if (!resolving && V.chain.length >= 2) { MD.bigText('RESOLVE', 'resolve', 1000); await sleep(900); }
-    resolving = true;
-    for (let i = V.chain.length - 1; i >= nv.chain.length; i--) if (V.chain.length >= 2) await sleep(MD.resolveLink(V.chain[i], i + 1, V.me));
+  // anelli della catena che si risolvono: RESOLVE al primo di una catena vera, poi una carta alla volta
+  if (V.chain.length && nv.chain.length < V.chain.length) for (let i = V.chain.length - 1; i >= nv.chain.length; i--) {
+    M.risolto(V, V.chain[i]);
+    if (V.chain.length < 2 && !resolving) await sleep(260); else if (!resolving) { resolving = true; await sleep(SC.resolveStart(V.chain.slice(0, i + 1)) - 150); } else await sleep(SC.resolveLink(V.chain[i], i + 1));
   }
   if (!nv.chain.length) resolving = false;
   // evocazioni dall'Extra Deck: scena completa
@@ -203,9 +214,9 @@ async function preFx(nv) {
     if (!m) continue;
     const code = NAME2CODE.get(m[2]); if (!code) continue;
     const mats = [...m[3].matchAll(/«([^»]+)»/g)].map(x => NAME2CODE.get(x[1])).filter(Boolean);
-    landing.set(m[2], { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]]);
-    const kind = landing.get(m[2]), snd = play(kind + 'summon', 0, EXTRA_SND[kind][0], EXTRA_SND[kind][1] - .15);
-    await MD.summonScene(kind, mats, code, newUid(nv, code, true), { matUids: matUids(mats), onCut: () => { if (snd) snd.stop(.2); play('overcut'); } }); if (snd) snd.stop();
+    const kind = { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]], u0 = newUid(nv, code, true); scene.set(u0, kind);
+    const snd = play(kind + 'summon', 0, EXTRA_SND[kind][0], EXTRA_SND[kind][1] - .15);
+    await MD.summonScene(kind, mats, code, u0, { matUids: matUids(mats), onCut: () => { if (snd) snd.stop(.2); play('overcut'); } }); if (snd) snd.stop();
   }
   // mostri grandi (Livello 7+) evocati normalmente o specialmente: la carta intera al centro, come nel gioco
   for (const l of lines) {
@@ -213,18 +224,13 @@ async function preFx(nv) {
     if (!m) continue;
     const code = NAME2CODE.get(m[1]), D = code && CARDS[code];
     const uid = code ? newUid(nv, code) : 0;
-    if (D && D.kind === 'monster' && ((D.level || 0) >= 7 || overUid(uid, code)) && !landing.has(m[1])) { landing.set(m[1], 'normal'); if (/normalmente/.test(l) && lines.some(x => /offre come tributo/.test(x))) { play('bigtribute'); tribSnd = true; } await MD.cardShow(code, uid, () => play('overcut')); }
+    if (D && D.kind === 'monster' && ((D.level || 0) >= 7 || overUid(uid, code)) && !scene.has(uid)) { scene.set(uid, 'normal'); if (/normalmente/.test(l) && lines.some(x => /offre come tributo/.test(x))) { play('bigtribute'); tribSnd = true; } await MD.cardShow(code, uid, () => play('overcut')); }
   }
   // calcolo dei danni: qui la carta attacca davvero
-  if (V.attack && !nv.attack && !lines.some(l => /attacco si interrompe/.test(l))) await attackDash(V.attack);
-  // dichiarazione d'attacco diretto
-  if (nv.attack && (!V.attack || V.attack.a !== nv.attack.a) && !nv.attack.t) { MD.bigText('DIRECT ATTACK', 'direct', 1000); await sleep(750); }
+  if (V.attack && !nv.attack && !lines.some(l => /attacco si interrompe/.test(l))) await attacca(V.attack, nv);
 }
-let landing = new Map(), landWait = new Map(), lastHold = 0, coinAt = 0;
-document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.fx.scene')) MD.skipAll(); }, true);
-// finita l'animazione d'entrata si toglie la classe, così la carta torna al suo stato normale (es. bagliore 'usabile')
-const ANIM_CLS = ['anim-ns', 'anim-ss', 'anim-set', 'anim-land', 'anim-flip', 'anim-draw', 'anim-activate'];
-document.addEventListener('animationend', e => { const t = e.target; if (t && t.classList && t.classList.contains('card')) t.classList.remove(...ANIM_CLS); }, true);
+let scene = new Map(), foto0 = null, lastHold = 0, coinAt = 0; // scene: uid -> tipo di scena appena vista, la carta arriva dal centro dello schermo
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.fx.scene')) SC.skipAll(); }, true);
 
 function cardEl(c, opts = {}) {
   const e = el('div', 'card');
@@ -234,23 +240,33 @@ function cardEl(c, opts = {}) {
     if (opts.field && !c.faceup) e.classList.add('fdown-own');
   }
   if (c && opts.field && c.pos === 'def' && (c.loc === 'm' || c.loc === 'emz')) e.classList.add('def');
-  if (c && opts.field && c.code && (c.loc === 'm' || c.loc === 'emz') && c.faceup && c.atk !== undefined) {
-    const D = CARDS[c.code], isLink = (D.sub || []).includes('Link');
-    const cl = (v, b) => v > b ? 'up' : v < b ? 'down' : '';
-    const big = c.pos === 'def' && !isLink ? 'd' : 'a';
-    e.append(el('div', 'stat', `<span class="a ${cl(c.atk, D.atk || 0)} ${big === 'a' ? 'big' : ''}">${c.atk}</span>${isLink ? '' : '<span class="sl">/</span><span class="d ' + cl(c.def, D.def || 0) + ' ' + (big === 'd' ? 'big' : '') + '">' + c.def + '</span>'}`));
-  }
-  if (c && c.ov && c.ov.length) e.append(el('div', 'badge', 'M' + c.ov.length));
-  else if (c && c.counters) e.append(el('div', 'badge', '◆' + c.counters));
-  if (c && c.neg) e.append(el('div', 'neg', 'ANNULLATO'));
+  if (c && opts.field && c.neg) e.classList.add('neg0');
   if (c && c.uid) { e.dataset.uid = c.uid; if (c.owner !== undefined) e.dataset.owner = c.owner; }
   if (c && c.code && rars[c.uid] && !e.classList.contains('back')) applyRar(e, c.code, rars[c.uid]);
   return e;
 }
 
+// valori sotto la carta e livello nell'angolo, come in Master Duel (op = lato avversario: sopra la carta)
+const IC_TUNER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 21v-7M8.5 5v4a3.5 5 0 0 0 7 0V5"/><path d="M4.8 4.5a9 9 0 0 0 0 8M19.2 4.5a9 9 0 0 1 0 8" stroke-width="1.8"/></svg>';
+function cardInfo(c, op) {
+  if (!c || !c.code || !c.faceup) return null;
+  const D = CARDS[c.code], mon = (c.loc === 'm' || c.loc === 'emz') && c.atk !== undefined, z = el('div', 'zi' + (op ? ' op' : '') + (c.pos === 'def' && mon ? ' df' : ''));
+  if (mon) {
+    const sub = D.sub || [], link = sub.includes('Link'), xyz = sub.includes('Xyz'), tun = sub.includes('Tuner'), cl = (v, b) => v > b ? 'up' : v < b ? 'down' : '', big = c.pos === 'def' && !link ? 'd' : 'a', lv = c.level !== undefined ? c.level : D.level;
+    z.append(el('div', 'vl', `<span class="a ${cl(c.atk, D.atk || 0)} ${big === 'a' ? 'big' : ''}">${c.atk}</span>${link ? '' : `<span class="sl">/</span><span class="d ${cl(c.def, D.def || 0)} ${big === 'd' ? 'big' : ''}">${c.def}</span>`}`));
+    const n = (c.ov || []).length, t = tun ? `<i class="tu">${IC_TUNER}</i>` : xyz && n ? `<i class="ma"></i><b>${n}</b>` : '';
+    z.append(el('div', 'lv' + (t ? ' tn' : ''), t + `<i class="${link ? 'lk' : xyz ? 'rk' : ''}">${link ? '⬢' : '★'}</i><b>${lv}</b>`));
+  } else if (c.ov && c.ov.length) z.append(el('div', 'lv', `<i class="ma"></i><b>${c.ov.length}</b>`));
+  if (c.counters) z.append(el('div', 'sg', `<i></i><b>${c.counters}</b>`));
+  if (c.neg) z.append(el('div', 'an', 'ANNULLATO'));
+  return z.childNodes.length ? z : null;
+}
+
+M.usa(cardEl, cardInfo);
+let mani0 = null;
 function render() {
   if (!V) return;
-  hideBar();
+  hideBar(); mani0 = M.fotoMani(); M.ferma();
   const meI = V.me, op = 1 - meI, P = V.players;
   uidMap = new Map();
   const reg = c => { if (c && c.uid) uidMap.set(c.uid, c); };
@@ -261,7 +277,7 @@ function render() {
 
   $('#myName').textContent = P[meI].name + (last.solo ? ' (tu ora)' : '');
   $('#oppName').textContent = P[op].name;
-  $('#myLP').textContent = P[meI].lp; $('#oppLP').textContent = P[op].lp;
+  for (const p of [meI, op]) { const b = $(p === meI ? '#myLP' : '#oppLP'); if (prevLP === null || prevLP[p] === P[p].lp) AT.scriviLP(b, p, P[p].lp); b.closest('.pl').classList.toggle('basso', P[p].lp > 0 && P[p].lp <= 1000 && !V.ended); }
   $('#myNmx').textContent = $('#myName').textContent; $('#oppNmx').textContent = P[op].name;
   const drawAv = () => { const ids = !TUT && last && last.ids || []; setAvatar($('#myAv'), P[meI].name, avatarOf(ids[meI], drawAv)); setAvatar($('#oppAv'), P[op].name, avatarOf(ids[op], drawAv)); }; drawAv();
   $('.pl.me').classList.toggle('turn', V.tp === meI); $('.pl.opp').classList.toggle('turn', V.tp === op);
@@ -274,77 +290,60 @@ function render() {
 
   // mano avversaria
   const oh = $('#oppHand'); oh.innerHTML = '';
-  for (let i = 0; i < P[op].hand.length; i++) oh.append(cardEl(null));
-  oh.style.setProperty('--g', Math.max(1, P[op].hand.length - 1));
+  for (let i = 0; i < P[op].hand.length; i++) { const e = cardEl(null); e.style.setProperty('--i', i); oh.append(e); }
+  oh.style.setProperty('--g0', P[op].hand.length - 1);
   // mia mano
-  const mh = $('#myHand'); mh.innerHTML = ''; mh.style.setProperty('--g', Math.max(1, P[meI].hand.length - 1));
+  const mh = $('#myHand'); mh.innerHTML = ''; mh.style.setProperty('--g0', P[meI].hand.length - 1); let hi = 0;
   for (const c of P[meI].hand) {
-    const e = cardEl(c); if (actsBy.has(c.uid)) e.classList.add('act');
+    const e = cardEl(c); e.style.setProperty('--i', hi++); if (actsBy.has(c.uid)) e.classList.add('act');
     e.onclick = ev => { ev.stopPropagation(); selectCard(c, e, actsBy.get(c.uid)); };
     mh.append(e);
   }
 
-  // campo
-  const g = el('div', 'grid');
-  const cell = (r, col, node) => { node.style.gridRow = r + 1; node.style.gridColumn = col + 1; g.append(node); };
-  const zone = (c, cls, key, actOK = true) => {
+  // campo: ogni zona va al suo posto sul piano inclinato (campo.js)
+  const g = el('div', 'piano');
+  const put = z => { g.append(piazza(z, posto(z.dataset.zone || z.dataset.pile, meI))); return z; };
+  const zone = (c, cls, key) => {
     const z = el('div', 'zone ' + cls); z.dataset.zone = key;
     if (c) {
-      const e = cardEl(c, { field: true });
-      if (key.startsWith(op) || (c.loc === 'emz' && c.ctrl === op)) e.classList.add('vs'); // come con le carte vere: girata verso chi la controlla
+      const e = cardEl(c, { field: true }), suo = key.startsWith(op) || (c.loc === 'emz' && c.ctrl === op);
+      if (suo) e.classList.add('vs'); // come con le carte vere: girata verso chi la controlla
       if (actsBy.has(c.uid)) e.classList.add('act');
       if (V.attack && V.attack.a === c.uid) e.classList.add('atkr');
-      if (V.attack && V.attack.t === c.uid) e.classList.add('tgt');
-      const tl = V.chain.map((l, i) => l.targets.includes(c.uid) ? i + 1 : 0).filter(Boolean);
-      if (tl.length) { e.classList.add('tgt'); const rt = el('i', 'reticle', '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/></svg><b>' + tl.join(',') + '</b>'); e.append(rt); }
+      const ln = V.chain.map((l, i) => l.uid === c.uid ? i + 1 : 0).filter(Boolean), tl = V.chain.some(l => l.targets.includes(c.uid));
+      if (tl || (V.attack && V.attack.t === c.uid)) e.classList.add('tgt');
       e.onclick = ev => { ev.stopPropagation(); if (zoneMode(z)) return; selectCard(c, e, actsBy.get(c.uid)); };
-      z.append(e);
+      z.append(e); const inf = cardInfo(c, suo); if (inf) z.append(inf);
+      if (ln.length) { z.classList.add('incat'); z.append(el('div', 'cd', ln[ln.length - 1])); }
     }
     z.onclick = () => zoneMode(z);
-    return z;
+    return put(z);
   };
-  const pile = (label, arr, count, title, faceArr, key) => {
-    const z = el('div', 'zone pile'); z.append(el('span', 'lbl', label)); if (key) z.dataset.pile = key;
-    const n = count !== undefined ? count : arr.length;
-    if (n) {
-      const top = faceArr && faceArr.length ? faceArr[faceArr.length - 1] : null;
-      const e = top && top.code ? cardEl(top) : cardEl(null); if (key && key.startsWith(op)) e.classList.add('vs'); z.append(e);
-      z.append(el('span', 'cnt', n));
-    }
-    if (arr && arr.length) z.onclick = () => openPile(title, arr);
-    return z;
+  // Cimitero e carte bandite: un buco che si accende quando dentro c'è qualcosa
+  const buco = (arr, title, key) => {
+    const z = el('div', 'zone pile ' + key.slice(1) + (arr.length ? ' pieno' : '')); z.dataset.pile = key; z.title = title; z.append(el('div', 'buco', '<i></i><i></i>'));
+    const mine = key.startsWith(meI), can = mine && arr.some(c => actsBy.has(c.uid)); if (can) z.classList.add('act');
+    if (arr.length) { z.append(el('span', 'cnt', arr.length)); z.onclick = () => openPile(title, arr, can ? actsBy : undefined); }
+    const ln = V.chain.map((l, i) => arr.some(c => c.uid === l.uid) ? i + 1 : 0).filter(Boolean); if (ln.length) z.append(el('div', 'cd', ln[ln.length - 1]));
+    return put(z);
   };
-  const fz = (pl, key) => zone(P[pl].f, 'fz', key);
-  // riga 0: avversario Deck | S/T | Extra
-  cell(0, 0, pile('Deck', null, P[op].deck, 'Deck avversario', null, op + 'deck'));
-  for (let j = 0; j < 5; j++) cell(0, 5 - j, zone(P[op].s[j], 'oppz', op + 's' + j));
-  cell(0, 6, pile('Extra', null, typeof P[op].extra === 'number' ? P[op].extra : P[op].extra.length, 'Extra', null, op + 'extra'));
-  // riga 1: avversario Cimitero | mostri | Terreno
-  cell(1, 0, pile('Cimitero', P[op].gy, undefined, 'Cimitero di ' + P[op].name, P[op].gy, op + 'gy'));
-  for (let j = 0; j < 5; j++) cell(1, 5 - j, zone(P[op].m[j], 'oppz mz', op + 'm' + j));
-  cell(1, 6, fz(op, op + 'f'));
-  // riga 2: bandite avv | EMZ | mie bandite
-  cell(2, 0, pile('Bandite', P[op].ban, undefined, 'Carte bandite di ' + P[op].name, P[op].ban.filter(c => !c.fd), op + 'ban'));
-  for (const k of [0, 1]) { const gcol = k ? 3 : 1; const dcol = meI === 0 ? gcol : 4 - gcol; cell(2, dcol + 1, zone(V.emz[k], 'emz', 'emz' + k)); }
-  cell(2, 6, pile('Bandite', P[meI].ban, undefined, 'Le tue carte bandite', P[meI].ban.filter(c => !c.fd), meI + 'ban'));
-  // riga 3: mio Terreno | mostri | Cimitero
-  cell(3, 0, fz(meI, meI + 'f'));
-  for (let j = 0; j < 5; j++) cell(3, j + 1, zone(P[meI].m[j], 'mz', meI + 'm' + j));
-  cell(3, 6, pile('Cimitero', P[meI].gy, undefined, 'Il tuo Cimitero', P[meI].gy, meI + 'gy'));
-  // riga 4: mio Extra | S/T | Deck
-  const ex = P[meI].extra;
-  const exz = pile('Extra', ex, ex.length, 'Il tuo Extra Deck', [], meI + 'extra');
-  if (ex.some(c => actsBy.has(c.uid))) exz.querySelector('.card')?.classList.add('act');
+  // Deck ed Extra Deck: una scatola di carte alta quanto il numero di carte
+  const maz = (n, title, key) => {
+    const z = el('div', 'zone pile maz'); z.dataset.pile = key; z.title = title + ': ' + n;
+    if (n) { const m = el('div', 'mazzo' + (key.startsWith(op) ? ' vs' : ''), '<i class="su"></i><i class="giu"></i><i class="sx"></i><i class="dx"></i><i class="top"></i>'); m.style.setProperty('--n', Math.max(3, n)); z.append(m); }
+    z.append(el('span', 'cnt', n)); return put(z);
+  };
+  for (const p of [op, meI]) {
+    for (let j = 0; j < 5; j++) { zone(P[p].m[j], p === op ? 'oppz mz' : 'mz', p + 'm' + j); zone(P[p].s[j], p === op ? 'oppz' : '', p + 's' + j); }
+    zone(P[p].f, 'fz', p + 'f');
+    buco(P[p].gy, p === op ? 'Cimitero di ' + P[op].name : 'Il tuo Cimitero', p + 'gy'); buco(P[p].ban, p === op ? 'Carte bandite di ' + P[op].name : 'Le tue carte bandite', p + 'ban');
+  }
+  for (const k of [0, 1]) zone(V.emz[k], 'emz', 'emz' + k);
+  maz(P[op].deck, 'Deck avversario', op + 'deck'); maz(typeof P[op].extra === 'number' ? P[op].extra : P[op].extra.length, 'Extra Deck avversario', op + 'extra');
+  const ex = P[meI].extra, exz = maz(ex.length, 'Il tuo Extra Deck', meI + 'extra'); if (ex.some(c => actsBy.has(c.uid))) exz.classList.add('act');
   exz.onclick = ev => { ev.stopPropagation(); extraMenu(exz, ex, actsBy); };
-  cell(4, 0, exz);
-  for (let j = 0; j < 5; j++) cell(4, j + 1, zone(P[meI].s[j], '', meI + 's' + j));
-  const dkz = pile('Deck', null, P[meI].deck, 'Deck', null, meI + 'deck'); dkz.classList.add('mydeck');
+  const dkz = maz(P[meI].deck, 'Il tuo Deck', meI + 'deck'); dkz.classList.add('mydeck');
   dkz.onclick = ev => { ev.stopPropagation(); deckMenu(dkz); };
-  cell(4, 6, dkz);
-  // pile con azioni (Cimitero, bandite)
-  const gyz = g.querySelectorAll('.zone.pile');
-  if (P[meI].gy.some(c => actsBy.has(c.uid))) { const z = [...gyz].find(z => z.style.gridRow === '4' && z.style.gridColumn === '7'); if (z) { z.querySelector('.card')?.classList.add('act'); z.onclick = () => openPile('Il tuo Cimitero', P[meI].gy, actsBy); } }
-  if (P[meI].ban.some(c => actsBy.has(c.uid))) { const z = [...gyz].find(z => z.style.gridRow === '3' && z.style.gridColumn === '7'); if (z) { z.querySelector('.card')?.classList.add('act'); z.onclick = () => openPile('Le tue carte bandite', P[meI].ban, actsBy); } }
   if (pr && pr.type === 'zone') for (const o of pr.zones) { const z = g.querySelector(`[data-zone="${zkey(o)}"]`); if (z) z.classList.add('pick'); }
   for (const x of [...$('#board').children]) if (!x.classList.contains('campo3d')) x.remove();
   $('#board').append(g); renderCampo(V, $('#board'));
@@ -803,8 +802,8 @@ function showDetail(c, force) {
 // ---------------- animazioni ----------------
 let prevLogCount = null, prevPromptKey = '', endPlayed = false;
 let quietSync = false;
-let fxRoom = null, prevField = new Map(), prevLP = null, prevChain = 0, prevPhaseKey = '', prevAtk = '', coinShown = false, prevHand = new Set();
-function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevField = new Map(); prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; atkPend = atkSnd = ''; dashed = null; $('#atkShow')?.remove(); document.querySelectorAll('.atkfly').forEach(e => e.remove()); prevHand = new Set(); resolving = false; landing = new Map(); MD.finalBlow(false); }
+let fxRoom = null, prevLP = null, prevChain = 0, prevPhaseKey = '', prevAtk = '', coinShown = false;
+function resetFx() { prevLogCount = null; prevPromptKey = ''; endPlayed = false; prevLP = null; prevChain = 0; prevPhaseKey = ''; prevAtk = ''; coinShown = false; atkPend = atkSnd = ''; dashed = null; resolving = false; scene = new Map(); foto0 = null; M.ferma(); AT.fermaLP(); AT.mira(null); AT.finalBlow(false); }
 function fxEl(cls, html, x, y) { const e = el('div', 'fx ' + cls, html); if (x !== undefined) { e.style.left = x + 'px'; e.style.top = y + 'px'; } $('#fx').append(e); setTimeout(() => e.remove(), 2200); return e; }
 // suoni presi dal video di Master Duel: per ogni riga nuova del registro, il primo suono che corrisponde
 const ATTR_KEY = { LUCE: 'luce', 'OSCURITÀ': 'oscurita', ACQUA: 'acqua', FUOCO: 'fuoco', TERRA: 'terra', VENTO: 'vento' };
@@ -843,153 +842,90 @@ function newLogLines() {
   const n = Math.min(V.log.length, Math.max(0, total - prevLogCount)); prevLogCount = total;
   return n ? V.log.slice(-n) : [];
 }
-function soundsFromLog(lines) {
-  const out = [], st = {};
+// ogni suono parte con il movimento a cui appartiene: mv.tempi dice quando (millisecondi) succede ogni cosa
+const QUANDO = [[/^(summon|specialsummon|tribute|bigtribute|summondef|set|setst)$/, ['arrivo', 'posa']], [/^(destroyed|destroyedbattle|fieldwipe)$/, ['rotta']], [/^banished$/, ['ban', 'cambia', 'deck']], [/^carddrop$/, ['gy']], [/^discard$/, ['scarto', 'gy']], [/^draw$/, ['pesca', 'mano']], [/^search$/, ['mano', 'pesca']]];
+function soundsFromLog(lines, mv, tAtt) {
+  const out = [], st = {}, T = mv.tempi;
   for (const l of lines) for (const [re, s] of SOUND_RULES) if (re.test(l)) {
     const r = typeof s === 'function' ? s(l, st) : s;
     if (r === null) break;
     if (!out.includes(r)) out.push(r);
     break;
   }
-  // le evocazioni dall'Extra Deck hanno già il loro suono lungo: niente "evocazione speciale" in più
-  if (out.some(x => /xyz|fusion|synchro|link/.test(x))) { const i = out.indexOf('specialsummon'); if (i >= 0) out.splice(i, 1); }
   // suoni agganciati alle animazioni: qui si tolgono e li fa partire chi disegna la scena, nel momento giusto
-  const kind = Object.keys(EXTRA_SND).find(k => out.includes(k + 'summon')), take = re => { const i = out.findIndex(x => re.test(x)); return i < 0 ? '' : out.splice(i, 1)[0]; };
-  const kinds = [...landing.values()].filter(k => EXTRA_SND[k]);
-  if (kind) { take(/^(xyz|fusion|synchro|link)summon$/); if (!kinds.length) play(kind + 'summon', 0, EXTRA_SND[kind][1]); } // senza scena (replay veloce): solo l'atterraggio
-  if (kinds.length) take(/^specialsummon$/);
-  atkSnd = take(/attack/); while (take(/^(nextturn|phase|battlephase)$/)); take(/coinflip/);
+  const take = re => { const i = out.findIndex(x => re.test(x)); return i < 0 ? '' : out.splice(i, 1)[0]; }, kind = Object.keys(EXTRA_SND).find(k => out.includes(k + 'summon'));
+  const at = [...scene].find(([u, k]) => EXTRA_SND[k] && mv.arrivi.has(u));
+  if (kind) { take(/^(xyz|fusion|synchro|link)summon$/); take(/^specialsummon$/); if (!at && !scene.size) play(kind + 'summon', (T.arrivo || 0) / 1000 / M.passo(), EXTRA_SND[kind][1]); } // senza scena (replay veloce): solo l'atterraggio
+  if (at) { take(/^specialsummon$/); play(at[1] + 'summon', Math.max(0, mv.arrivi.get(at[0]) / 1000 / M.passo() - .1), EXTRA_SND[at[1]][1]); }
+  atkSnd = take(/attack/); while (take(/^(nextturn|phase|battlephase)$/)); take(/coinflip/); take(/^damage$|^gainlp$/);
   if (tribSnd) { take(/^bigtribute$/); tribSnd = false; }
-  const big = [...landing].find(x => x[1] === 'normal'), late = big ? (overUid(newUid(V, NAME2CODE.get(big[0])), NAME2CODE.get(big[0])) ? MD.LAND_OVER : LAND_S) - .05 : 0; // carta grande: il tonfo quando tocca il campo
-  const over = V ? [...landing.keys()].some(nm => { const c = NAME2CODE.get(nm), u = newUid(V, c); return u && overUid(u, c); }) : false; // con una overframe l'attivazione suona dopo lo schianto
-  out.slice(0, 4).forEach((x, i) => play(x, late && /summon|tribute/.test(x) ? late : over && /^(activate|chain)/.test(x) ? MD.LAND_OVER + 1 : i * 0.14));
+  if (T.scena !== undefined && !at && !out.some(x => /summon$|tribute$/.test(x))) out.unshift('specialsummon');
+  out.slice(0, 5).forEach((x, i) => { const q = QUANDO.find(([re]) => re.test(x)), k = q && q[1].find(z => T[z] !== undefined); play(x, (k !== undefined ? T[k] : /summon$|tribute$/.test(x) && T.scena !== undefined ? T.scena : /^(activate|effect|target)$/.test(x) ? tAtt + (x === 'target' ? 250 : 0) : i * 140) / 1000 / M.passo()); });
 }
 // dove stanno i momenti importanti dentro i file (secondi, misurati sulle onde)
-const LAND_S = .52;                                                                     // la carta arriva sul campo (MD.flyIn)
 const EXTRA_SND = { fusion: [0, 5.2], synchro: [0, 5.85], link: [0, 6.25], xyz: [.85, 6.85] }; // [inizio della scena, atterraggio]
+const NOME_FASE = { 'Draw Phase': 'draw', 'Standby Phase': 'standby', 'Main Phase 1': 'main1', 'Battle Phase': 'battle', 'Main Phase 2': 'main2', 'End Phase': 'end' };
 const COIN_FROM = 2.8, START_HIT = .93;                                                 // moneta che gira; colpo di «DUEL»
 const HIT = { attack_terra: 1.1, attack_acqua: 1.2, attack_vento: 1.3, attack_fuoco: .45, attack_luce: .43, attack_oscurita: 1, bigattack_terra: 1.1, bigattack_acqua: 1.75, bigattack_vento: 1.5, bigattack_fuoco: 1.55, bigattack_luce: 1.2, bigattack_oscurita: 1.5, directattack: .6, bigdirectattack: .8 };
-let atkSnd = '', atkPend = '', dashed = null, tribSnd = false;
+let atkSnd = '', atkPend = '', dashed = null, tribSnd = false, detto = false;
 function runFx() {
   if (quietSync) { quietSync = false; resetFx(); prevPhaseKey = V.turn + ':' + V.phase; coinShown = true; endPlayed = !!V.ended; }
   const first = prevLP === null;
-  let hold = 0, battle = false, overHold = 0;
+  let hold = 0, battle = false;
   const lines = newLogLines();
-  soundsFromLog(lines);
   const pk2 = V.prompt ? V.actions + ':' + V.prompt.type : '';
   if (pk2 && pk2 !== prevPromptKey && V.prompt.type !== 'idle' && V.prompt.type !== 'zone') play('question', 0.2);
   prevPromptKey = pk2;
   if (V.ended && !endPlayed) { endPlayed = true; play(V.winner === V.me || (last && last.solo) ? 'duelwin' : 'duellose', 0.3); }
-  // carte sul campo: entrate, spostamenti, uscite
-  const now = new Map();
-  for (const e of document.querySelectorAll('#board .zone:not(.pile) .card[data-uid]')) {
-    const uid = +e.dataset.uid, r = e.getBoundingClientRect(), z = e.parentElement.dataset.zone || '';
-    now.set(uid, { r, z, img: e.style.backgroundImage, back: e.classList.contains('back'), vs: e.classList.contains('vs'), def: e.classList.contains('def'), el: e });
-  }
-  if (!first) {
+  M.setPasso(RP ? RP.speed : 1);
+  // fasi passate in questo aggiornamento e momento in cui si pesca: durante la STANDBY PHASE, come nel gioco
+  const nuovoT = !first && prevPhaseKey && prevPhaseKey.split(':')[0] !== String(V.turn) && V.turn > 1; let fasi = lines.map(l => NOME_FASE[(l.match(/^\[(.+?)\]/) || [])[1]]).filter(Boolean);
+  if (V.turn > 0 && V.turn + ':' + V.phase !== prevPhaseKey) { if (fasi[fasi.length - 1] !== V.phase) fasi.push(V.phase); if (nuovoT || prevPhaseKey.split(':')[0] !== String(V.turn)) fasi = ['draw', 'standby', ...fasi.filter(f => f !== 'draw' && f !== 'standby')]; } else fasi = [];
+  const tFasi = nuovoT ? 1500 : 0, tPesca = nuovoT ? tFasi + 960 : 0;
+  // carte: arrivi, spostamenti, uscite (moti.js)
+  let mv = { fine: 0, arrivi: new Map(), tempi: {} }; const lampo = RP && RP.speed > 2;
+  if (!first && foto0 && !lampo) {
     // cosa dice il registro di questo aggiornamento
     const names = re => { const out = new Set(); for (const l of lines) if (re.test(l)) for (const m of l.matchAll(/«([^»]+)»/g)) out.add(m[1]); return out; };
-    const destroyed = names(/^Distrutte: /);
-    const extraKind = new Map();
-    for (const l of lines) { const m = l.match(/evoca tramite (Xyz|Fusione|Synchro|Link) «([^»]+)»/); if (m) extraKind.set(m[2], { Xyz: 'xyz', Fusione: 'fusion', Synchro: 'synchro', Link: 'link' }[m[1]]); }
-    const normal = names(/evoca normalmente|evoca per scoperta/);
-    const activated = names(/ attiva «/);
     battle = lines.some(l => l.startsWith('Calcolo danni'));
-    for (const [uid, n] of now) {
-      const p = prevField.get(uid);
-      const c = uidMap.get(uid), nm = c && c.code ? CARDS[c.code].name : null;
-      if (!p) {
-        if (nm && landing.has(nm) && (c.loc === 'm' || c.loc === 'emz')) { const k = landing.get(nm); landing.delete(nm); if (EXTRA_SND[k]) play(k + 'summon', (overUid(uid, c.code) ? MD.LAND_OVER : LAND_S) - .1, EXTRA_SND[k][1]); const ms = MD.flyIn(n.el, c.code, k); hold = Math.max(hold, ms); if (overUid(uid, c.code)) overHold = Math.max(overHold, ms - 150); }
-        else if (c && (c.loc === 's' || c.loc === 'f')) { if (nm && activated.has(nm)) activateFx(n.el); else summonFx(n.el, 'set'); }
-        else if (n.back) summonFx(n.el, 'set');
-        else summonFx(n.el, nm && normal.has(nm) ? 'normal' : 'special');
-      }
-      else if (p.z !== n.z) n.el.animate([{ transform: `translate(${(p.r.left - n.r.left) * (n.vs ? -1 : 1)}px, ${(p.r.top - n.r.top) * (n.vs ? -1 : 1)}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
-      else if (p.back && !n.back) { if (nm && activated.has(nm)) activateFx(n.el); else n.el.classList.add('anim-flip'); }
-    }
-    // carte che lasciano il campo: dove sono andate?
-    const pileRect = key => { const z = document.querySelector(`[data-pile="${key}"]`); return z ? z.getBoundingClientRect() : null; };
-    const handRect = o => (o === V.me ? $('#myHand') : $('#oppHand')).getBoundingClientRect();
-    let anyDestroy = false;
-    for (const [uid, p] of prevField) {
-      if (now.has(uid)) continue;
-      setTurned(p.vs);
-      const c = uidMap.get(uid), o = c ? c.owner : p.owner;
-      const nm = c && c.code ? CARDS[c.code].name : null;
-      const loc = c ? c.loc : null;
-      if (loc === 'gy') {
-        if (nm && destroyed.has(nm)) { destroyFx(p.r, p.img, p.back, pileRect(o + 'gy')); anyDestroy = true; }
-        else toGraveFx(p.r, p.img, p.back, pileRect(o + 'gy'));
-      } else if (loc === 'ban') banishFx(p.r, p.img, p.back, pileRect(o + 'ban'));
-      else if (loc === 'hand') flyFx(p.r, p.img, p.back, handRect(o));
-      else if (loc === 'extra' || loc === 'deck') flyFx(p.r, p.img, p.back, pileRect(o + loc));
-      else if (loc === 'ov') flyFx(p.r, p.img, p.back, null);
-      else if (destroyed.size && nm === null && !p.back) { destroyFx(p.r, p.img, p.back, null); anyDestroy = true; }
-      else flyFx(p.r, p.img, p.back, o !== undefined ? pileRect(o + 'deck') : null);
-    }
-    setTurned(false);
-    if (anyDestroy && battle) screenShake(true);
-    // carte nuove in mano
-    for (const e of document.querySelectorAll('#myHand .card[data-uid]')) if (!prevHand.has(+e.dataset.uid)) e.classList.add('anim-draw');
+    mv = M.muovi(foto0, V, { mani: mani0, righe: lines, distrutte: names(/^Distrutte: /), normali: names(/evoca normalmente|evoca per scoperta/), scene, over: overUid, tPesca, colpo: dashed, nome: c => c.code ? CARDS[c.code].name : null });
+    M.scivola(mani0); hold = mv.fine;
   }
-  // il mostro dall'Extra Deck può arrivare un aggiornamento dopo la sua scena (es. Fusione): lo si aspetta ancora un po'
-  for (const [nm, k] of [...landing]) { const w = (landWait.get(nm) || 0) + 1; if (!EXTRA_SND[k] || w > 4) { landing.delete(nm); landWait.delete(nm); } else landWait.set(nm, w); }
-  for (const nm of [...landWait.keys()]) if (!landing.has(nm)) landWait.delete(nm);
-  prevField = new Map([...now].map(([k, v]) => [k, { r: v.r, z: v.z, img: v.img, back: v.back, vs: v.vs, owner: v.el.dataset.owner !== undefined ? +v.el.dataset.owner : undefined }]));
-  prevHand = new Set([...document.querySelectorAll('#myHand .card[data-uid]')].map(e => +e.dataset.uid));
+  const nuova = V.chain.length > prevChain && !first && !lampo ? V.chain[V.chain.length - 1] : null, tAtt = nuova && mv.arrivi.has(nuova.uid) ? mv.arrivi.get(nuova.uid) + 120 : nuova ? Math.max(0, mv.fine - 150) : 0;
+  soundsFromLog(lines, mv, tAtt);
+  for (const u of mv.arrivi.keys()) scene.delete(u);
+  foto0 = M.foto(V);
+  // attacco andato a segno: luci del colpo e ritorno della carta
+  const lp = [V.players[0].lp, V.players[1].lp], colpo = dashed; dashed = null;
+  if (colpo) { const r = AT.colpo(V, colpo, { resta: uidMap.has(colpo.a) && foto0.at.get(colpo.a)?.t === 'z', letale: colpo.letale }); hold = Math.max(hold, r.fine); }
   // punti vita
-  const lp = [V.players[0].lp, V.players[1].lp];
-  if (!first) for (const p of [0, 1]) if (lp[p] !== prevLP[p]) {
-    const box = p === V.me ? $('#myLP') : $('#oppLP'); const r = box.getBoundingClientRect(); const diff = lp[p] - prevLP[p];
-    const f = diff < 0 ? MD.damageBurst(r, diff, battle) : fxEl('dmg pos', '+' + diff, r.left + r.width / 2, r.bottom + 4);
-    if (diff < 0) hold = Math.max(hold, battle ? 900 : 500);
-    countLP(box, prevLP[p], lp[p]);
-    if (diff < 0 && p === V.me) { const fl = fxEl('hurt', ''); void fl; }
-    if (diff < 0) box.parentElement.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], { duration: 300 });
-    void f;
-  }
-  prevLP = lp;
-  // nuova attivazione in catena: la carta compare grande al centro
-  if (V.chain.length > prevChain && !first) {
-    const l = V.chain[V.chain.length - 1], ch = V.chain, show = () => ch.length >= 2 ? MD.chainStack(ch, V.me) : MD.chainOne(l, V.me);
-    if (overHold) { setTimeout(() => { if (V && V.chain.some(x => x.uid === l.uid)) show(); }, overHold); hold = Math.max(hold, overHold + 850); } // prima finisce di atterrare il mostro overframe
-    else hold = Math.max(hold, show());
-    const src = document.querySelector(`#board .card[data-uid="${l.uid}"]`); if (src) src.classList.add('anim-activate');
-  }
+  if (!first) for (const p of [0, 1]) if (lp[p] !== prevLP[p]) { const diff = lp[p] - prevLP[p]; play(diff < 0 ? 'damage' : 'gainlp', colpo ? .1 : 0); hold = Math.max(hold, diff < 0 ? AT.danno(p, -diff, V, { battaglia: !!colpo, letale: !!(colpo && colpo.letale), da: prevLP[p] }) : AT.cura(p, diff, V, prevLP[p])); }
+  prevLP = lp; AT.crepe(V, first);
+  // nuova attivazione: la carta si alza tra le fiamme azzurre; dal secondo anello in poi c'è la scena CHAIN
+  if (nuova) { hold = Math.max(hold, M.attiva(V, nuova, V.chain.length, tAtt)); testoEffetto(nuova, tAtt); if (V.chain.length >= 2) { const ch = V.chain; M.dopo(hold, () => SC.chainStack(ch)); hold += 1340; } }
   prevChain = V.chain.length;
-  // fase e turno
+  // fasi e turno: una fascia per ogni fase passata, come nel gioco
   const pk = V.turn + ':' + V.phase;
   if (pk !== prevPhaseKey && V.turn > 0) {
-    const turnChanged = prevPhaseKey.split(':')[0] !== String(V.turn);
-    const opp = V.tp !== V.me, phSnd = V.phase === 'battle' ? 'battlephase' : 'phase';
-    if (turnChanged) {
-      if (V.turn === 1) { const pre = START_HIT - .3, dl = Math.max(pre * 1000, coinAt + 2300 - Date.now()); play('duelstart', dl / 1000 - pre); setTimeout(() => MD.bigText('DUEL', 'duel', 1100), dl); hold = Math.max(hold, dl + 1000); }
-      else { play('nextturn'); MD.phaseBanner('', opp, 'TURN CHANGE'); hold = Math.max(hold, 850); }
-      play(phSnd, hold / 1000); setTimeout(() => MD.phaseBanner(V.phase, opp), hold); hold += 850;
-    } else play(phSnd), hold = Math.max(hold, MD.phaseBanner(V.phase, opp));
+    const nuovo = prevPhaseKey.split(':')[0] !== String(V.turn), opp = V.tp !== V.me; let t = tFasi;
+    if (nuovo && V.turn > 1) { play('nextturn'); SC.turnChange(opp); }
+    else if (nuovo) { const pre = START_HIT - .3, dl = Math.max(pre * 1000, coinAt + 2300 - Date.now()); play('duelstart', dl / 1000 - pre); setTimeout(() => MD.bigText('DUEL', 'duel', 1100), dl); t = Math.max(t, dl + 1000); }
+    for (const f of fasi) { play(f === 'battle' ? 'battlephase' : 'phase', t / 1000 / M.passo()); M.dopo(t, () => SC.phaseBanner(f, opp)); t += 960; }
+    hold = Math.max(hold, t);
   }
   prevPhaseKey = pk;
-  // attacco dichiarato: freccia e riquadro restano finché l'attacco è in corso; la carta parte in attackDash
+  // attacco dichiarato: il nastro di frecce resta finché l'attacco è in corso; la carta parte in attacca()
   const ak = V.attack ? V.attack.a + '>' + V.attack.t : '';
   if (atkSnd) { atkPend = atkSnd; atkSnd = ''; }
-  if (ak && ak !== prevAtk && !first) { play('target'); hold = Math.max(hold, 750); }
-  if (!ak && atkPend) { if (prevAtk) play(atkPend, 0, Math.max(0, (HIT[atkPend] || .45) - .1)); atkPend = ''; } // scena saltata
-  showAttack(ak !== prevAtk);
-  prevAtk = ak;
-  if (dashed) { const d = dashed; dashed = null; d.back(document.querySelector(`#board .card[data-uid="${d.a}"]`), d.t ? document.querySelector(`#board .card[data-uid="${d.t}"]`) : defHand()); if (!d.t) defHand().animate([{ filter: 'brightness(2.6) sepia(1) saturate(6) hue-rotate(-50deg)' }, { filter: 'none' }], { duration: 420 }); }
-  // Final Blow: l'attacco in corso può chiudere il duello
-  let lethal = false;
-  if (V.attack && !V.ended) {
-    const find = u => uidMap.get(u);
-    const a = find(V.attack.a), t = V.attack.t ? find(V.attack.t) : null, def = 1 - V.tp;
-    if (a && a.atk !== undefined) {
-      if (!t) lethal = a.atk >= V.players[def].lp;
-      else if (t.faceup && t.pos !== 'def' && t.atk !== undefined) lethal = a.atk - t.atk >= V.players[def].lp;
-    }
+  const fatale = !!V.attack && !V.ended && letale(V, V.attack);
+  if (!ak) detto = false;
+  if (ak && ak !== prevAtk) { // se nessuno risponde la carta parte subito (la scritta arriva con lo scatto); il colpo finale invece si annuncia prima
+    const px = viewQ[0] ? viewQ[0].v : RP && RP.playing && RP.seq[RP.i + 1] ? RP.seq[RP.i + 1].v : null, subito = !!px && !px.attack && !px.chain.length && !fatale; detto = !V.attack.t && !subito;
+    if (!first) { if (!subito) play('target'); if (detto) AT.direttoScritta(); hold = Math.max(hold, fatale ? 1000 : subito ? (V.attack.t ? 420 : 60) : 700); }
   }
-  lastHold = hold;
-  MD.finalBlow(lethal);
-  if (V.ended) MD.finalBlow(false);
+  if (!ak && atkPend) { if (prevAtk) play(atkPend, 0, Math.max(0, (HIT[atkPend] || .45) - .1)); atkPend = ''; } // scena saltata
+  AT.mira(V, ak !== prevAtk); prevAtk = ak;
+  lastHold = hold; AT.finalBlow(fatale);
   // lancio della moneta
   if (V.coin && !coinShown && V.turn === 0) {
     coinShown = true; coinAt = Date.now(); play('coinflip', 0, COIN_FROM);
@@ -997,53 +933,27 @@ function runFx() {
     fxEl('coin', `<div class="disc"><span>TT!</span></div><div class="res">${esc(V.coin.face.toUpperCase())}! Vince ${esc(w)}</div>`);
   } else if (V.turn > 0) coinShown = true;
 }
+// l'attacco in corso può chiudere il duello?
+function letale(v, at) {
+  const all = [...v.emz, ...v.players.flatMap(p => p.m)].filter(Boolean), a = all.find(c => c.uid === at.a), t = at.t ? all.find(c => c.uid === at.t) : null, foe = v.players[1 - v.tp].lp; if (!a || a.atk === undefined) return false;
+  return !t ? a.atk >= foe : !!(t.faceup && t.pos !== 'def' && t.atk !== undefined) && a.atk - t.atk >= foe;
+}
+// testo dell'effetto attivato: riquadro in alto a destra che entra di lato e poi esce
+const righeDi = D => (Array.isArray(D.text) ? D.text : [D.text || '']).filter(Boolean);
+function testoEffetto(l, t) {
+  const D = CARDS[l.code]; if (!D) return; const e = $('#effetto'), R = righeDi(D), et = l.label && l.label !== 'Attivazione' ? l.label : '';
+  // la riga giusta è quella che ha più parole in comune con l'etichetta dell'effetto
+  const par = x => new Set((x.toLowerCase().match(/[a-zà-ù]{4,}/g) || [])), K = par(et); let best = R.length > 1 ? R[R.length - 1] : R[0] || '', bs = 0; for (const r of R) { let n = 0; const p = par(r); for (const w of K) if (p.has(w)) n++; if (n > bs) { bs = n; best = r; } }
+  M.dopo(t + 60, () => { e.classList.remove('via', 'hidden'); e.innerHTML = `<b>${esc(D.name)}</b> ${esc(best.length > 330 ? best.slice(0, 325) + '…' : best)}`; e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; });
+  M.dopo(t + 1900, () => { e.classList.add('via'); });
+}
 // ---------------- attacchi ----------------
-// attacco diretto: il bersaglio è il giocatore, cioè le carte che ha in mano (o il loro posto, se la mano è vuota)
-const defHand = () => V.tp === V.me ? $('#oppHand') : $('#myHand');
-function handBox(h) {
-  const L = [...h.querySelectorAll('.card')].map(c => c.getBoundingClientRect()).filter(q => q.width), box = (x0, y0, x1, y1) => ({ left: x0, top: y0, width: x1 - x0, height: y1 - y0 });
-  if (L.length) return box(Math.min(...L.map(q => q.left)), Math.max(0, Math.min(...L.map(q => q.top))), Math.max(...L.map(q => q.right)), Math.min(innerHeight, Math.max(...L.map(q => q.bottom))));
-  const q = h.getBoundingClientRect(), g = document.querySelector('#board .grid').getBoundingClientRect(), x = g.left + g.width / 2; return box(x - 40, q.top, x + 40, q.bottom);
+// la carta prende la rincorsa e si schianta sul bersaglio nell'istante del colpo (anche del suono); poi il campo si aggiorna e runFx disegna il colpo
+async function attacca(at, nv) {
+  const fine = !!nv.ended && nv.players.some((p, i) => p.lp <= 0 && V.players[i].lp > 0), snd = atkPend, T = AT.RINCORSA * (fine ? 1.25 : 1) / 1000, hit = HIT[snd] || .6; atkPend = '';
+  if (snd) play(snd, Math.max(0, T / M.passo() - hit), Math.max(0, hit - T / M.passo()));
+  const d = await AT.assalto(V, at, { lenta: fine, scritta: !detto }); if (d) { d.letale = fine; dashed = d; }
 }
-const atkEls = at => { const a = document.querySelector(`#board .card[data-uid="${at.a}"]`), t = at.t ? document.querySelector(`#board .card[data-uid="${at.t}"]`) : defHand(); return a && t ? { a, t, ra: a.getBoundingClientRect(), rt: at.t ? t.getBoundingClientRect() : handBox(t) } : null; };
-const midOf = r => [r.left + r.width / 2, r.top + r.height / 2];
-// freccia grande dall'attaccante al bersaglio e riquadro "chi attacca chi" con i valori
-function showAttack(fresh) {
-  const e = V.attack && !V.ended && !$('#game').classList.contains('hidden') ? atkEls(V.attack) : null; let box = $('#atkShow');
-  if (!e) { if (box) box.remove(); return; }
-  if (!box) { box = el('div'); box.id = 'atkShow'; document.body.append(box); }
-  const mine = V.tp === V.me, ca = uidMap.get(V.attack.a), ct = V.attack.t ? uidMap.get(V.attack.t) : null, foe = V.players[1 - V.tp];
-  const side = (c, val) => `<div class="as-c">${c ? `<i style="${c.code ? `background-image:url(${cardImg(c.code)})` : ''}"></i>` : '<i class="lp">♥</i>'}<div><b>${c ? c.code ? esc(short(CARDS[c.code].name).split(',')[0]) : 'Mostro coperto' : esc(foe.name)}</b><span>${val}</span></div></div>`;
-  const val = !ct ? 'LP ' + foe.lp : ct.pos === 'def' ? 'DEF ' + (ct.faceup && ct.def !== undefined ? ct.def : '?') : 'ATK ' + ct.atk;
-  const [x1, y1] = midOf(e.ra), [cx, cy] = midOf(e.rt), L = Math.hypot(cx - x1, cy - y1) || 1, cut = Math.min(L * .4, Math.min(e.rt.width, e.rt.height) * .42), x2 = cx - (cx - x1) / L * cut, y2 = cy - (cy - y1) / L * cut;
-  const bend = Math.min(60, L * .14) * (x2 >= x1 ? 1 : -1), qx = (x1 + x2) / 2 + (y2 - y1) / L * bend, qy = (y1 + y2) / 2 - (x2 - x1) / L * bend, d = `M${x1} ${y1} Q${qx} ${qy} ${x2} ${y2}`;
-  box.className = (mine ? 'own' : 'foe') + (fresh ? ' fresh' : '') + (mine && !ct ? ' low' : ''); // low: il riquadro lascia libera la mano avversaria
-  box.innerHTML = `<svg><defs><marker id="atkHead" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0 0L10 5L0 10L2.6 5z"/></marker></defs><path class="ao" pathLength="100" d="${d}"/><path class="ai" pathLength="100" d="${d}" marker-end="url(#atkHead)"/></svg>
-    <div class="as-box">${side(ca, 'ATK ' + (ca ? ca.atk : '?'))}<em>⚔<small>${ct ? 'attacca' : 'attacco diretto'}</small></em>${side(ct, val)}</div>`;
-}
-addEventListener('resize', () => { if (V && $('#atkShow')) showAttack(false); });
-// la carta prende la rincorsa e si schianta sul bersaglio: finisce nell'istante del colpo (anche del suono), poi il campo si aggiorna
-async function attackDash(at) {
-  const e = atkEls(at); if (!e) return; const snd = atkPend, hit = HIT[snd] || .6, T = Math.min(1.1, Math.max(.6, hit)); atkPend = '';
-  if (snd) play(snd, Math.max(0, T - hit), Math.max(0, hit - T));
-  const [x1, y1] = midOf(e.ra), [x2, y2] = midOf(e.rt), dx = x2 - x1, dy = y2 - y1, def = e.a.classList.contains('def'), h = def ? e.ra.width : e.ra.height, w = h * 59 / 86;
-  const f = el('div', 'atkfly'); f.style.cssText = `left:${x1 - w / 2}px;top:${y1 - h / 2}px;width:${w}px;height:${h}px;background-image:${e.a.style.backgroundImage}`; if (e.a.classList.contains('vs')) turned(f); document.body.append(f); e.a.style.visibility = 'hidden';
-  const tilt = Math.max(-16, Math.min(16, dx / 25));
-  f.animate([{ transform: 'none', easing: 'ease-out' }, { transform: `translate(${-dx * .1}px, ${-dy * .1}px) scale(1.35) rotate(${-tilt * .5}deg)`, offset: .5, easing: 'ease-in-out' }, { transform: `translate(${-dx * .13}px, ${-dy * .13}px) scale(1.4) rotate(${-tilt * .6}deg)`, offset: .72, easing: 'cubic-bezier(.7,0,1,.6)' }, { transform: `translate(${dx * .86}px, ${dy * .86}px) scale(1.2) rotate(${tilt}deg)` }], { duration: T * 1000, fill: 'forwards' });
-  await sleep(T * 1000); fxEl('slash', '', x2, y2); const box = $('#atkShow'); if (box) box.remove();
-  dashed = { a: at.a, t: at.t, back(na, nt) {
-    if (nt) nt.animate([{ translate: '0 0' }, { translate: `${Math.sign(dx) * 7 || 5}px -5px` }, { translate: '-5px 4px' }, { translate: '0 0' }], { duration: 260 });
-    if (!na) { f.remove(); return; } // l'attaccante è stato distrutto: non torna indietro
-    na.style.visibility = 'hidden'; const done = () => { na.style.visibility = ''; f.remove(); };
-    const an = f.animate([{ transform: `translate(${dx * .86}px, ${dy * .86}px) scale(1.2) rotate(${tilt}deg)` }, { transform: `translate(${dx * .5}px, ${dy * .5}px) scale(1.25)`, offset: .4 }, { transform: 'none' }], { duration: 380, easing: 'ease-out', fill: 'forwards' }); an.onfinish = done; setTimeout(done, 600);
-  } };
-}
-function countLP(box, from, to) {
-  const t0 = performance.now(), dur = 700;
-  const step = t => { const k = Math.min(1, (t - t0) / dur); box.textContent = Math.round(from + (to - from) * k); if (k < 1) requestAnimationFrame(step); };
-  requestAnimationFrame(step);
-}
-
 
 // ---------------- visore dei replay ----------------
 async function openReplay(id) {
@@ -1109,7 +1019,7 @@ function rpPlay(on) {
     await stepAnimated(RP.i + 1);
     if (RP !== me || !RP.playing) return;
     const nx = RP.seq[RP.i + 1];
-    RP.t = setTimeout(tick, (nx && nx.frame ? 0 : 700) / RP.speed);
+    RP.t = setTimeout(tick, (nx && nx.frame ? 0 : 260) / RP.speed);
   };
   RP.t = setTimeout(tick, 900 / RP.speed);
 }

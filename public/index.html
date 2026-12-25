@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Duelli TT">
 <link rel="icon" href="icon.svg">
 <title>Duelli Teletubbylandia</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="campo.css"><link rel="stylesheet" href="scene.css">
 </head>
 <body>
 <div id="app">
@@ -40,7 +40,7 @@
       <a href="#/tutorial" class="mn">TUTORIAL</a>
       <a href="#/shop" class="mn">SHOP</a>
     </nav>
-    <div class="home-tools"><button class="tbtn" id="home3d"><span>🧊</span>3D sì</button><button class="tbtn" id="homeSnd"><span>🔊</span>Suoni</button><button class="tbtn" id="logout"><span>⏻</span>Esci</button></div>
+    <div class="home-tools"><button class="tbtn" id="home3d"><span>✨</span>Grafica piena</button><button class="tbtn" id="homeSnd"><span>🔊</span>Suoni</button><button class="tbtn" id="logout"><span>⏻</span>Esci</button></div>
     <div class="logo small corner">Duelli <span>Teletubbylandia</span></div>
   </section>
 
@@ -136,27 +136,40 @@
   </section>
 
   <!-- PARTITA -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <linearGradient id="gIco" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8f1ff"/><stop offset="1" stop-color="#2f9bf0"/></linearGradient>
+    <linearGradient id="gSpa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#dfe8ff" stop-opacity=".55"/></linearGradient>
+  </defs></svg>
   <section id="game" class="screen hidden">
-    <div id="topbar">
-      <button class="btn ghost tiny" id="backLobby" title="Torna alla lobby">☰</button>
-      <div class="pl opp"><span class="nmx" id="oppNmx"></span><span class="av" id="oppAv"></span><span class="nm" id="oppName"></span><span class="lpw"><i>LP</i><span class="lp" id="oppLP">8000</span></span></div>
-      <div id="mid"><div id="phases"></div><div id="score" class="hidden"></div></div>
-      <div class="pl me"><span class="nmx" id="myNmx"></span><span class="av" id="myAv"></span><span class="nm" id="myName"></span><span class="lpw"><i>LP</i><span class="lp" id="myLP">8000</span></span></div>
-      <button class="btn ghost tiny" id="sndBtn" title="Suoni">🔊</button>
-      <button class="btn ghost tiny" id="logBtn" title="Registro">📜</button>
+    <div id="scena">
+      <div id="sfondo"></div>
+      <div id="board"></div>
+      <button id="phaseDisc"><i class="moneta"><b class="f mio"></b><b class="f suo"></b></i><span class="tx"><span class="t"></span><span class="p"></span></span></button>
+      <div id="oppHand" class="hand opp"></div>
+      <div id="myHand" class="hand me"></div>
+      <div id="buio"></div>
+      <div id="voli"><div class="piano"></div></div>
+      <canvas id="vfx"></canvas>
     </div>
-    <div id="oppHand" class="hand opp"></div>
-    <div id="board"></div>
-    <div id="myHand" class="hand me"></div>
+    <div id="palco"><div class="c"></div></div>
+    <div id="topbar">
+      <button class="tondo" id="backLobby" title="Menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L1.4 14.3v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8zM12 8.6a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" fill-rule="evenodd"/></svg></button>
+      <div id="menuGioco" class="hidden"><button id="mgSuoni"></button><button id="mgResa">Arrenditi</button><button id="mgEsci">Torna al menu</button></div>
+      <div class="pl opp"><span class="av" id="oppAv"></span><span class="nmx" id="oppNmx"></span><span class="lpw"><i>LP</i><span class="lp" id="oppLP">8000</span></span><span class="nm" id="oppName"></span></div>
+      <div id="mid"><div id="phases"></div><div id="score" class="hidden"></div></div>
+      <div class="pl me"><span class="av" id="myAv"></span><span class="nmx" id="myNmx"></span><span class="lpw"><i>LP</i><span class="lp" id="myLP">8000</span></span><span class="nm" id="myName"></span></div>
+      <button class="tondo" id="sndBtn" title="Suoni" aria-label="Suoni"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4.5v-15L7 9z"/><path class="on" d="M15 8.2a5 5 0 0 1 0 7.6M17.6 5.4a9 9 0 0 1 0 13.2" fill="none" stroke-width="2" stroke-linecap="round"/><path class="off" d="M15.5 9l6 6M21.5 9l-6 6" fill="none" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      <button class="tondo" id="logBtn" title="Registro" aria-label="Registro"><svg viewBox="0 0 24 24"><path d="M9 2h6v2h3.5v18h-13V4H9zM8 9.2h8v1.5H8zm0 3.4h8v1.5H8zm0 3.4h8v1.5H8z" fill-rule="evenodd"/></svg></button>
+    </div>
     <div id="bottombar">
       <div id="status"></div>
       <div id="phaseBtns"></div>
     </div>
+    <div id="effetto" class="hidden"></div>
     <div id="chainBox" class="hidden"></div>
-    <button id="phaseDisc"><span class="t"></span><span class="p"></span></button>
     <button id="undoBtn" class="hidden" title="Annulla l'azione">✕<span>CANCEL</span></button>
     <div id="phasePop" class="hidden"></div>
-    <div id="replayBar" class="hidden"><button class="btn tiny" id="rpStart" title="Inizio">⏮</button><button class="btn tiny" id="rpBack" title="Indietro">◀</button><button class="btn gold tiny" id="rpPlay">▶</button><button class="btn tiny" id="rpFwd" title="Avanti">▶▶</button><span id="rpPos"></span><button class="btn tiny" id="rpSide" title="Cambia punto di vista">⇅</button><button class="btn tiny" id="rpSpeed">1x</button></div>
+    <div id="replayBar" class="hidden"><button id="rpStart" title="Inizio" aria-label="Inizio">⏮</button><button id="rpBack" title="Indietro" aria-label="Indietro">◀</button><button id="rpPlay" aria-label="Pausa">❚❚</button><button id="rpFwd" title="Avanti" aria-label="Avanti">▶▶</button><button id="rpSpeed" title="Velocità">1x</button><button id="rpSide" title="Cambia punto di vista" aria-label="Cambia punto di vista">⇅</button><span id="rpPos"></span></div>
     <div id="tutGoal" class="hidden"></div>
     <div id="brainrot" class="hidden"></div>
     <div id="tutBox" class="hidden"></div>

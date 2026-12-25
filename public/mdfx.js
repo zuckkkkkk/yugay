@@ -11,21 +11,8 @@ export { isOver, preload, LAND_OVER };
 const layer = () => document.getElementById('fx');
 function fx(cls, html, ttl) { const e = el('div', 'fx ' + cls, html); if (!(skipping && / scene/.test(' ' + cls))) layer().append(e); if (ttl) setTimeout(() => e.remove(), ttl); return e; }
 
-// rarità delle carte nelle scene: la funzione (uid della carta) -> rarità la dà app.js
-let rarOf = null;
-export const setRarOf = f => { rarOf = f; };
-const foil = (node, code, uid) => { const r = rarOf && node && rarOf(uid); if (r) applyRar(node, code, r, true); };
-
-// attese che si possono saltare toccando lo schermo (come in Master Duel)
-let skipFns = new Set(), skipping = false;
-export function clearSkip() { skipping = false; }
-export function wait(ms) {
-  if (skipping) return Promise.resolve();
-  return new Promise(res => { const t = setTimeout(done, ms); function done() { clearTimeout(t); skipFns.delete(done); res(); } skipFns.add(done); });
-}
-export function skipAll() { skipping = true; for (const f of [...skipFns]) f(); for (const e of document.querySelectorAll('.fx.scene')) e.remove(); }
-export const sceneActive = () => !!document.querySelector('.fx.scene');
-
+import { rarDi, foil, wait } from './scene.js';
+const skipping = false, rarOf = rarDi;
 // parte dell'immagine della carta con solo l'artwork (immagini 900x1312)
 export const artStyle = code => `background-image:url(${cardImg(code, true)});background-size:133.9% 195.8%;background-position:50% 38.3%`;
 const stars = n => '<span class="st">' + '★'.repeat(Math.max(0, Math.min(13, n || 0))) + '</span>';
