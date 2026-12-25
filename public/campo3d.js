@@ -14,14 +14,15 @@ const SCENE = {
       { i: 'bandiera', o: [-4.72, -1.95, 1.3], v: 0, m: 'vento' }, { i: 'lanterna', o: [4.12, -.9, .5], v: 0, m: 'luce' }, { i: 'sacchi', o: 0, v: [-1.9, -3.95, .7], f: 1 }, { i: 'sacchi', o: 0, v: [1.9, -3.95, .7] }] } },
 };
 const auto = { tinta: '#7fd0ff', op: { pezzi: [] }, me: { pezzi: [] } };
-const lati = { op: null, me: null }; let campo = null, corn = null;
+const lati = { op: null, me: null }; let campo = null, corn = null, crepe = null;
 // il campo viene ridisegnato a ogni mossa: le scene restano fuori, così le animazioni non ripartono
 export function renderCampo(V, board) {
   const di = i => { const f = V.players[i].f; return f && f.code && f.faceup !== false ? String(f.code) : ''; }, mio = di(V.me), suo = di(1 - V.me), uno = !(mio && suo);
   if (!campo) { campo = document.createElement('div'); campo.className = 'piano campo3d'; }
   if (campo.parentElement !== board || board.firstChild !== campo) board.prepend(campo);
   // le cornici dorate delle zone restano sopra all'illustrazione
-  if (!corn) { corn = document.createElement('div'); corn.className = 'cornici'; } if (corn.previousSibling !== campo) campo.after(corn); corn.classList.toggle('si', !!(mio || suo));
+  if (!corn) { corn = document.createElement('div'); corn.className = 'cornici'; } if (!crepe) { crepe = document.createElement('div'); crepe.className = 'crepate'; crepe.innerHTML = '<div class="crepe op"></div><div class="crepe me"></div>'; } // le crepe dei punti vita bassi (attacco.js) si vedono anche sopra a un terreno
+  if (crepe.previousSibling !== campo) campo.after(crepe); if (corn.previousSibling !== crepe) crepe.after(corn); corn.classList.toggle('si', !!(mio || suo));
   for (const l of ['op', 'me']) {
     const code = l === 'me' ? mio || suo : suo || mio, gira = uno ? !mio : l === 'op', k = code + (uno ? 'u' : 'd') + (gira ? 'g' : ''), old = lati[l];
     if ((old ? old.k : '') !== (code ? k : '')) {

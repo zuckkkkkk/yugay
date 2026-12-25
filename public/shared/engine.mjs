@@ -64,7 +64,7 @@ export class Duel {
       let from = t.phase || 'draw';
       this.events = [];
       for (;;) {
-        this.turnCount++; this.nsUsed = false;
+        if (this.turnCount) this.stacca(); else this.visto = this.logs.length; this.turnCount++; this.nsUsed = false;
         this.log('— Turno ' + this.turnCount + ' di ' + this.pn(this.tp) + ' —');
         yield* this.turn(from); from = null;
         this.tp = 1 - this.tp;
@@ -88,7 +88,7 @@ export class Duel {
     try {
       const r = this.gen.next(ans);
       if (r.done) { this.pending = null; return; }
-      this.pending = r.value;
+      this.pending = r.value; this.visto = this.logs.length;
     } catch (e) {
       if (e instanceof GameOver) { this.pending = null; return; }
       throw e;
@@ -583,7 +583,9 @@ export class Duel {
     yield* this.resolveChain();
   }
   // istantanea dello stato per chi guarda (pausa tra un anello e l'altro della catena)
-  frame() { if (this.onFrame) this.onFrame(); }
+  frame() { this.visto = this.logs.length; if (this.onFrame) this.onFrame(); }
+  // prima di cambiare fase o turno: se dall'ultima istantanea è successo qualcosa (oltre alla pescata del turno), chi guarda lo vede prima della scritta della fase
+  stacca() { if (this.logs.slice(this.visto || 0).some(l => !/^(\[|— |Peschi )| pesca 1 carta/.test(l.t))) this.frame(); }
   *resolveChain() {
     this.frame();
     while (this.chain.length) {
@@ -1055,14 +1057,14 @@ export class Duel {
       for (const p of [0, 1]) this.draw(p, 5);
       this.events = [];
       for (;;) {
-        this.turnCount++; this.nsUsed = false;
+        if (this.turnCount) this.stacca(); else this.visto = this.logs.length; this.turnCount++; this.nsUsed = false;
         this.log('— Turno ' + this.turnCount + ' di ' + this.pn(this.tp) + ' —');
         yield* this.turn();
         this.tp = 1 - this.tp;
       }
     } catch (e) { if (e instanceof GameOver) return; throw e; }
   }
-  setPhase(ph) { this.phase = ph; this.log('[' + PHASE_NAMES[ph] + ']'); }
+  setPhase(ph) { this.stacca(); this.phase = ph; this.log('[' + PHASE_NAMES[ph] + ']'); }
   *turn(from) {
     const p = this.tp;
     this.noBP = this.skipBP[p] !== undefined && this.skipBP[p] < this.turnCount;

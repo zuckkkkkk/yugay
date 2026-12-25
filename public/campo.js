@@ -74,7 +74,7 @@ let fatto = '';
 function sfondo() {
   const s = document.getElementById('sfondo'); if (!s) return; const k = cam.v ? 'v' : 'o', big = cam.H * (devicePixelRatio || 1) > 1250 && !cam.v, src = `img/arena/${cam.v ? 'verticale' : big ? 'orizzontale-g' : 'orizzontale'}.webp`;
   if (fatto !== src) {
-    fatto = src; const [w, h] = cam.g.arena; s.innerHTML = `<i class="ar" style="--aw:${w};--ah:${h};background-image:url(${src})"></i><div class="crepe op"></div><div class="crepe me"></div><div class="lumi"></div>`;
+    fatto = src; const [w, h] = cam.g.arena; s.innerHTML = `<i class="ar" style="--aw:${w};--ah:${h};background-image:url(${src})"></i><div class="lumi"></div>`;
     LUMI[k].forEach((l, n) => { const e = el('b'); e.style.cssText = `--n:${n};--s:${l[3]}`; e._p = l; s.lastChild.append(e); });
   }
   for (const e of s.querySelectorAll('.lumi b')) { const p = project(e._p[0], e._p[1], e._p[2]); e.style.left = p.x + 'px'; e.style.top = p.y + 'px'; }

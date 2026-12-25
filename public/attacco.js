@@ -119,6 +119,6 @@ function disegna(op, s) {
   const d = CREPE.map(L => poli(fitta(L), 8.5)).join('') + RAMI.map(([i, j, b]) => poli(fitta([CREPE[i][j], b]), 4.5)).join(''); op.innerHTML = `<svg width="${cam.W}" height="${cam.H}"><path d="${d}"/></svg>`;
 }
 export function crepe(V, subito) {
-  for (const p of [0, 1]) { const op = document.querySelector(p === V.me ? '#sfondo .crepe.me' : '#sfondo .crepe.op'), giu = V.players[p].lp <= SOGLIA && V.turn > 0; if (!op) continue; if (giu !== op.classList.contains('si')) { if (giu) disegna(op, p === V.me ? -1 : 1); op.classList.toggle('si', giu); op.classList.toggle('ora', giu && !subito && !rotto[p]); } rotto[p] = giu; }
+  for (const p of [0, 1]) { const op = document.querySelector(p === V.me ? '#board .crepe.me' : '#board .crepe.op'), giu = V.players[p].lp <= SOGLIA && V.turn > 0; if (!op) continue; if (giu !== op.classList.contains('si')) { if (giu) disegna(op, p === V.me ? -1 : 1); op.classList.toggle('si', giu); op.classList.toggle('ora', giu && !subito && !rotto[p]); } rotto[p] = giu; }
 }
-onLayout(() => { for (const e of document.querySelectorAll('#sfondo .crepe.si')) disegna(e, e.classList.contains('me') ? -1 : 1); });
+onLayout(() => { for (const e of document.querySelectorAll('#board .crepe.si')) disegna(e, e.classList.contains('me') ? -1 : 1); });

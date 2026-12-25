@@ -381,7 +381,7 @@ function render() {
   const dkz = maz(P[meI].deck, 'Il tuo Deck', meI + 'deck'); dkz.classList.add('mydeck');
   dkz.onclick = ev => { ev.stopPropagation(); deckMenu(dkz); };
   if (pr && pr.type === 'zone') for (const o of pr.zones) { const z = g.querySelector(`[data-zone="${zkey(o)}"]`); if (z) z.classList.add('pick'); }
-  for (const x of [...$('#board').children]) if (!x.classList.contains('campo3d')) x.remove();
+  for (const x of [...$('#board').children]) if (!x.matches('.campo3d, .crepate, .cornici')) x.remove();
   $('#board').append(g); renderCampo(V, $('#board'));
   window.__V = V;
 
