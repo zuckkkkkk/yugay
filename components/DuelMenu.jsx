@@ -5,7 +5,7 @@ export default function DuelMenu() {
       <div className="dm-body">
         <div className="dm-left">
           <h4>Ranked Duel</h4>
-          <div className="tile ranked soon"><div className="t-top"><b>Classificata</b><span>Stagione 1</span></div><div className="emblem">♛</div><div className="t-bot">Coming soon</div></div>
+          <a className="tile ranked" href="#/classificata"><div className="t-top"><b>Classificata</b><span id="dmSeason"></span></div><div className="emblem">♛</div><div className="t-bot" id="dmRank">Punti, serie e testa a testa</div></a>
           <h4>Free Duel</h4>
           <a className="tile single" href="#/stanze/single"><div className="t-top"><b>Partita singola</b></div><div className="emblem">⚔</div><div className="t-bot">Al meglio di 1</div></a>
           <div className="tile-row">
@@ -13,7 +13,7 @@ export default function DuelMenu() {
             <a className="tile casual" href="#/stanze/bo3"><div className="t-top"><b>Casual Match</b></div><div className="emblem">◈</div><div className="t-bot">Al meglio di 3</div></a>
           </div>
         </div>
-        <div className="dm-right" style={{ backgroundImage: 'url(/ui/duel-art.webp)' }}><h4>Event Duel</h4><div className="soon-big">Coming Soon !</div></div>
+        <div className="dm-right" style={{ backgroundImage: 'url(/ui/duel-art.webp)' }}><h4>In testa adesso</h4><div id="dmTop"></div></div>
       </div>
     </section>
   );

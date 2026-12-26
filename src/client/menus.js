@@ -27,9 +27,38 @@ export function showHome() {
   const name = S.me ? S.me.name : '';
   $('#pname').textContent = name;
   $('#homeAdmin').classList.toggle('hidden', !(S.me && S.me.admin));
-  $('#plv').textContent = (S.me && S.me.level) || 1;
+  $('#plv').textContent = (S.me && S.me.level) || 1; $('.xp i').style.width = Math.max(4, (S.me && S.me.xp) || 0) + '%';
   $('#avatar').textContent = name ? name[0].toUpperCase() : '?';
 }
+
+// ---------------- classificata ----------------
+const MONTH = s => { const [y, m] = s.split('-').map(Number); return new Intl.DateTimeFormat('it-IT', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(y, m - 1, 1)); };
+const rankRow = (r, me) => `<div class="rk-row${r.id === me ? ' me' : ''}${r.pos < 4 ? ' p' + r.pos : ''}"><b>${r.pos}</b><span class="n">${esc(r.name)}<small>${esc(r.title)}</small></span><span class="wl">${r.w} V · ${r.l} S</span><span class="st">${r.streak > 1 ? '🔥 ' + r.streak : ''}</span><strong>${r.pts}</strong></div>`;
+export async function showDuelMenu() {
+  try {
+    const s = await api('/api/ranked');
+    $('#dmSeason').textContent = 'Stagione di ' + MONTH(s.season);
+    $('#dmRank').textContent = s.me.pos ? `Sei ${s.me.pos}° con ${s.me.pts} punti` : 'Gioca la prima e entri in classifica';
+    $('#dmTop').innerHTML = s.table.length ? s.table.slice(0, 5).map(r => rankRow(r, S.me.id)).join('') : '<p class="small">Nessuno ha ancora giocato. Il primo posto è libero.</p>';
+  } catch {}
+}
+export async function showRanked() {
+  await loadDecks(); fillDeckSelect($('#rkDeck'));
+  let s; try { s = await api('/api/ranked'); } catch (e) { toast(e.message); return; }
+  const m = s.me, t = s.table, above = m.pos > 1 ? t[m.pos - 2] : null, below = m.pos && t[m.pos];
+  $('#rkTitle').textContent = 'Classificata, stagione di ' + MONTH(s.season);
+  $('#rkLeft').textContent = s.daysLeft ? (s.daysLeft === 1 ? 'Manca 1 giorno' : 'Mancano ' + s.daysLeft + ' giorni') : 'Ultimo giorno';
+  const goal = !m.pos ? 'Gioca la prima e entri in classifica.' : above ? `${above.pts - m.pts || 1} punti per prendere ${esc(above.name)}.` : below ? `Primo. ${esc(below.name)} è a ${m.pts - below.pts} punti.` : 'Primo. Per ora da solo.';
+  $('#rkMe').innerHTML = `<div class="em">♛</div><div><b>${m.pts}</b><span>${esc(m.title)}${m.pos ? ', ' + m.pos + '°' : ''}</span></div><p>${goal}${m.streak > 1 ? ' ' + m.streak + ' vittorie di fila.' : ''}</p>`;
+  $('#rkTable').innerHTML = (t.length ? t.map(r => rankRow(r, S.me.id)).join('') : '<p class="rk-empty">Il primo posto è libero. Prendilo tu.</p>') + (s.champion ? `<p class="small">Campione di ${MONTH(s.champion.season)}: <b>${esc(s.champion.name)}</b> con ${s.champion.pts} punti</p>` : '');
+  $('#rkRivals').innerHTML = s.rivals.map(r => `<div class="rk-h2h"><span>${esc(r.name)}</span><b class="${r.w > r.l ? 'up' : r.w < r.l ? 'down' : ''}">${r.w}–${r.l}</b></div>`).join('') || '<p class="small">Ancora nessuno.</p>';
+  $('#rkLast').innerHTML = s.last.map(r => `<div class="rk-h2h"><span><b>${esc(r.win)}</b> batte ${esc(r.lose)}</span><b>${r.delta ? '+' + r.delta : '='}</b></div>`).join('') || '<p class="small">Ancora nessuna.</p>';
+}
+$('#rkPlay').onclick = async () => {
+  const b = $('#rkPlay'); b.disabled = true;
+  try { const r = await api('/api/ranked/play', { deck: deckPayload(selectedDeck()) }); location.hash = '#/r/' + r.code; } catch (e) { toast(e.message); }
+  b.disabled = false;
+};
 
 // ---------------- stanze ----------------
 let roomsFormat = 'single';
@@ -47,7 +76,7 @@ export async function showRooms(format) {
     if (!list.length) box.innerHTML = '<p class="small">Nessuna stanza aperta. Creane una e manda il codice a un amico.</p>';
     for (const r of list) {
       const st = { waiting: 'aspetta un avversario', playing: 'in corso', between: 'tra un duello e l\'altro', ended: 'finita', new: 'prova da solo', broken: 'errore' }[r.status] || r.status;
-      const d = el('div', 'room', `<div><b>${esc(r.code)}</b> · ${esc(r.players.join(' vs '))}<div class="small">${r.format === 'bo3' ? 'Al meglio dei 3' + (r.score ? ' (' + r.score.join('-') + ')' : '') : 'Al meglio di 1'} · ${st}${r.solo ? ' (da solo)' : ''}</div></div>`);
+      const d = el('div', 'room', `<div><b>${esc(r.code)}</b> · ${esc(r.players.join(' vs '))}<div class="small">${r.ranked ? 'Classificata' : r.format === 'bo3' ? 'Al meglio dei 3' + (r.score ? ' (' + r.score.join('-') + ')' : '') : 'Al meglio di 1'} · ${st}${r.solo ? ' (da solo)' : ''}</div></div>`);
       const b = el('button', 'btn', mine(r) ? 'Rientra' : 'Sfida');
       b.onclick = () => { location.hash = '#/r/' + r.code; };
       const btns = el('div', 'roombtns'); btns.append(b);
@@ -65,8 +94,8 @@ export async function showRooms(format) {
     }
   } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
 }
-function fillDeckSelect() {
-  const s = $('#deckSel'); s.innerHTML = '';
+function fillDeckSelect(s = $('#deckSel')) {
+  s.innerHTML = '';
   const cur = selectedDeck();
   for (const d of allDecks()) {
     const bad = !d.starter && deckProblems(d).length > 0;

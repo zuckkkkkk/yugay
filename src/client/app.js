@@ -1,7 +1,7 @@
 import { CARDS } from '../game/carddata.mjs';
 import { play, toggleMute, isMuted } from './sound.js';
 import { $, el, esc, short, cardImg, S, setMe, api, toast } from './util.js';
-import { showHome, showRooms, showDecks, showBuilder, showReplays, selectedDeck, loadDecks, shareReplay } from './menus.js';
+import { showHome, showRooms, showDecks, showBuilder, showReplays, showDuelMenu, showRanked, selectedDeck, loadDecks, shareReplay } from './menus.js';
 import { replayDuel } from '../game/room.mjs';
 import { destroyFx, toGraveFx, banishFx, flyFx, summonFx, activateFx, screenShake } from './fx.js';
 import * as MD from './mdfx.js';
@@ -39,7 +39,7 @@ function answer(a) { if (RP || framesBusy()) return; closePrompt(); sendMsg({ t:
 window.__answer = a => { if (framesBusy()) return false; answer(a); return true; };
 
 // ---------------- schermate ----------------
-const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'game'];
+const SCREENS = ['login', 'home', 'duelmenu', 'ranked', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'game'];
 function show(id) { for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id !== 'game') { stopFrames(); closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); $('#logPanel').classList.add('hidden'); $('#reveal').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
 function logout() { setMe(null); fetch('/api/logout', { method: 'POST' }).catch(() => {}); closeWs(); route(); }
 function closeWs() { if (ws) { ws.onclose = ws.onmessage = null; ws.close(); ws = null; } wsCode = null; }
@@ -58,13 +58,14 @@ function route() {
   closeWs();
   if ((m = h.match(/^#\/replay\/(\w+)/))) { show('game'); openReplay(m[1]); return; }
   RP = null; stopReplay();
-  if (h.startsWith('#/duel')) { backTo = '#/duel'; show('duelmenu'); }
+  if (h.startsWith('#/duel')) { backTo = '#/duel'; show('duelmenu'); showDuelMenu(); }
+  else if (h.startsWith('#/classificata')) { backTo = '#/classificata'; show('ranked'); showRanked(); }
   else if ((m = h.match(/^#\/stanze\/(single|bo3)/))) { backTo = h; show('rooms'); showRooms(m[1]); }
   else if ((m = h.match(/^#\/mazzi\/([\w-]+)/))) { show('builder'); showBuilder(m[1]); }
   else if (h.startsWith('#/mazzi')) { show('decks'); showDecks(); }
   else if (h.startsWith('#/replay')) { backTo = '#/replay'; show('replays'); showReplays(); }
   else if (h.startsWith('#/tutorial')) { show('tutorial'); showTutMap(); }
-  else { show('home'); showHome(); }
+  else { show('home'); showHome(); api('/api/me').then(me => { setMe(me); if (document.body.dataset.screen === 'home') showHome(); }).catch(() => {}); }
 }
 function goBack() { location.hash = backTo || '#/duel'; }
 window.addEventListener('hashchange', route);
@@ -75,6 +76,7 @@ $('#loginForm').onsubmit = async e => {
     const r = await api('/api/login', { user: $('#lu').value, pass: $('#lp').value });
     setMe({ ...r, level: 1 }); $('#lp').value = '';
     route();
+    api('/api/me').then(me => { setMe(me); if (document.body.dataset.screen === 'home') showHome(); }).catch(() => {});
   } catch (err) { $('#loginErr').textContent = err.message; }
 };
 $('#logout').onclick = () => { if (window.confirm('Vuoi uscire dall\'account?')) logout(); };
@@ -103,6 +105,17 @@ function leaveGame() {
   goBack();
 }
 
+const waLink = t => 'https://wa.me/?text=' + encodeURIComponent(t);
+// classificata: punti guadagnati o persi, sorpassi e serie, da mandare nel gruppo
+function rankLine(r) {
+  if (!r) return '';
+  if (!r.delta) return ' <span class="rk-delta">Più di tre partite oggi tra voi due: punti fermi</span>';
+  const up = r.was && r.pos < r.was ? ' · sali al ' + r.pos + '° posto' : r.pos ? ' · ' + r.pos + '° posto' : '';
+  return ` <span class="rk-delta ${r.delta > 0 ? 'up' : 'down'}">${r.delta > 0 ? '+' : '−'}${Math.abs(r.delta)}</span> <span class="small">${r.pts} punti${up}${r.streak > 1 ? ' · ' + r.streak + ' di fila' : ''}</span>`;
+}
+const brag = (r, foe) => `Ho battuto ${foe} su Duelli Teletubbylandia. +${r.delta}, ${r.pos}° in classifica${r.streak > 1 ? ', ' + r.streak + ' di fila' : ''}. Il prossimo? ${location.origin}/#/classificata`;
+let claimT = null;
+
 // ---------------- stato partita ----------------
 async function onState(m) {
   // azione annullata (CANCEL): si torna indietro senza rifare banner DUEL/fase né animazioni
@@ -115,7 +128,7 @@ async function onState(m) {
     return;
   }
   $('#waitRoom').classList.toggle('hidden', m.status !== 'waiting');
-  if (m.status === 'waiting') { $('#waitCode').textContent = m.code; $('#copyMsg').textContent = ''; }
+  if (m.status === 'waiting') { $('#waitCode').textContent = m.code; $('#copyMsg').textContent = ''; $('#waLink').href = waLink((m.ranked ? 'Classificata su Duelli Teletubbylandia. Chi ha il coraggio? ' : 'Ti sfido a Duelli Teletubbylandia: ') + location.origin + '/#/r/' + m.code); }
   if (m.status === 'new') { sendMsg({ t: 'start' }); return; }
   if (!m.views) return;
   if (m.code !== fxRoom) { fxRoom = m.code; resetFx(); }
@@ -340,13 +353,22 @@ function render() {
     const mw = last.score[0] > last.score[1] ? 0 : 1;
     let head = won && !last.solo ? 'Hai vinto il duello!' : 'Vince ' + esc(P[V.winner].name);
     if (last.format === 'bo3') head = matchOver ? (mw === meI && !last.solo ? 'Hai vinto il match ' : 'Match a ' + esc(last.players[mw]) + ' ') + last.score[mw] + '–' + last.score[1 - mw] + '!' : head + ' · ' + last.score[meI] + '–' + last.score[op];
-    st.innerHTML = `<b>${head}</b> · ${esc(V.winReason || '')}`;
+    st.innerHTML = `<b>${head}</b> · ${esc(V.winReason || '')}` + (matchOver ? rankLine(last.rank) : '');
+    if (matchOver && last.rank && last.rank.delta > 0) { const w = el('a', 'btn', 'Vantati nel gruppo'); w.href = waLink(brag(last.rank, P[op].name)); w.target = '_blank'; w.rel = 'noopener'; pb.append(w); }
     const rd = last.ready && last.ready.length ? ' (' + last.ready.length + '/2)' : '';
     const rb = el('button', 'btn gold', (matchOver ? 'Rivincita' : 'Duello successivo') + rd); rb.onclick = () => sendMsg({ t: matchOver ? 'rematch' : 'next' }); pb.append(rb);
     const lb = el('button', 'btn ghost', 'Esci'); lb.onclick = leaveGame; pb.append(lb);
     if (last.status === 'ended' || last.status === 'between') { const rp = el('button', 'btn ghost', 'Replay'); rp.onclick = () => { location.hash = '#/replay'; sendMsg({ t: 'leave' }); }; if (last.status === 'ended') pb.append(rp); }
   } else if (!pr) {
     st.innerHTML = V.waitingFor !== null ? `In attesa di <b>${esc(P[V.waitingFor].name)}</b>…` : '';
+    clearTimeout(claimT);
+    if (last.ranked && last.claimIn != null && V.waitingFor !== null) {
+      const at = last.n, show = () => {
+        if (!last || last.n !== at || !V || V.ended || $('#claimBtn')) return;
+        const b = el('button', 'btn gold', 'È sparito: prendi la vittoria'); b.id = 'claimBtn'; b.onclick = () => sendMsg({ t: 'claim' }); $('#phaseBtns').append(b);
+      };
+      if (last.claimIn > 0) claimT = setTimeout(show, last.claimIn + 500); else show();
+    }
   } else if (pr.type === 'idle') {
     st.innerHTML = `<b>${esc(pr.title || '')}</b> · tocca una carta illuminata`;
     const noCard = pr.options.filter(o => !o.uid && o.k !== 'phase');

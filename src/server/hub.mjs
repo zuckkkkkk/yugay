@@ -54,7 +54,15 @@ export async function createHub({ dir, secret, adminUser, adminPassword, oldUser
       sockets.delete(code);
       return false;
     }
-    db.saveRoom(core);
+    const over = core.outResults.splice(0);
+    if (!over.length) { db.saveRoom(core); return true; }
+    db.tx(() => {
+      for (const r of over) {
+        db.ranked.match(r.win, r.lose);
+        if (core.d.ranked) core.d.rank = db.ranked.record(r.win, r.lose);
+      }
+      db.saveRoom(core);
+    });
     return true;
   }
 
@@ -80,12 +88,29 @@ export async function createHub({ dir, secret, adminUser, adminPassword, oldUser
       return db.listRooms(Date.now() - LIST_DAYS * DAY)
         .filter(x => ((x.status === 'waiting' && !x.solo) || x.members.includes(me.id)) && !(x.left || []).includes(me.id));
     },
-    createRoom(me, { solo, format, deck }) {
+    standings: me => ({ ...db.ranked.standings(me.id), ...db.ranked.level(me.id) }),
+    level: me => db.ranked.level(me.id),
+    // un tasto solo: entra da chi aspetta (se è collegato adesso), se no riapre la tua sfida o ne crea una
+    playRanked(me, { deck }) {
+      const open = db.listRooms(Date.now() - LIST_DAYS * DAY).filter(r => r.ranked);
+      const mine = open.find(r => r.members.includes(me.id) && ['playing', 'between'].includes(r.status));
+      if (mine) return mine.code;
+      const wait = open.filter(r => r.status === 'waiting');
+      const there = wait.filter(r => r.host !== me.id && [...peers(r.code)].some(c => c.user.id === r.host && c.ws.readyState === 1));
+      if (there.length) {
+        for (const r of wait) if (r.host === me.id && ![...peers(r.code)].length) { const c = room(r.code); c.deleteMe = true; commit(c); }
+        return there.at(-1).code;
+      }
+      const own = wait.find(r => r.host === me.id);
+      if (own) { const c = room(own.code); c.deleteMe = true; commit(c); } // il mazzo può essere cambiato: si riapre
+      return hub.createRoom(me, { format: 'single', deck, ranked: true });
+    },
+    createRoom(me, { solo, format, deck, ranked }) {
       // contano solo quelle che vede in elenco e può chiudere; le finite da cui è uscito hanno un tetto più largo
       const mine = db.listRooms(Date.now() - LIST_DAYS * DAY).filter(r => r.host === me.id);
       if (mine.length >= MAX_ENDED || mine.filter(r => !(r.left || []).includes(me.id)).length >= MAX_ROOMS) throw bad('Hai troppe stanze aperte: chiudine qualcuna');
       let code; do code = newCode(); while (db.room(code));
-      let core; try { core = RoomCore.create(code, { id: me.id, name: me.name }, !!solo, format, deck); } catch (e) { throw bad(e.message); }
+      let core; try { core = RoomCore.create(code, { id: me.id, name: me.name }, !!solo, format, deck, !solo && !!ranked); } catch (e) { throw bad(e.message); }
       live.set(code, core);
       commit(core);
       return code;

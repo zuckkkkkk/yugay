@@ -1115,3 +1115,32 @@ body.tut #undoBtn { z-index: 19; }
 @media (max-width: 900px) and (max-height: 559px) {
   #tutGoal { left: 8px; transform: none; width: min(33vw, 280px); bottom: auto; top: calc(env(safe-area-inset-top) + 48px); }
 }
+
+/* ---- classificata */
+.rk-body { position: relative; z-index: 1; flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 24px; padding: 18px 3vw calc(18px + env(safe-area-inset-bottom)); align-content: start; }
+.rk-side { display: flex; flex-direction: column; gap: 12px; }
+.rk-side .small { margin: 0; }
+.rk-side .deckpick select { min-width: 0; flex: 1; }
+.rk-me { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: center; padding: 16px; border-radius: 12px; background: linear-gradient(135deg, #6a4709, #2a1c05); border: 2px solid var(--gold); }
+.rk-me .em { font-size: 54px; line-height: 1; color: var(--gold2); }
+.rk-me b { display: block; font-size: 2.6em; line-height: 1; font-variant-numeric: tabular-nums; }
+.rk-me span { color: var(--gold2); font-weight: 700; }
+.rk-me p { grid-column: 1 / -1; margin: 8px 0 0; }
+.rk-main { min-width: 0; }
+.rk-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 52px 64px; gap: 10px; align-items: center; padding: 9px 14px; border-radius: 10px; background: #0e1539cc; margin-bottom: 6px; animation: rkIn .35s ease-out backwards; }
+.rk-row:nth-child(2) { animation-delay: .05s; } .rk-row:nth-child(3) { animation-delay: .1s; } .rk-row:nth-child(n+4) { animation-delay: .15s; }
+@keyframes rkIn { from { opacity: 0; transform: translateX(24px); } }
+.rk-row > b { font-size: 1.3em; color: var(--dim); } .rk-row strong { font-size: 1.3em; text-align: right; font-variant-numeric: tabular-nums; }
+.rk-row .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rk-row small { display: block; font-weight: 500; color: var(--dim); }
+.rk-row .wl { color: var(--dim); font-size: .9em; white-space: nowrap; } .rk-row .st { white-space: nowrap; }
+.rk-row.p1 { background: #5b3e0a; } .rk-row.p1 > b, .rk-row.p1 small { color: var(--gold2); }
+.rk-row.me { outline: 2px solid var(--gold); outline-offset: -2px; }
+#dmTop .rk-row { grid-template-columns: 28px minmax(0, 1fr) 64px; max-width: 420px; } #dmTop .wl, #dmTop .st { display: none; }
+.rk-empty { font-size: 1.2em; }
+.rk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } .rk-two h3 { margin: 18px 0 6px; font-size: 1em; }
+.rk-h2h { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid #ffffff1c; }
+.up { color: var(--green); } .down { color: var(--red); }
+.rk-delta { font-weight: 800; } .rk-delta.up, .rk-delta.down { font-size: 1.3em; }
+.wait-btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; } a.btn { text-decoration: none; }
+@media (max-width: 760px) { .rk-body { grid-template-columns: 1fr; gap: 16px; padding-inline: 14px; } .rk-row { grid-template-columns: 26px minmax(0, 1fr) auto 56px; padding: 9px 10px; } .rk-row .wl { display: none; } .rk-two { grid-template-columns: 1fr; gap: 0; } }
+@media (prefers-reduced-motion: reduce) { .rk-row { animation: none; } }

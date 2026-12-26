@@ -32,6 +32,16 @@ node strumenti/utenti.mjs aggiungi lombu unapassword Lombu
 node strumenti/utenti.mjs password mattia nuovapassword
 ```
 
+## Classificata
+
+Menu, poi **Classificata**, poi **Gioca subito**: se qualcuno sta aspettando si parte contro di lui, se no si apre una sfida da mandare su WhatsApp.
+
+- Stagione di un mese, ora italiana. Si parte da 1000 punti; battere chi sta sopra vale di più (Elo, K 40).
+- Oltre tre partite al giorno tra le stesse due persone i punti non si muovono.
+- Chi non fa una mossa per 15 minuti può perdere: all'altro compare «È sparito: prendi la vittoria».
+- L'esperienza e il livello salgono con tutte le partite a due, anche libere.
+- Regole in `src/server/ranked.mjs`, attesa in `CLAIM_MS` (`src/game/room.mjs`).
+
 ## Backup
 
 Tutto sta in `/data`: `yugay.db` (con i file `-wal` e `-shm`) e `secret.txt`, la chiave delle sessioni. Copia l'intera cartella a container fermo.

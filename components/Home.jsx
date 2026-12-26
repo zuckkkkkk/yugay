@@ -5,6 +5,7 @@ export default function Home() {
       <div className="profile" id="profile"><div className="avatar" id="avatar"></div><div><div className="pname" id="pname"></div><div className="plv">Lv. <b id="plv">1</b><span className="xp"><i></i></span></div></div></div>
       <nav className="main-nav">
         <a href="#/duel" className="mn big">DUEL</a>
+        <a href="#/classificata" className="mn">CLASSIFICATA</a>
         <a href="#/mazzi" className="mn">DECK</a>
         <a href="#/tutorial" className="mn">TUTORIAL</a>
       </nav>

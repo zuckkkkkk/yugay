@@ -25,7 +25,7 @@ export default function Game() {
       <div id="tutGoal" className="hidden"></div>
       <div id="tutBox" className="hidden"></div>
       <div id="tutEnd" className="overlay hidden"></div>
-      <div id="waitRoom" className="overlay hidden"><div className="panel center"><h2>In attesa dell'avversario…</h2><p>Codice stanza</p><div className="code" id="waitCode"></div><button className="btn" id="copyLink">Copia link da mandare</button><p className="small" id="copyMsg"></p><button className="btn ghost" id="waitBack">Annulla la stanza</button></div></div>
+      <div id="waitRoom" className="overlay hidden"><div className="panel center"><h2>In attesa dell'avversario…</h2><p>Codice stanza</p><div className="code" id="waitCode"></div><div className="wait-btns"><a className="btn gold" id="waLink" target="_blank" rel="noopener">Sfida il gruppo su WhatsApp</a><button className="btn" id="copyLink">Copia link</button></div><p className="small" id="copyMsg"></p><button className="btn ghost" id="waitBack">Annulla la stanza</button></div></div>
     </section>
   );
 }

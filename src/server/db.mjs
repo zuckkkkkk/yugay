@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { rankedStore } from './ranked.mjs';
 
 export function openDb(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -31,6 +32,7 @@ export function openDb(dir) {
     userDel: db.prepare('DELETE FROM users WHERE id = ?'),
     userSeen: db.prepare('UPDATE users SET seen = ? WHERE id = ?'),
   };
+  const ranked = rankedStore(db);
   const kv = {
     get: k => { const r = q.get.get(k); return r ? JSON.parse(r.v) : undefined; },
     put: (k, v) => { q.put.run(k, JSON.stringify(v)); },
@@ -45,14 +47,19 @@ export function openDb(dir) {
         const rec = e.fav && kv.get('rep:' + e.id);
         if (rec) { rec.favCount = Math.max(0, (rec.favCount || 0) - 1); kv.put('rep:' + e.id, rec); }
       }
-      kv.delete('ul:' + id); kv.delete('decks:' + id);
+      kv.delete('ul:' + id); kv.delete('decks:' + id); ranked.forget(id);
       kv.put('via:' + id, Date.now()); // così USERS non lo ricrea al prossimo avvio
       q.userDel.run(id);
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
+  // tutto o niente: punti e stanza si salvano insieme, così un riavvio non conta due volte la stessa partita
+  function tx(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
   return {
-    kv,
+    kv, ranked, tx,
     replays: () => q.reps.all().map(r => JSON.parse(r.v)),
     room: code => { const r = q.room.get(code); return r ? JSON.parse(r.data) : null; },
     saveRoom: core => q.roomPut.run(core.d.code, JSON.stringify(core.d), JSON.stringify(core.summary()), Date.now()),
