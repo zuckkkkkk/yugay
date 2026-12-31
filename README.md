@@ -6,8 +6,8 @@ Un server Node unico (`server.mjs`): gioco, API e WebSocket delle partite stanno
 
 ## Deploy su EasyPanel
 
-1. Nuovo servizio **App**, sorgente GitHub `zuckkkkkk/yugay`, branch `simulatore-v4`, build **Dockerfile**.
-   Se il servizio esiste già con la versione 3, basta cambiare sorgente e branch: volume, variabili e dominio restano. Prima copia `/data`: al primo avvio i vecchi duelli e replay vengono segnati con le regole giuste e la versione 3 poi non li leggerebbe più bene.
+1. Nuovo servizio **App**, sorgente GitHub `zuckkkkkk/yugay`, branch `main`, build **Dockerfile**.
+   Se il servizio esiste già con la versione 3, basta rifare il deploy: volume, variabili e dominio restano. Prima copia `/data`: al primo avvio i vecchi duelli e replay vengono segnati con le regole giuste e la versione 3 poi non li leggerebbe più bene.
 2. **Environment**:
    ```
    ADMIN_USER=mattia
