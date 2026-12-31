@@ -61,7 +61,10 @@ async function buy(p, n) {
   busy = true; try { const packs = await openPacks(p.id, n); draw(); showPack(p, packs); } catch (e) { toast(e.message); } busy = false;
 }
 const O = $('#packOpen'); let scene = null, run = 0;
-const close = () => { run++; if (scene) { scene.stop(); scene = null; } packMusic(false); packStop(); O.classList.add('hidden'); O.innerHTML = ''; };
+// prima si nasconde e si svuota, poi si ferma il resto: un errore di scena o suoni non può lasciare la schermata aperta
+const close = () => { run++; O.classList.add('hidden'); O.innerHTML = ''; O.onclick = null; const s = scene; scene = null; for (const f of [() => s && s.stop(), () => packMusic(false), packStop]) try { f(); } catch (e) { console.warn(e); } };
+// Esc chiude il riepilogo; durante l'apertura no, per non saltare le carte per sbaglio
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && O.classList.contains('sum') && !O.classList.contains('hidden')) close(); });
 window.addEventListener('hashchange', close);
 // livello di spettacolo della carta: 0 normale, 1 oro, 2 blu, 3 arcobaleno
 const tier = r => RAR[r].over ? 3 : rank(r) >= TOP ? 2 : rank(r) >= rank('ur') ? 1 : 0;
@@ -119,6 +122,9 @@ function showPack(p, packs) {
 }
 function summary(p, packs) {
   const L = packs.flat().sort((a, b) => rank(b.r) - rank(a.r)); close(); O.onclick = null; O.classList.remove('hidden', 'po-fx'); O.classList.add('sum');
-  O.innerHTML = `<div class="po-n">Riepilogo · ${packs.length} buste</div><div class="po-cards"></div><div class="po-btns"></div>`; const g = O.querySelector('.po-cards'); for (const c of L) g.append(cardBox(c, ''));
-  const b = el('button', 'btn gold', 'Chiudi'); b.onclick = close; O.querySelector('.po-btns').append(b);
+  O.innerHTML = `<div class="po-n">Riepilogo · ${packs.length} buste</div><div class="po-cards"></div><div class="po-btns"></div>`; const g = O.querySelector('.po-cards');
+  // i modi per uscire prima delle carte: Chiudi, la ✕ in alto, un tocco sullo sfondo, Esc
+  const b = el('button', 'btn gold', 'Chiudi'), x = el('button', 'po-x', '✕'); x.setAttribute('aria-label', 'Chiudi'); b.onclick = x.onclick = close; O.querySelector('.po-btns').append(b); O.append(x);
+  O.onclick = e => { if (e.target === O) close(); };
+  for (const c of L) g.append(cardBox(c, ''));
 }

@@ -562,7 +562,10 @@ body.tut #undoBtn { z-index: 19; }
 /* scelta della rarità nel costruttore */
 .bi-card { width: 100%; aspect-ratio: 900 / 1312; border-radius: 6px; background: #222 center / 100% 100% no-repeat; box-shadow: 0 4px 14px #000a; position: relative; }
 .bi-rar { background: #ffffff0d; border-radius: 6px; padding: 6px 8px; }
-.rr-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .88em; margin-bottom: 6px; }
+.rr-h { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 2px; border: 0; background: none; color: inherit; font: inherit; font-size: .9em; text-align: left; cursor: pointer; } .rr-h b { flex: 1; }
+.rr-h i { width: 9px; height: 9px; margin: 0 5px 4px 3px; border: solid #d8f34a; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); transition: transform .15s; } .bi-rar.su .rr-h i { transform: rotate(225deg); margin-bottom: -4px; }
+.rr-body { display: none; padding-top: 6px; } .bi-rar.su .rr-body { display: block; }
+.po-x { position: absolute; z-index: 5; top: calc(env(safe-area-inset-top) + 10px); right: calc(env(safe-area-inset-right) + 14px); width: 44px; height: 44px; border-radius: 50%; border: 2px solid #d8f34a; background: #000c; color: #d8f34a; font-size: 20px; line-height: 1; cursor: pointer; } .sum .po-btns { flex: none; padding-bottom: 14px; }
 .rr-h .pts { color: #9fe7ff; font-weight: 800; }
 .rr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 5px; }
 .rr { display: flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: 6px; border: 1px solid #ffffff2a; background: #0b1238; color: #fff; font: inherit; font-size: .74em; cursor: pointer; text-align: left; position: relative; }

@@ -208,7 +208,8 @@ function removeCard(code, k) {
   const arr = CARDS[code].zone === 'extra' ? B.extra : B.main;
   const i = arr.lastIndexOf(code); if (i < 0) return;
   arr.splice(i, 1); B.dirty = true;
-  const a = B.rar[code]; if (a) { a.splice(k ?? countOf(code), 1); if (!a.some(r => r !== 'c')) delete B.rar[code]; } // con la copia va via anche la sua rarità play('carddrop');
+  const a = B.rar[code]; if (a) { a.splice(k ?? countOf(code), 1); if (!a.some(r => r !== 'c')) delete B.rar[code]; } // con la copia va via anche la sua rarità
+  play('carddrop');
   renderDeck(); renderPool(); selectInfo(code);
 }
 function miniCard(code, badge, onTap, quick, r) {
@@ -229,10 +230,21 @@ function renderDeck() {
   $('#bMainN').className = B.main.length < MAIN_MIN ? 'bad' : '';
   const errs = deckProblems(B);
   $('#bErr').innerHTML = errs.length ? '⚠ ' + errs.map(esc).join('<br>⚠ ') : '<span class="ok">✓ Mazzo valido</span>';
+  misura();
 }
+// PC: la carta più grande con cui Main ed Extra Deck si vedono interi, senza scorrere. Almeno 10 per riga, come in Master Duel
+function misura() {
+  const box = $('#builder .b-deck'); if (!B || !box.clientWidth) return;
+  if (innerWidth <= 900) { box.style.removeProperty('--mw'); return; }
+  const G = 6, W = box.clientWidth - 24, fisso = [...box.children].reduce((a, e) => a + (e.classList.contains('b-sec') ? e.offsetHeight - e.querySelector('.b-cards').offsetHeight : e.offsetHeight), 0), H = box.clientHeight - fisso - 12;
+  let mw = 0, col = 10;
+  for (let c = 10; c <= 20; c++) { const r = Math.ceil(B.main.length / c) + Math.max(1, Math.ceil(B.extra.length / c)), w = Math.min((W - G * (c - 1)) / c, (H - G * r) / r * 59 / 86); if (w > mw + .5) { mw = w; col = c; } }
+  box.style.setProperty('--mw', Math.max(34, Math.floor(mw)) + 'px'); box.style.setProperty('--col', col);
+}
+new ResizeObserver(misura).observe($('#builder .b-deck'));
 function renderPool() {
   const q = $('#bSearch').value.trim().toLowerCase(), f = $('#bFilter').value;
-  const pool = $('#bPool'); pool.innerHTML = '';
+  const pool = $('#bPool'), su = pool.scrollTop; pool.innerHTML = '';
   const codes = Object.keys(CARDS).filter(k => {
     const d = CARDS[k];
     if (d.set === 'token') return false;
@@ -249,6 +261,7 @@ function renderPool() {
     pool.append(m);
   }
   if (!codes.length) pool.innerHTML = '<p class="small">Nessuna carta trovata.</p>';
+  pool.scrollTop = su;
 }
 // i = quale copia nel mazzo (per la rarità), pv = rarità in anteprima
 function selectInfo(code, i = 0, pv) {
@@ -261,8 +274,8 @@ function selectInfo(code, i = 0, pv) {
     meta = `${esc(d.attr || '')} · ${esc(d.race || '')}${sub.length ? ' / ' + sub.join(' / ') : ''}<br>${isL ? 'LINK-' + d.level : (isX ? 'Rango ' : 'Livello ') + d.level} · ATK ${d.atk}${isL ? '' : ' / DEF ' + d.def}`;
   } else meta = (d.kind === 'spell' ? 'Magia ' : 'Trappola ') + esc(d.prop || '');
   const mx = maxCopies(code);
-  const box = $('#bInfo');
-  box.innerHTML = `<div class="bi-head">${esc(d.name)}</div><div class="bi-top"><div class="bi-card" style="background-image:url(${cardImg(code, true)})"></div><div class="bi-rar"></div><div class="bi-meta">${meta}<div class="bi-cnt">Nel mazzo: <b>${countOf(code)}</b> / ${mx}</div>${d.limit ? '<div class="small">Limite scritto sulla carta: ' + d.limit + '</div>' : ''}</div></div><div class="bi-text">${d.text.map(t => '<p>' + esc(t) + '</p>').join('')}</div>`;
+  const box = $('#bInfo'), stessa = box.dataset.code === code, alto = q => stessa && box.querySelector(q) ? box.querySelector(q).scrollTop : 0, quote = [alto('.bi-text'), alto('.rr-body')]; box.dataset.code = code;
+  box.innerHTML = `<div class="bi-head">${esc(d.name)}</div><div class="bi-top"><div class="bi-card" style="background-image:url(${cardImg(code, true)})"></div><div class="bi-meta">${meta}<div class="bi-cnt">Nel mazzo: <b>${countOf(code)}</b> / ${mx}</div>${d.limit ? '<div class="small">Limite scritto sulla carta: ' + d.limit + '</div>' : ''}</div></div><div class="bi-text">${d.text.map(t => '<p>' + esc(t) + '</p>').join('')}</div><div class="bi-rar"></div>`;
   const cur = pv || (inDeck ? rarAt(code, i) : 'c');
   applyRar(box.querySelector('.bi-card'), code, cur, true);
   renderRarRow(box.querySelector('.bi-rar'), code, cur, i, inDeck);
@@ -272,12 +285,16 @@ function selectInfo(code, i = 0, pv) {
   const cov = el('button', 'btn ghost', B.cover === code ? '★ Copertina' : '☆ Copertina'); cov.title = 'Usa come copertina del mazzo'; cov.onclick = () => { B.cover = code; B.dirty = true; selectInfo(code, i, pv); };
   row.append(plus, minus, cov); box.append(row);
   const x = el('button', 'bi-close', '✕'); x.onclick = () => box.classList.remove('open'); box.append(x);
-  box.classList.add('open');
+  box.classList.add('open'); box.querySelector('.bi-text').scrollTop = quote[0]; box.querySelector('.rr-body').scrollTop = quote[1];
 }
 // Rarità: si toccano per vederle sulla carta; se c'è una copia libera va subito sulla copia scelta del mazzo,
 // altrimenti qui sotto si compra con le birre o si prende con un ticket.
-function renderRarRow(box, code, cur, i, inDeck) {
-  box.innerHTML = `<div class="rr-h"><b>Rarità: ${esc(RAR[cur].name)}</b><span class="beer">🍺 ${W.beers}</span></div>`;
+// Tutto dentro una tendina sotto l'effetto, chiusa finché non la si apre (poi resta aperta passando da una carta all'altra)
+let rarAperta = false;
+function renderRarRow(fuori, code, cur, i, inDeck) {
+  const testa = el('button', 'rr-h', `<span class="rr-sw rsw-${cur}"></span><b>Rarità: ${esc(RAR[cur].name)}</b><span class="beer">🍺 ${W.beers}</span><i></i>`), box = el('div', 'rr-body');
+  const stato = () => { fuori.classList.toggle('su', rarAperta); testa.setAttribute('aria-expanded', rarAperta); };
+  testa.onclick = () => { rarAperta = !rarAperta; play('button'); stato(); if (rarAperta) fuori.scrollIntoView({ block: 'nearest' }); }; stato(); fuori.append(testa, box);
   const change = r => { setRar(code, i, r); B.dirty = true; renderDeck(); renderPool(); };
   const canUse = r => inDeck && (r === 'c' || rarAt(code, i) === r || owned(code, r) > usedOf(code, r));
   if (inDeck > 1) {
@@ -287,7 +304,7 @@ function renderRarRow(box, code, cur, i, inDeck) {
   for (const r of RARITIES) {
     if (r.id !== 'c' && !canHave(code, r.id)) continue; const n = owned(code, r.id);
     const b = el('button', 'rr' + (r.id === cur ? ' on' : '') + (n || r.id === 'c' ? '' : ' locked'), `<span class="rr-sw rsw-${r.id}"></span><span class="rr-n">${esc(r.name.replace(' Rara', ''))}</span>${r.id === 'c' ? '' : n ? `<span class="rr-c">${n}/${MAX_COPIES}</span>` : `<span class="rr-c">🍺${r.cost}</span>`}`);
-    b.onclick = () => { if (canUse(r.id)) { if (rarAt(code, i) !== r.id) change(r.id); selectInfo(code, i); } else selectInfo(code, i, r.id); $('#bInfo').scrollTop = 0; }; // si torna su a vedere la carta
+    b.onclick = () => { if (canUse(r.id)) { if (rarAt(code, i) !== r.id) change(r.id); selectInfo(code, i); } else selectInfo(code, i, r.id); };
     list.append(b);
   }
   box.append(list); if (cur === 'c') return;
@@ -301,8 +318,8 @@ function renderRarRow(box, code, cur, i, inDeck) {
   }
   list.before(act);
 }
-$('#bSearch').oninput = () => renderPool();
-$('#bFilter').onchange = () => renderPool();
+const cerca = () => { $('#bPool').scrollTop = 0; renderPool(); };
+$('#bSearch').oninput = cerca; $('#bFilter').onchange = cerca;
 $('#bName').oninput = () => { B.name = $('#bName').value; B.dirty = true; };
 $('#bSave').onclick = async () => {
   if (!B) return;

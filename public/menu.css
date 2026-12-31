@@ -149,3 +149,23 @@ body.leggera .pulv { display: none; } @media (prefers-reduced-motion: reduce) { 
 @keyframes prSale { to { transform: none; } } @keyframes prSchiuma { to { transform: none; } } @keyframes prBolla { from { transform: translateY(10px); opacity: 0; } 20% { opacity: .9; } to { transform: translateY(-140px); opacity: .3; } }
 /* telefono in verticale: targhetta del profilo e tasti in alto senza sovrapporsi */
 @media (max-width: 600px) and (orientation: portrait) { .profile { min-width: 0; padding-right: 14px; } #pxp { display: none; } .xp { width: 66px !important; } .home-tools { gap: 6px; } .home-tools .tbtn { max-width: 56px; line-height: 1.12; justify-content: flex-start; } }
+
+/* ---------- Deck Edit su PC con le proporzioni di Master Duel: carta ed effetto | mazzo intero | elenco ---------- */
+@media (min-width: 901px) {
+  #builder { --f: clamp(13px, 1vw, 26px); }
+  .b-body { grid-template-columns: minmax(250px, 23fr) minmax(0, 43fr) minmax(280px, 31fr); gap: clamp(10px, 1.1vw, 28px); padding: clamp(8px, .9vw, 22px) clamp(10px, 1.4vw, 36px); font-size: var(--f); }
+  .b-info { display: flex; flex-direction: column; gap: 8px; overflow: hidden; container-type: inline-size; } .b-info > * { flex: none; }
+  .bi-head { margin: -2px -2px 0; font-size: 1.05em; } .bi-top { flex-direction: column; } .bi-card { height: min(32vh, 137cqw); width: auto; max-width: 100%; align-self: center; }
+  .bi-text { flex: 1 1 0; min-height: 5em; overflow: auto; font-size: 1em; line-height: 1.42; } .bi-text p:first-child { margin-top: 0; }
+  .bi-rar { display: flex; flex-direction: column; min-height: 0; } .b-info > .bi-rar.su { flex: 0 1 auto; max-height: 48%; min-height: 10em; } #builder .hbtns .btn { font-size: var(--f); }
+  .b-info:has(.bi-rar.su) .bi-text { min-height: 3em; }
+  @media (max-height: 800px) { .b-info:has(.bi-rar.su) .bi-meta { display: none; } .b-info:has(.bi-rar.su) .bi-card { height: 24vh; } .b-info:has(.bi-rar.su) .bi-text { min-height: 3em; } } .rr-h { flex: none; } .bi-rar.su .rr-body { overflow: auto; min-height: 0; }
+  .rr-list { grid-template-columns: repeat(auto-fill, minmax(8.2em, 1fr)); } .rr { font-size: .8em; } .rr-copy { font-size: .8em; }
+  .bi-btns { position: static; margin: 0 -10px -10px; } .bi-btns .btn { font-size: .95em; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+  .b-deck { overflow: auto; } .b-deck > * { flex: none; } .b-name input { font-size: 1.05em; } .b-sec { padding: 5px 10px; } .b-err { margin: auto 10px 8px; }
+  .b-cards { grid-template-columns: repeat(var(--col, 10), var(--mw, 60px)); gap: 6px; justify-content: center; }
+  .b-search input, .b-search select { font-size: .95em; } .b-pool { grid-template-columns: repeat(auto-fill, minmax(max(82px, 4.1vw), 1fr)); gap: clamp(7px, .55vw, 14px); padding: 10px; } .b-pool .mcb { font-size: max(12px, .85em); padding: 1px 6px; } .b-pool .mcq { width: max(24px, 1.7em); height: max(24px, 1.7em); }
+}
+/* colonna larga: statistiche accanto alla carta, così resta più posto per l'effetto */
+@container (min-width: 400px) { .bi-top { flex-direction: row !important; } .bi-card { width: 62% !important; height: auto !important; max-height: none; align-self: flex-start !important; flex: none; } .bi-meta { flex: 1; min-width: 0; justify-content: flex-start; } }
+@media (max-width: 900px) and (orientation: landscape) { .bi-top { flex-direction: row; } .bi-card { width: 34%; flex: none; align-self: flex-start; } .bi-meta { flex: 1; } }
