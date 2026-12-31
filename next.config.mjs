@@ -9,6 +9,8 @@ export default {
   poweredByHeader: false,
   reactStrictMode: false, // la partita disegna il DOM fuori da React: va avviata una volta sola
   images: { unoptimized: true }, // chiude /_next/image: non la usiamo e farebbe lavorare la CPU anche senza login
+  // il gioco è tutto in public/ (pagina statica e moduli): Next serve quello, /admin e le API
+  async rewrites() { return { beforeFiles: [{ source: '/', destination: '/index.html' }] }; },
   async headers() {
     return [
       { source: '/:path*', headers: security },

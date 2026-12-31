@@ -10,5 +10,6 @@ export const POST = route(async ({ req, hub, body: b }) => {
   const r = await hub.login(b.user, b.pass);
   if (!r) return json({ error: 'Nome utente o password sbagliati' }, 401);
   perUser.clear(key); perIp.undo(ip);
-  return json(r.user, 200, { 'set-cookie': sessionCookie(req, r.token, r.maxAge) });
+  // il gioco guarda se ha un token: la sessione vera sta nel cookie, che lo script non può leggere
+  return json({ ...r.user, token: 'cookie', ranked: true }, 200, { 'set-cookie': sessionCookie(req, r.token, r.maxAge) });
 }, { open: true, body: true });

@@ -2,7 +2,7 @@
 // Copia in public/suoni/ i file che hanno i nomi riconosciuti (summon.wav, chain.wav, ...) e aggiorna l'elenco.
 //   node strumenti/importa-suoni.mjs "C:\percorso\della\cartella"
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { SOUND_NAMES } from '../src/client/soundnames.js';
+import { SOUND_NAMES } from '../public/soundnames.js';
 const src = process.argv[2];
 if (!src || !fs.existsSync(src)) { console.log('Uso: node strumenti/importa-suoni.mjs "cartella con i suoni"'); process.exit(1); }
 const dest = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'suoni');
@@ -16,4 +16,4 @@ fs.writeFileSync(path.join(dest, 'elenco.json'), JSON.stringify(list, null, 1));
 console.log('Importati ' + list.length + ' suoni: ' + list.join(', '));
 const missing = SOUND_NAMES.filter(n => !found[n]);
 if (missing.length) console.log('Restano quelli generati per: ' + missing.join(', '));
-console.log('Ora pubblica con: un nuovo deploy');
+console.log('Ora pubblica con: npm run deploy');

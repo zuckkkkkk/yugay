@@ -5,3 +5,4 @@ data
 utenti.json
 .env*
 *.md
+salvataggi-*.json

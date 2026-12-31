@@ -17,20 +17,21 @@ export function sessionCookie(req, value, maxAge) {
   const https = (req.headers.get('x-forwarded-proto') || '').split(',')[0].trim() === 'https';
   return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${https ? '; Secure' : ''}`;
 }
-export async function readJson(req) {
+export async function readJson(req, max = MAX_BODY) {
   // il tipo esatto: "text/plain; x=application/json" un altro sito può mandarlo senza preflight
   if ((req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() !== 'application/json') throw Object.assign(new Error('Serve un corpo JSON'), { status: 415 });
   const chunks = []; let n = 0;
-  for await (const c of req.body || []) { n += c.length; if (n > MAX_BODY) throw Object.assign(new Error('Richiesta troppo grande'), { status: 413 }); chunks.push(c); }
+  for await (const c of req.body || []) { n += c.length; if (n > max) throw Object.assign(new Error('Richiesta troppo grande'), { status: 413 }); chunks.push(c); }
   try { const o = JSON.parse(Buffer.concat(chunks).toString() || '{}'); if (o && typeof o === 'object') return o; } catch {}
   throw Object.assign(new Error('JSON non valido'), { status: 400 });
 }
-// route(fn, { admin, open, body }): fn riceve { req, hub, me, params, body }
+// route(fn, { admin, open, body }): fn riceve { req, hub, me, params, body }; body = true oppure i byte massimi
 export const route = (fn, { admin = false, open = false, body = false } = {}) => async (req, ctx) => {
   try {
     const hub = getHub();
     // prima il corpo e poi la sessione: durante un invio lento l'account può essere eliminato
-    const data = body && ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readJson(req) : {};
+    if (body !== true && body && !(await hub.session(cookieFrom(req.headers.get('cookie'))))?.admin) return json({ error: 'Solo per amministratori' }, 403); // prima di leggere un corpo grande
+    const data = body && ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readJson(req, body === true ? undefined : body) : {};
     const me = open ? null : await hub.session(cookieFrom(req.headers.get('cookie')));
     if (!open && !me) return json({ error: 'Devi fare il login' }, 401);
     if (admin && !me.admin) return json({ error: 'Solo per amministratori' }, 403);

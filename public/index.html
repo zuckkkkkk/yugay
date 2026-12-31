@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0a0f28">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Duelli TT">
+<link rel="icon" href="icon.svg">
+<title>Duelli Teletubbylandia</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="campo.css"><link rel="stylesheet" href="scene.css"><link rel="stylesheet" href="inizio.css"><link rel="stylesheet" href="menu.css">
+</head>
+<body>
+<div id="app">
+  <!-- LOGIN -->
+  <section id="login" class="screen hidden">
+    <div class="login-box">
+      <div class="logo">Duelli<br><span>Teletubbylandia</span></div>
+      <form id="loginForm">
+        <label>Nome utente<input id="lu" autocomplete="username" autocapitalize="none" required></label>
+        <label>Password<input id="lp" type="password" autocomplete="current-password" required></label>
+        <button class="btn gold" type="submit">Entra</button>
+        <p id="loginErr" class="err"></p>
+      </form>
+      <p class="small">Gli account li crea l'amministratore: niente registrazione.</p>
+    </div>
+  </section>
+
+  <!-- MENU PRINCIPALE -->
+  <section id="home" class="screen menu-screen hidden">
+    <div class="bg-art" style="background-image:url(ui/menu-art.webp)"></div>
+    <a class="profile" id="profile" href="#/profilo" title="Profilo e album"><div class="avatar" id="avatar"></div><div><div class="pname" id="pname"></div><div class="plv">Lv. <b id="plv">1</b><span class="xp"><i id="pxpBar"></i></span><span id="pxp"></span></div><div class="ppts">🍺 <b id="ppts">0</b> birre</div></div></a>
+    <nav class="main-nav">
+      <a href="#/duel" class="mn big">DUEL<span class="betBadge hidden"></span></a>
+      <a href="#/classificata" class="mn hidden" id="homeRank">CLASSIFICATA</a>
+      <a href="#/mazzi" class="mn">DECK</a>
+      <a href="#/tutorial" class="mn">TUTORIAL</a>
+      <a href="#/shop" class="mn">SHOP</a>
+    </nav>
+    <div class="home-tools"><a class="tbtn hidden" id="homeAdmin" href="/admin"><span>👥</span>Account</a><button class="tbtn" id="home3d"><span>✨</span>Grafica piena</button><button class="tbtn" id="homeSnd"><span>🔊</span>Suoni</button><button class="tbtn" id="logout"><span>⏻</span>Esci</button></div>
+    <div class="logo small corner">Duelli <span>Teletubbylandia</span></div>
+  </section>
+
+  <!-- MENU DUEL -->
+  <section id="duelmenu" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/" class="back">‹</a><h2>Duel Menu</h2></header>
+    <div class="dm-body">
+      <div class="dm-left">
+        <h4>Ranked Duel</h4>
+        <a class="tile ranked soon" id="dmTile"><div class="t-top"><b>Classificata</b><span id="dmSeason">Stagione 1</span></div><div class="emblem">♛</div><div class="t-bot" id="dmRank">Coming soon</div></a>
+        <h4>Free Duel</h4>
+        <a class="tile single" href="#/stanze/single"><div class="t-top"><b>Partita singola</b></div><div class="emblem">⚔</div><div class="t-bot">Al meglio di 1</div></a>
+        <div class="tile-row">
+          <a class="tile replay" href="#/replay"><div class="t-top"><b>Replay</b></div><div class="emblem">▶</div><div class="t-bot">I tuoi duelli salvati</div></a>
+          <a class="tile casual" href="#/stanze/bo3"><div class="t-top"><b>Casual Match</b></div><div class="emblem">◈</div><div class="t-bot">Al meglio di 3</div></a>
+        </div>
+        <a class="tile birre" href="#/stanze/birre"><div class="t-top"><b>Birre Match</b><span class="betBadge hidden"></span></div><div class="emblem">🍺</div><div class="t-bot">Sfida un giocatore: chi vince prende tutto</div></a>
+      </div>
+      <div class="dm-right" style="background-image:url(ui/duel-art.webp)"><h4 id="dmHead">Event Duel</h4><div id="dmTop" class="soon-big">Coming Soon !</div></div>
+    </div>
+  </section>
+
+  <!-- CLASSIFICATA -->
+  <section id="ranked" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/duel" class="back">‹</a><h2 id="rkTitle">Classificata</h2><span class="hinfo" id="rkLeft"></span></header>
+    <div class="rk-body">
+      <div class="rk-side">
+        <div class="rk-me" id="rkMe"></div>
+        <div class="deckpick"><span>Mazzo:</span><select id="rkDeck"></select></div>
+        <button class="btn gold big" id="rkPlay">Gioca subito</button>
+        <p class="small">Se qualcuno sta aspettando parti contro di lui. Se no apri tu la sfida e la mandi nel gruppo.</p>
+      </div>
+      <div class="rk-main">
+        <div id="rkTable"></div>
+        <div class="rk-two"><div><h3>I tuoi testa a testa</h3><div id="rkRivals"></div></div><div><h3>Ultime partite</h3><div id="rkLast"></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STANZE -->
+  <section id="rooms" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/duel" class="back">‹</a><h2 id="roomsTitle">Partita singola</h2></header>
+    <div class="rooms-body">
+      <div class="deckpick"><span>Mazzo:</span><select id="deckSel"></select><a href="#/mazzi" class="small">Gestisci mazzi</a></div>
+      <div id="betForm" class="hidden">
+        <div class="bf-row"><label for="betFoe">Chi sfidi</label><select id="betFoe"></select></div>
+        <div class="bf-row"><label for="betN">Posta a testa</label><div class="bf-n"><button class="btn" id="betLess" aria-label="Una birra in meno">−</button><input id="betN" type="number" inputmode="numeric" min="1" value="1"><button class="btn" id="betMore" aria-label="Una birra in più">+</button><span>🍺</span></div></div>
+        <p class="small" id="betInfo"></p>
+        <button class="btn gold big" id="betGo">Lancia la sfida</button>
+      </div>
+      <div class="newgame"><button class="btn gold big" id="newRoom">Crea stanza</button>
+        <div class="join"><input id="joinCode" maxlength="4" placeholder="CODICE" autocapitalize="characters"><button class="btn" id="joinBtn">Entra</button></div></div>
+      <h3 id="roomsHead">Stanze aperte</h3>
+      <div id="roomList" class="room-list"></div>
+      <button class="btn ghost" id="soloRoom">Prova da solo (controlli entrambi i giocatori)</button>
+    </div>
+  </section>
+
+  <!-- MAZZI -->
+  <section id="decks" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/" class="back">‹</a><h2>My Deck</h2><div class="hinfo" id="deckCount"></div></header>
+    <div id="deckGrid" class="deck-grid"></div>
+  </section>
+
+  <!-- DECK BUILDER -->
+  <section id="builder" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/mazzi" class="back" id="bBack">‹</a><h2>Deck Edit</h2><div class="hbtns"><button class="btn ghost" id="bDelete">Elimina</button><button class="btn gold" id="bSave">Salva</button></div></header>
+    <div class="b-body">
+      <aside class="b-info" id="bInfo"><p class="small">Tocca una carta per vederla qui.</p></aside>
+      <main class="b-deck">
+        <div class="b-name"><span class="dk-ic"></span><input id="bName" maxlength="40" placeholder="Nome del mazzo"></div>
+        <div class="b-sec"><div class="b-h">Main Deck <b id="bMainN">0</b></div><div class="b-cards" id="bMain"></div></div>
+        <div class="b-sec"><div class="b-h">Extra Deck <b id="bExtraN">0</b></div><div class="b-cards" id="bExtra"></div></div>
+        <div class="b-err" id="bErr"></div>
+      </main>
+      <aside class="b-list">
+        <div class="b-tabs"><b>Lista carte</b></div>
+        <div class="b-search"><input id="bSearch" placeholder="Cerca per nome o testo"><select id="bFilter"><option value="">Tutte</option><option value="monster">Mostri</option><option value="spell">Magie</option><option value="trap">Trappole</option><option value="extra">Extra Deck</option><option value="teletubbylandia">Teletubbylandia</option><option value="staple">Staple</option></select></div>
+        <div class="b-pool" id="bPool"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- TUTORIAL -->
+  <section id="tutorial" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/" class="back">‹</a><h2>Tutorial</h2><div class="hinfo" id="tutCount"></div></header>
+    <div class="tut-opt"><button class="btn ghost" id="mondiniBtn"></button></div>
+    <div class="tut-body" id="tutMap"></div>
+  </section>
+
+  <!-- SHOP -->
+  <section id="shop" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/" class="back">‹</a><h2>Shop</h2><div class="hinfo beer" id="shopBeers"></div></header>
+    <div class="shop-body" id="shopBody"></div>
+  </section>
+
+  <!-- PROFILO E ALBUM -->
+  <section id="profilo" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/" class="back" id="profBack">‹</a><h2 id="profHead">Profilo</h2></header>
+    <div class="shop-body" id="profBody"></div>
+  </section>
+
+  <!-- REPLAY -->
+  <section id="replays" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/duel" class="back" aria-label="Indietro">‹</a><h2>Replay</h2><div class="hinfo re-n" id="replayN"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M9.500 12.500A17 17 0 1 0 22 5" fill="none" stroke="currentColor" stroke-width="3.600"/><path d="M1.500 5.500L14 3.500L13 16Z M17 14.500L31.500 22L17 29.500Z" fill="currentColor"/></svg><b></b></div></header>
+    <div class="re-corpo">
+      <div class="re-elenco" id="replayList"></div><div class="re-barra" id="replayBarra"><i></i></div>
+      <div class="re-lato" id="replayLato"></div>
+    </div>
+  </section>
+
+  <!-- PARTITA -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <linearGradient id="gIco" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8f1ff"/><stop offset="1" stop-color="#2f9bf0"/></linearGradient>
+    <linearGradient id="gSpa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#dfe8ff" stop-opacity=".55"/></linearGradient>
+  </defs></svg>
+  <section id="game" class="screen hidden">
+    <div id="scena">
+      <div id="sfondo"></div>
+      <div id="board"></div>
+      <button id="phaseDisc"><i class="moneta"><b class="f mio"></b><b class="f suo"></b></i><span class="tx"><span class="t"></span><span class="p"></span></span></button>
+      <div id="oppHand" class="hand opp"></div>
+      <div id="myHand" class="hand me"></div>
+      <div id="buio"></div>
+      <div id="voli"><div class="piano"></div></div>
+      <canvas id="vfx"></canvas>
+    </div>
+    <canvas id="evoca"></canvas>
+    <div id="palco"><div class="c"></div></div>
+    <div id="topbar">
+      <button class="tondo" id="backLobby" title="Menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L1.4 14.3v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8zM12 8.6a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" fill-rule="evenodd"/></svg></button>
+      <div id="menuGioco" class="hidden"><button id="mgSuoni"></button><button id="mgResa">Arrenditi</button><button id="mgEsci">Torna al menu</button></div>
+      <div class="pl opp"><span class="av" id="oppAv"></span><span class="nmx" id="oppNmx"></span><span class="lpw"><i>LP</i><span class="lp" id="oppLP">8000</span></span><span class="nm" id="oppName"></span></div>
+      <div id="mid"><div id="phases"></div><div id="score" class="hidden"></div></div>
+      <div class="pl me"><span class="av" id="myAv"></span><span class="nmx" id="myNmx"></span><span class="lpw"><i>LP</i><span class="lp" id="myLP">8000</span></span><span class="nm" id="myName"></span></div>
+      <button class="tondo" id="sndBtn" title="Suoni" aria-label="Suoni"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4.5v-15L7 9z"/><path class="on" d="M15 8.2a5 5 0 0 1 0 7.6M17.6 5.4a9 9 0 0 1 0 13.2" fill="none" stroke-width="2" stroke-linecap="round"/><path class="off" d="M15.5 9l6 6M21.5 9l-6 6" fill="none" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      <button class="tondo" id="logBtn" title="Registro" aria-label="Registro"><svg viewBox="0 0 24 24"><path d="M9 2h6v2h3.5v18h-13V4H9zM8 9.2h8v1.5H8zm0 3.4h8v1.5H8zm0 3.4h8v1.5H8z" fill-rule="evenodd"/></svg></button>
+    </div>
+    <div id="bottombar">
+      <div id="status"></div>
+      <div id="phaseBtns"></div>
+    </div>
+    <div id="effetto" class="hidden"></div>
+    <div id="chainBox" class="hidden"></div>
+    <button id="undoBtn" class="hidden" title="Annulla l'azione">✕<span>CANCEL</span></button>
+    <div id="phasePop" class="hidden"></div>
+    <div id="replayBar" class="hidden"><button id="rpStart" title="Inizio" aria-label="Inizio">⏮</button><button id="rpBack" title="Indietro" aria-label="Indietro">◀</button><button id="rpPlay" aria-label="Pausa">❚❚</button><button id="rpFwd" title="Avanti" aria-label="Avanti">▶▶</button><button id="rpSpeed" title="Velocità">1x</button><button id="rpSide" title="Cambia punto di vista" aria-label="Cambia punto di vista">⇅</button><span id="rpPos"></span></div>
+    <div id="tutGoal" class="hidden"></div>
+    <div id="brainrot" class="hidden"></div>
+    <div id="tutBox" class="hidden"></div>
+    <div id="tutEnd" class="overlay hidden"></div>
+    <div id="betRoom" class="overlay hidden"><div class="panel center" id="betPanel"></div></div>
+    <div id="waitRoom" class="overlay hidden"><div class="panel center"><h2>In attesa dell'avversario…</h2><p>Codice stanza</p><div class="code" id="waitCode"></div><div class="wait-btns"><a class="btn gold" id="waLink" target="_blank" rel="noopener">Sfida il gruppo su WhatsApp</a><button class="btn" id="copyLink">Copia link</button></div><p class="small" id="copyMsg"></p><button class="btn ghost" id="waitBack">Annulla la stanza</button></div></div>
+  </section>
+
+  <!-- pannelli -->
+  <div id="packOpen" class="hidden"></div>
+  <div id="sheet" class="overlay hidden"><div class="panel" id="sheetPanel"></div></div>
+  <div id="prompt" class="overlay hidden"><div class="panel" id="promptPanel"></div></div>
+  <button id="promptPeek" class="btn gold hidden">Torna alla scelta</button>
+  <div id="logPanel" class="hidden"><div class="loghead">Registro del duello <button class="btn ghost tiny" id="logClose">✕</button></div><div id="logList"></div></div>
+  <div id="detail" class="hidden"></div>
+  <div id="actbar" class="hidden"></div>
+  <div id="topMsg" class="hidden"></div>
+  <div id="fx"></div>
+  <div id="toast" class="hidden"></div>
+  <div id="reveal" class="hidden"></div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

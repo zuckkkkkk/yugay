@@ -1,0 +1,65 @@
+/* Scritte e scene grandi del duello (scene.js, attacco.js, inizio.js): coordinate in pixel "a 1080" attorno al centro della camera. */
+#palco { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 10; }
+#palco .c { position: absolute; left: var(--cx); top: var(--cy); width: 0; height: 0; scale: var(--qs, 1); }
+#palco .c > * { position: absolute; }
+
+/* fasce delle fasi: larghe 1230, alte 120; quella del cambio turno prende tutta la larghezza */
+.fascia { left: -608px; top: -60px; width: 1230px; height: 120px; --c1: #2c375cd9; --c2: #35519ee6; --c3: #4a74e6f0; --lt: #7f97d8; --lb: #5f8cff; --tc: #cfd6ff; }
+.fascia.opp { --c1: #b3123fe8; --c2: #8c0f3ae0; --c3: #6d1238b8; --lt: #ff4f86; --lb: #a82358; --tc: #ffd7e0; }
+.fascia .bb { position: absolute; inset: 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 86%, transparent); }
+.fascia .bb i { position: absolute; inset: 0; left: -14%; background: linear-gradient(180deg, var(--lt) 0 2px, var(--c1) 2px, var(--c2) 45%, var(--c3) 117px, var(--lb) 117px 120px); -webkit-mask-image: linear-gradient(90deg, transparent, #000 13%); mask-image: linear-gradient(90deg, transparent, #000 13%); }
+.fascia .bb i::after, .fascia.turno .bb i::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(180deg, #ffffff12 0 2px, #0000 2px 9px); }
+.fascia .tx { position: absolute; left: 0; right: 0; top: 0; height: 100%; display: flex; justify-content: center; align-items: center; font: italic 700 101px/1 'TT Titoli', 'Arial Black', sans-serif; color: var(--tc); white-space: pre; scale: .95 1; text-shadow: 0 0 10px #ffffff40; }
+.fascia .tx i { font-style: inherit; }
+.fascia.turno { left: -2000px; top: -90px; width: 4000px; height: 177px; }
+.fascia.turno .bb { -webkit-mask-image: none; mask-image: none; }
+.fascia.turno .bb i { left: 0; right: -10%; background: linear-gradient(180deg, var(--lt) 0 3px, var(--c1) 3px, var(--c2) 45%, var(--c3) 173px, var(--lb) 173px 177px); -webkit-mask-image: linear-gradient(270deg, transparent, #000 9%); mask-image: linear-gradient(270deg, transparent, #000 9%); }
+.fascia.turno .tx { font-size: 135px; scale: 1.01 1; left: 20px; color: #f2f3ff; } .fascia.turno.opp .tx { color: #ffeef2; }
+
+/* lettere grandi: contorno (u) e piena (b) */
+.scritta { white-space: pre; translate: -50% -50%; display: flex; font-family: 'TT Titoli', 'Arial Black', sans-serif; font-style: italic; font-weight: 700; line-height: 1; color: #fff; z-index: 5; }
+.scritta i { position: relative; display: block; font-style: inherit; }
+.scritta u { position: absolute; inset: 0; text-decoration: none; color: transparent; -webkit-text-stroke: .014em #ffffffd0; }
+.scritta b { font-weight: inherit; color: #fdfffff2; text-shadow: 0 0 .03em #fff, 0 0 .09em #e9ffffcc, 0 0 .2em #c8fff566; }
+.scritta.su b { color: #ffffffeb; }
+
+/* catena */
+.scena-catena { width: 0; height: 0; }
+.cc { position: absolute; transform-origin: 50% 50%; will-change: transform; }
+.cc .im { position: absolute; inset: 0; border-radius: 9px; background: #222 center / 100% 100% no-repeat; box-shadow: 0 0 0 3px #3c4066, 0 0 0 5px #ffffff59, 0 0 26px 9px #ffffffa6, 0 0 60px 18px #cfe8ff40; }
+.cc .al { position: absolute; inset: -3px; border-radius: 12px; opacity: 0; border: 9px solid #ffffff; box-shadow: 0 0 34px 14px #ffffffb0, inset 0 0 22px 6px #ffffff80; mix-blend-mode: screen; }
+.cc .an { position: absolute; width: var(--an); aspect-ratio: 457 / 421; background: url(img/arena/catena-angolo.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 5px 5px #000a); }
+.cc .an.tl { left: calc(var(--an) * -.2); top: calc(var(--an) * -.17); } .cc .an.br { right: calc(var(--an) * -.2); bottom: calc(var(--an) * -.17); rotate: 180deg; }
+.cc .nu { position: absolute; translate: -50% -50%; font: 700 calc(var(--n) / .69)/.8 'TT Punti', sans-serif; color: #f4fffd; text-shadow: 0 0 5px #a9fff4, 0 0 13px #37f0dc, 0 0 30px #12d8c4, 0 0 60px #0fbfb0, 3px 5px 0 #7fe9dd66; -webkit-text-stroke: 1px #dffffb; }
+.cat { position: absolute; height: 46px; margin-top: -23px; transform-origin: 0 50%; background: url(img/arena/catena.webp) 0 50% / 600px 46px repeat-x; filter: drop-shadow(0 6px 5px #000a); }
+
+/* attacchi (attacco.js) */
+.scritta.dir b { text-shadow: 0 0 .03em #fff, 0 0 .12em #ffffffb0, .02em .03em 0 #00000040; } .scritta.dir.eco { z-index: 4; } .scritta.dir.eco b { visibility: hidden; }
+#voli.davanti { z-index: 9; }
+.volo.attacca .fr { box-shadow: 0 0 calc(26 * var(--q)) calc(6 * var(--q)) var(--ac); }
+.numero { left: 0; top: 0; width: 0; height: 0; display: flex; align-items: center; justify-content: center; white-space: nowrap; font: 700 114px/1 'TT Punti', sans-serif; letter-spacing: 2px; z-index: 8; }
+.numero.giu { color: #d9081f; -webkit-text-stroke: 2px #6b0010; text-shadow: 0 -2px 0 #ff5a64, 1px 2px 0 #8c0414, 2px 4px 0 #7a0310, 3px 6px 0 #65020c, 4px 8px 0 #4d0108, 6px 12px 16px #000b; }
+.numero.su { color: #5fd0ff; font-size: 118px; -webkit-text-stroke: 2px #0a4a90; text-shadow: 0 -2px 0 #d8f6ff, 1px 2px 0 #1a6fd0, 2px 4px 0 #1459ad, 3px 6px 0 #0c3f80, 0 0 34px #2f9bff; }
+#game .pl .lp { transition: transform .12s ease-out, color .12s; } #game .pl .lp.grande { transform: scale(1.36); } #game .pl.opp .lp { transform-origin: 100% 50%; } #game .pl.me .lp { transform-origin: 0 50%; } #game .pl .lp.giu { color: #ff8c9c !important; } #game .pl .lp.su { text-shadow: 0 0 calc(10 * var(--qh)) #6fc4ff, 0 0 calc(26 * var(--qh)) #2f86ff; }
+#game .pl.basso .lp { animation: lpBasso .9s steps(1) infinite; } @keyframes lpBasso { 0% { color: #fff; } 50% { color: #ff4358; } }
+/* Final Blow: due strisce gialle con la scritta che scorre */
+#palco .fb { position: absolute; inset: 0; } #palco .fb i { position: absolute; top: 0; bottom: 0; width: calc(max(74px * var(--qs, 1) * 1.44, 34px)); overflow: hidden; background: linear-gradient(90deg, #b8e00000, #c6ee08e0 12%, #d4f510f2 50%, #c6ee08e0 88%, #b8e00000); animation: fbSu .12s ease-out; }
+#palco .fb .l { left: calc(var(--cx) - 905px * var(--qs, 1)); } #palco .fb .r { left: calc(var(--cx) + 755px * var(--qs, 1)); }
+.vert #palco .fb .l { left: 3px; } .vert #palco .fb .r { left: auto; right: 3px; }
+#palco .fb span { position: absolute; left: 50%; top: 0; writing-mode: vertical-rl; rotate: 180deg; translate: -50% 0; white-space: nowrap; font: italic 700 calc(max(66px * var(--qs, 1), 24px))/1 'TT Titoli', sans-serif; color: #17060a; animation: fbScorre 7s linear infinite, fbCol 1.2s linear infinite; }
+#palco .fb.via i { animation: fbVia .14s ease-in forwards; }
+@keyframes fbSu { from { transform: scaleX(.02); } } @keyframes fbVia { to { transform: scaleX(.02); opacity: .6; } } @keyframes fbScorre { from { transform: translateY(0); } to { transform: translateY(33%); } } @keyframes fbCol { 0%, 40% { color: #17060a; } 50%, 90% { color: #d3121c; } 100% { color: #17060a; } }
+/* crepe quando i punti vita sono bassi */
+.crepate { position: absolute; inset: 0; pointer-events: none; } .crepe { position: absolute; inset: 0; opacity: 0; pointer-events: none; } .crepe.si { opacity: 1; } .crepe path { fill: #060205; filter: drop-shadow(0 calc(1.5 * var(--q)) 0 #ffffff24); } .crepe svg { position: absolute; left: 0; top: 0; }
+.crepe.op.ora { animation: crepaGiu .34s cubic-bezier(.2,.7,.3,1); } .crepe.me.ora { animation: crepaSu .34s cubic-bezier(.2,.7,.3,1); } @keyframes crepaGiu { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } } @keyframes crepaSu { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+/* quando la camera si sposta si vede un po' oltre il bordo dell'immagine: due strisce specchiate continuano il disegno */
+#sfondo { overflow: visible; } #sfondo .ar::before, #sfondo .ar::after { content: ""; position: absolute; left: 0; right: 0; height: 14%; background-image: inherit; background-size: 100% calc(var(--ah) * var(--q)); transform: scaleY(-1); } #sfondo .ar::before { bottom: calc(100% - 1px); background-position: 50% 0; } #sfondo .ar::after { top: calc(100% - 1px); background-position: 50% 100%; }
+
+/* nei replay la riga di stato non serve: si guarda e basta */
+body.replay #status { display: none; }
+
+/* scene di evocazione (evoca.js) */
+#evoca { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 9; display: none; }
+.evo-carta { position: absolute; transform: translate(-50%, -50%); background-size: 100% 100%; border-radius: 2.2% / 1.5%; } .evo-carta .velo { position: absolute; inset: 0; background: #fff; box-shadow: 0 0 60px 20px #fff; border-radius: inherit; }
+.synum b { position: absolute; display: flex; gap: 10px; animation: .5s cubic-bezier(.2, .7, .3, 1) both; transition: opacity .16s, translate .16s; } .synum .led { width: 36px; height: 60px; fill: none; stroke: #f4fffd; stroke-width: 5; stroke-linecap: square; filter: drop-shadow(0 0 5px #6ff); } .synum .fl { position: absolute; width: 420px; height: 140px; fill: none; stroke: #2ce8c4; stroke-width: 3; stroke-dasharray: 3 5; }
+.synum .a { left: -684px; top: -206px; animation-name: synA; } .synum .a .fl { left: -60px; top: 66px; } .synum .b { right: -646px; top: 189px; animation-name: synB; } .synum .b .fl { right: -76px; top: -50px; } .synum.via b { opacity: 0; } .synum.via .a { translate: -64px -18px; } .synum.via .b { translate: 64px 18px; } @keyframes synA { from { opacity: 0; transform: translate(240px, 44px); } } @keyframes synB { from { opacity: 0; transform: translate(-215px, -88px); } }

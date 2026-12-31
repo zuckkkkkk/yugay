@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { rankedStore } from './ranked.mjs';
 
 export function openDb(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -31,28 +32,49 @@ export function openDb(dir) {
     userDel: db.prepare('DELETE FROM users WHERE id = ?'),
     userSeen: db.prepare('UPDATE users SET seen = ? WHERE id = ?'),
   };
+  const ranked = rankedStore(db);
   const kv = {
     get: k => { const r = q.get.get(k); return r ? JSON.parse(r.v) : undefined; },
     put: (k, v) => { q.put.run(k, JSON.stringify(v)); },
     delete: k => { q.del.run(k); },
   };
+  // tutto o niente: punti e stanza si salvano insieme, così un riavvio non conta due volte la stessa partita
+  function tx(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+  // archivi della versione 3: le sue regole numero 3 qui si chiamano 2.5 (vedi engine.mjs), se no i vecchi duelli e replay si rigiocano diversi
+  if (!kv.get('versione')) tx(() => {
+    for (const r of db.prepare('SELECT code, data FROM rooms').all()) { const d = JSON.parse(r.data); if (d.rv === 3) { d.rv = 2.5; db.prepare('UPDATE rooms SET data = ? WHERE code = ?').run(JSON.stringify(d), r.code); } }
+    for (const r of q.reps.all()) { const d = JSON.parse(r.v); if (d.rv === 3) { d.rv = 2.5; q.put.run(r.k, JSON.stringify(d)); } }
+    kv.put('versione', 4);
+  });
+  // la posta di una sfida che non si può più finire torna a chi l'ha messa
+  function refundBet(id, senza) {
+    const b = kv.get('bet:' + id); if (!b || b.state !== 'held') return;
+    for (const uid of b.ids) if (uid !== senza) { const w = kv.get('wallet:' + uid); if (w) { w.beers = (w.beers || 0) + b.stake; kv.put('wallet:' + uid, w); } }
+    kv.put('bet:' + id, { ...b, state: 'refunded', winner: null });
+  }
   // via l'account con tutto ciò che è legato al suo id: chi lo riusa non deve ereditare niente
   function deleteUser(id) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      for (const r of q.roomList.all(0)) { const s = JSON.parse(r.summary); if (s.members.includes(id)) q.roomDel.run(s.code); }
+    tx(() => {
+      for (const r of q.roomList.all(0)) {
+        const s = JSON.parse(r.summary); if (!s.members.includes(id) && !(s.bet && s.bet.foe.id === id)) continue;
+        if (s.bet) refundBet(JSON.parse(q.room.get(s.code).data).bet.id, id);
+        q.roomDel.run(s.code);
+      }
       for (const e of kv.get('ul:' + id) || []) {
         const rec = e.fav && kv.get('rep:' + e.id);
         if (rec) { rec.favCount = Math.max(0, (rec.favCount || 0) - 1); kv.put('rep:' + e.id, rec); }
       }
-      kv.delete('ul:' + id); kv.delete('decks:' + id);
+      for (const k of ['ul:', 'decks:', 'wallet:', 'prof:']) kv.delete(k + id);
+      ranked.forget(id);
       kv.put('via:' + id, Date.now()); // così USERS non lo ricrea al prossimo avvio
       q.userDel.run(id);
-      db.exec('COMMIT');
-    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    });
   }
   return {
-    kv,
+    kv, ranked, tx, refundBet,
     replays: () => q.reps.all().map(r => JSON.parse(r.v)),
     room: code => { const r = q.room.get(code); return r ? JSON.parse(r.data) : null; },
     saveRoom: core => q.roomPut.run(core.d.code, JSON.stringify(core.d), JSON.stringify(core.summary()), Date.now()),

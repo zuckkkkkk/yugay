@@ -14,7 +14,7 @@ const when = t => t ? new Date(t).toLocaleDateString('it-IT', { day: 'numeric', 
 
 export default function Admin() {
   const [me, setMe] = useState(null), [users, setUsers] = useState(null), [denied, setDenied] = useState('');
-  const [err, setErr] = useState(''), [share, setShare] = useState(null), [copied, setCopied] = useState(false), [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(''), [share, setShare] = useState(null), [copied, setCopied] = useState(false), [busy, setBusy] = useState(false), [done, setDone] = useState('');
   const [f, setF] = useState({ id: '', name: '', pass: '', admin: false });
 
   const load = useCallback(async () => {
@@ -43,6 +43,15 @@ export default function Admin() {
   const remove = u => {
     if (!confirm(`Eliminare l'account di ${u.name}? Viene scollegato subito.`)) return;
     run(() => call('/api/admin/users/' + encodeURIComponent(u.id), 'DELETE'));
+  };
+  const importa = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    if (!confirm('Carico account, mazzi, birre, rarità, profili e replay del vecchio sito? Per chi è nel file, birre e profilo diventano quelli del file.')) return;
+    setDone(''); run(async () => {
+      let dati; try { dati = JSON.parse(await file.text()); } catch { throw new Error('Il file non è leggibile'); }
+      const n = await call('/api/admin/importa', 'POST', dati);
+      setDone(`Fatto: ${n.account} account nuovi, ${n.mazzi} mazzi, ${n.birre} birre, ${n.replay} replay.`);
+    });
   };
   const copy = async () => { try { await navigator.clipboard.writeText(share); setCopied(true); } catch { setErr('Copia non riuscita: seleziona il testo a mano'); } };
 
@@ -77,6 +86,13 @@ export default function Admin() {
               </div>
             </div>
           ))}
+        </section>
+
+        <section className={s.card}>
+          <h2>Dati del vecchio sito</h2>
+          <p>Carica il file <b>salvataggi-teletubbylandia.json</b>: porta qui account con le stesse password, mazzi, birre, rarità, profili e replay. Fallo prima che si cominci a giocare qui.</p>
+          <p><label className={s.btn}>{busy ? 'Un attimo…' : 'Scegli il file'}<input type="file" accept=".json,application/json" hidden disabled={busy} onChange={importa} /></label></p>
+          {done && <p className={s.msg} role="status">{done}</p>}
         </section>
       </div>
     </main>

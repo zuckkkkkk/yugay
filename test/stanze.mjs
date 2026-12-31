@@ -1,6 +1,6 @@
 // Prove su stanze e mazzi con messaggi ostili e uscite/rivincite. uso: node test/stanze.mjs
-import { RoomCore, replayDuel } from '../src/game/room.mjs';
-import { STARTER, cleanDeck, deckProblems, maxCopies } from '../src/game/decks.mjs';
+import { RoomCore, replayDuel } from '../public/shared/room.mjs';
+import { STARTER, cleanDeck, deckProblems, maxCopies } from '../public/shared/decks.mjs';
 let fails = 0;
 const check = (name, ok) => { console.log((ok ? 'OK  ' : 'NO  ') + name); if (!ok) fails++; };
 const throws = f => { try { f(); return null; } catch (e) { return e; } };

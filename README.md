@@ -2,11 +2,12 @@
 
 Duelli online tra amici con i mazzi custom: gli effetti delle carte sono applicati in automatico dal server. Si apre dal browser su PC, Android e iPhone.
 
-Next.js con un server Node unico (`server.mjs`): pagine, API e WebSocket delle partite stanno sulla stessa porta. Account, mazzi, stanze e replay sono in un file SQLite.
+Un server Node unico (`server.mjs`): gioco, API e WebSocket delle partite stanno sulla stessa porta. Account, mazzi, birre, stanze e replay sono in un file SQLite. Il gioco è una pagina statica in `public/`; Next.js serve quella, la pagina Account e le API.
 
 ## Deploy su EasyPanel
 
-1. Nuovo servizio **App**, sorgente GitHub `Mamimuopash/yugay`, branch `main`, build **Dockerfile**.
+1. Nuovo servizio **App**, sorgente GitHub `zuckkkkkk/yugay`, branch `simulatore-v4`, build **Dockerfile**.
+   Se il servizio esiste già con la versione 3, basta cambiare sorgente e branch: volume, variabili e dominio restano. Prima copia `/data`: al primo avvio i vecchi duelli e replay vengono segnati con le regole giuste e la versione 3 poi non li leggerebbe più bene.
 2. **Environment**:
    ```
    ADMIN_USER=mattia
@@ -22,7 +23,12 @@ Al primo avvio viene creato l'amministratore: se la password ha meno di 8 caratt
 
 Entra, premi **Account** in alto a destra (oppure vai su `/admin`), crea il giocatore e manda i dati con "Copia i dati di accesso". Eliminare un account o rifare la password scollega subito chi lo stava usando. Non c'è registrazione libera.
 
-Per portare gli account della versione Cloudflare, metti il contenuto del vecchio `utenti.json` nella variabile `USERS`: quelli che mancano vengono importati all'avvio, con le stesse password.
+## Portare qui i dati del sito su Cloudflare
+
+1. Sul PC da cui si pubblicava il vecchio sito, con la versione 4.2: `npm run deploy` e poi `npm run esporta`. Crea `salvataggi-teletubbylandia.json`.
+2. Qui, pagina **Account**, in fondo: **Dati del vecchio sito**, scegli il file.
+
+Arrivano account con le stesse password, mazzi, birre, rarità, profili e replay. Va fatto prima che si cominci a giocare: birre e profilo di chi è nel file diventano quelli del file, mentre mazzi e replay si uniscono. Chi ha già un account qui tiene la password di qui. Le partite a metà non si spostano. Il file contiene i dati degli account: **mai su GitHub**, e si cancella dopo averlo caricato.
 
 Dalla console del container:
 
@@ -31,6 +37,16 @@ node strumenti/utenti.mjs elenco
 node strumenti/utenti.mjs aggiungi lombu unapassword Lombu
 node strumenti/utenti.mjs password mattia nuovapassword
 ```
+
+## Classificata
+
+Menu, poi **Classificata**, poi **Gioca subito**: se qualcuno sta aspettando si parte contro di lui, se no si apre una sfida da mandare su WhatsApp.
+
+- Stagione di un mese, ora italiana. Si parte da 1000 punti; battere chi sta sopra vale di più (Elo, K 40).
+- Oltre tre partite al giorno tra le stesse due persone i punti non si muovono.
+- Chi non fa una mossa per 15 minuti può perdere: all'altro compare «È sparito: prendi la vittoria».
+- L'esperienza e il livello salgono con le birre guadagnate, come nel resto del gioco.
+- Regole in `src/server/ranked.mjs`, attesa in `CLAIM_MINUTES` (`public/shared/rarity.mjs`).
 
 ## Backup
 
@@ -44,11 +60,10 @@ ADMIN_USER=mattia ADMIN_PASSWORD=password-prova npm run dev    # http://localhos
 npm test                                                        # la parte server vuole prima npm run build
 ```
 
-- `src/game/` motore delle regole, effetti delle carte, stanze, mazzi. Gira sul server; il client riceve solo quello che può vedere.
-- `src/client/` interfaccia della partita e dei menu (JavaScript che disegna il DOM, avviato da `components/GameClient.jsx`).
-- `components/`, `app/` schermate, pagina account e API.
-- `src/server/` account, sessioni, archivio, connessioni.
-- `src/tutorial/` lezioni.
-- `public/` immagini e suoni.
+- `public/` tutto il gioco: pagina, moduli, immagini e suoni.
+- `public/shared/` motore delle regole, effetti delle carte, stanze, mazzi, rarità. Gira anche sul server; il client riceve solo quello che può vedere.
+- `public/tutorial/` lezioni.
+- `src/server/` account, sessioni, archivio, connessioni, Birre Match, Classificata, importazione.
+- `app/` pagina Account e API.
 
-Un mazzo nuovo: effetti in `src/game/cards.mjs`, dati in `src/game/carddata.mjs` (rigenerati da `strumenti/build_carte.py`), immagini in `public/img/`. Regole applicate, semplificazioni e novità delle versioni: [docs/regole-e-novita.md](docs/regole-e-novita.md).
+Un mazzo nuovo: effetti in `public/shared/cards.mjs`, dati in `public/carddata.mjs` (rigenerati da `strumenti/build_carte.py`), immagini in `public/img/`. Regole applicate, semplificazioni e novità delle versioni: [docs/regole-e-novita.md](docs/regole-e-novita.md).

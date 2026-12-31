@@ -4,3 +4,5 @@ data/
 utenti.json
 .env*
 !.env.example
+salvataggi-*.json
+__pycache__/

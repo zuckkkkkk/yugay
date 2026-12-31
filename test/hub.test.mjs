@@ -22,7 +22,7 @@ const entra = (me, code) => { const ws = new Ws; hub.connect(ws, me, code); retu
 const data = async (me, method, p, body) => (await hub.data(me, method, p, body))[1];
 
 test('oltre 200 replay escono i più vecchi, mai i preferiti, e il disco non cresce', async t => {
-  const a = await crea('anna'), ws = entra(a, hub.createRoom(a, { solo: true }));
+  const a = await crea('anna'), ws = entra(a, hub.openRoom(a, { solo: true }));
   ws.say({ t: 'start' }); ws.say({ t: 'surrender' });
   const id = (await data(a, 'GET', '/api/replays')).replays[0].id;
   await data(a, 'POST', '/api/replays/' + id + '/fav', { fav: true });
@@ -39,14 +39,14 @@ test('oltre 200 replay escono i più vecchi, mai i preferiti, e il disco non cre
 test('le partite finite e lasciate non contano come stanze aperte', async () => {
   const a = await crea('bice'), b = await crea('carlo');
   for (let i = 0; i < 21; i++) {
-    const code = hub.createRoom(a, {}), x = entra(a, code), y = entra(b, code);
+    const code = hub.openRoom(a, {}), x = entra(a, code), y = entra(b, code);
     y.say({ t: 'join' }); y.say({ t: 'surrender' }); x.say({ t: 'leave' }); x.close(); y.close();
   }
-  for (let i = 0; i < 20; i++) hub.createRoom(a, {});
-  assert.throws(() => hub.createRoom(a, {}), /troppe stanze/);
+  for (let i = 0; i < 20; i++) hub.openRoom(a, {});
+  assert.throws(() => hub.openRoom(a, {}), /troppe stanze/);
 });
 test('i doppioni in una risposta non vengono salvati', async t => {
-  const a = await crea('dino'), code = hub.createRoom(a, { solo: true }), ws = entra(a, code);
+  const a = await crea('dino'), code = hub.openRoom(a, { solo: true }), ws = entra(a, code);
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   ws.say({ t: 'start' });
   let gonfie = 0;
@@ -60,14 +60,14 @@ test('i doppioni in una risposta non vengono salvati', async t => {
   assert.ok(JSON.stringify(hub.db.room(code)).length < 5000);
 });
 test('connessioni: tetto per account e chi non legge viene chiuso', async () => {
-  const a = await crea('elio'), code = hub.createRoom(a, { solo: true });
+  const a = await crea('elio'), code = hub.openRoom(a, { solo: true });
   const all = Array.from({ length: 25 }, () => entra(a, code));
   assert.equal(all.filter(w => w.readyState === 1).length, 20); assert.equal(all[24].readyState, 1);
   all[24].bufferedAmount = 5 * 1024 * 1024; all[23].say({ t: 'start' });
   assert.equal(all[24].readyState, 3); assert.equal(all[23].last.status, 'playing');
 });
 test('modifiche da riga di comando con l\'app accesa', async () => {
-  const a = await crea('fabio'), b = await crea('gina'), code = hub.createRoom(a, {}), x = entra(a, code), y = entra(b, code);
+  const a = await crea('fabio'), b = await crea('gina'), code = hub.openRoom(a, {}), x = entra(a, code), y = entra(b, code);
   y.say({ t: 'join' });
   const db = openDb(dir), cli = userStore(db); // come strumenti/utenti.mjs
   await cli.update('gina', { pass: 'password-2' }); hub.kick();
