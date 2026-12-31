@@ -1,7 +1,14 @@
-# Duelli Teletubbylandia (v4.0)
+# Duelli Teletubbylandia (v4.1)
 
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
+
+## Novità della v4.1
+
+- **Dettagli della carta a sinistra** (PC, `placeDetail` in `public/app.js`): la catena resta a destra e non copre più il testo. Se la catena è lunga, le attivazioni più vecchie mostrano solo il nome.
+- **Riquadro dell'effetto**: con i dettagli aperti restava tagliato sul bordo destro, ora esce del tutto.
+- **Deck Edit su PC** con le proporzioni di Master Duel: Main ed Extra Deck sempre interi (`misura` in `public/menus.js`), carta ed elenco più grandi, rarità in un menu a tendina sotto l'effetto.
+- **Riepilogo delle buste**: si chiude anche con la ✕, con Esc o toccando lo sfondo.
 
 ## Novità della v4.0
 
