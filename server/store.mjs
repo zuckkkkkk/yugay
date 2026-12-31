@@ -10,9 +10,10 @@ import { TAGS, MAX_TAGS, MAX_REPS, rappresentative } from '../public/shared/repl
 
 const DAY = 24 * 60 * 60 * 1000;
 export const REPLAY_DAYS = 3;
-const MAX_DECKS = 40, MAX_REPLAYS = 200;
+const MAX_DECKS = 40, MAX_REPLAYS = 200, MAX_FAV = 100;
 
 const alive = (rec, now) => rec && ((rec.favCount || 0) > 0 || now - rec.created < REPLAY_DAYS * DAY);
+export const replayExpired = (rec, now) => !alive(rec, now);
 // le etichette, le carte scelte, il lucchetto (fav) e «pubblico» sono di ciascun giocatore: stanno nella sua voce, non nel replay
 const summary = (rec, e, uid) => ({
   id: rec.id, created: rec.created, format: rec.format, solo: rec.solo, duelNo: rec.duelNo, bet: rec.bet || 0, score: rec.score,
@@ -20,6 +21,22 @@ const summary = (rec, e, uid) => ({
   reps: rec.players.map((p, i) => (e.reps && p.id === uid && (!rec.solo || !i) ? e.reps : (rec.reps && rec.reps[i]) || rappresentative(rec.decks && rec.decks[i]))),
   tags: e.tags || [], pub: !!e.pub, fav: !!e.fav, own: !!e.own, expires: e.fav ? null : rec.created + REPLAY_DAYS * DAY,
 });
+
+// un replay che nessuno dei giocatori ha più in elenco non serve: resterebbe sul disco fino alla scadenza
+async function dropUnused(kv, id) {
+  const rec = await kv.get('rep:' + id);
+  if (!rec || rec.favCount > 0) return;
+  for (const p of rec.players) if (((await kv.get('ul:' + p.id)) || []).some(e => e.id === id)) return;
+  await kv.delete('rep:' + id);
+}
+// salva l'elenco di un giocatore; oltre il limite escono i più vecchi, mai quelli con il lucchetto
+async function putList(kv, uid, list) {
+  let over = list.length - MAX_REPLAYS;
+  const out = [];
+  for (let i = list.length - 1; i >= 0 && over > 0; i--) if (!list[i].fav) { out.push(...list.splice(i, 1)); over--; }
+  await kv.put('ul:' + uid, list);
+  for (const e of out) await dropUnused(kv, e.id);
+}
 
 export async function addReplay(kv, rec) {
   if (await kv.get('rep:' + rec.id)) return; // già registrato
@@ -30,7 +47,7 @@ export async function addReplay(kv, rec) {
   for (const uid of new Set(rec.players.map(p => p.id))) {
     const list = (await kv.get('ul:' + uid)) || [];
     list.unshift({ id: rec.id, fav: false, own: true, added: Date.now() });
-    await kv.put('ul:' + uid, list.slice(0, MAX_REPLAYS));
+    await putList(kv, uid, list);
   }
 }
 
@@ -165,7 +182,7 @@ export async function handleData(kv, me, method, path, body) {
     let e = list.find(x => x.id === id);
     if (method === 'GET' && !m[2]) {
       if (!alive(rec, now)) return [404, { error: 'Replay non trovato o scaduto (i replay non preferiti durano ' + REPLAY_DAYS + ' giorni)' }];
-      if (!e) { e = { id, fav: false, own: false, added: now }; list.unshift(e); await kv.put('ul:' + me.id, list.slice(0, MAX_REPLAYS)); }
+      if (!e) { e = { id, fav: false, own: false, added: now }; list.unshift(e); await putList(kv, me.id, list); }
       return [200, { replay: rec, entry: summary(rec, e, me.id) }];
     }
     // scheda del replay: pubblico o privato, etichette, carte rappresentative del proprio mazzo
@@ -180,6 +197,7 @@ export async function handleData(kv, me, method, path, body) {
     if (method === 'POST' && m[2]) {
       if (!rec || !e) return [404, { error: 'Replay non trovato' }];
       const fav = !!(body && body.fav);
+      if (fav && !e.fav && list.filter(x => x.fav).length >= MAX_FAV) return [400, { error: 'Hai già ' + MAX_FAV + ' replay con il lucchetto: toglilo a uno' }];
       if (fav !== !!e.fav) { e.fav = fav; rec.favCount = Math.max(0, (rec.favCount || 0) + (fav ? 1 : -1)); await kv.put('rep:' + id, rec); await kv.put('ul:' + me.id, list); }
       return [200, { entry: summary(rec, e, me.id) }];
     }
@@ -187,7 +205,7 @@ export async function handleData(kv, me, method, path, body) {
       if (e) {
         await kv.put('ul:' + me.id, list.filter(x => x.id !== id));
         if (rec && e.fav) { rec.favCount = Math.max(0, (rec.favCount || 0) - 1); await kv.put('rep:' + id, rec); }
-        if (rec && !alive(rec, now)) await kv.delete('rep:' + id);
+        if (rec && !alive(rec, now)) await kv.delete('rep:' + id); else await dropUnused(kv, id);
       }
       return [200, { ok: true }];
     }

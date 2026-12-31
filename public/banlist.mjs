@@ -2,5 +2,5 @@
 export const BANLIST = {
   proibite: [],
   limitate: [],
-  semilimitate: [],
+  semilimitate: ['S13'], // il testo di Temporale su Bologna dice massimo 2
 };

@@ -27,6 +27,12 @@ export default {
       if (!r) { await new Promise(res => setTimeout(res, 600)); return json({ error: 'Nome utente o password sbagliati' }, 401); }
       return json(r);
     }
+    // trasloco sul nuovo server: funziona solo mentre esiste il segreto ESPORTA, che strumenti/esporta.mjs crea e poi toglie
+    if (p === '/api/esporta') {
+      if (!env.ESPORTA || env.ESPORTA.length < 32 || req.headers.get('x-chiave') !== env.ESPORTA) return json({ error: 'Non trovato' }, 404);
+      const dopo = url.searchParams.get('dopo'), out = await lobbyCall(env, '/esporta', { dopo });
+      return json(dopo ? out : { v: 1, users: JSON.parse(env.USERS || '{}'), ...out });
+    }
     if (p.startsWith('/api/') || p.startsWith('/ws/')) {
       const user = await userFrom(req, env, url);
       if (!user) return json({ error: 'Devi fare il login' }, 401);
@@ -171,6 +177,10 @@ export class Lobby {
       const kv = { get: k => st.get(k), put: (k, v) => st.put(k, v), delete: k => st.delete(k) };
       await addReplay(kv, body);
       return ok({ ok: true });
+    }
+    if (url.pathname === '/esporta') {
+      const L = [...await st.list({ limit: 100, ...(body.dopo ? { startAfter: body.dopo } : {}) })];
+      return ok({ kv: Object.fromEntries(L.filter(([k]) => /^(decks|wallet|prof|ul|rep|bet):/.test(k))), dopo: L.length < 100 ? null : L[L.length - 1][0] });
     }
     if (url.pathname === '/bet') {
       const kv = { get: k => st.get(k), put: (k, v) => st.put(k, v), delete: k => st.delete(k) };

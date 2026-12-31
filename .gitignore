@@ -4,3 +4,4 @@ node_modules/
 local/dati/
 utenti.json
 __pycache__/
+salvataggi-*.json

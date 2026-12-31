@@ -36,11 +36,12 @@
     <a class="profile" id="profile" href="#/profilo" title="Profilo e album"><div class="avatar" id="avatar"></div><div><div class="pname" id="pname"></div><div class="plv">Lv. <b id="plv">1</b><span class="xp"><i id="pxpBar"></i></span><span id="pxp"></span></div><div class="ppts">🍺 <b id="ppts">0</b> birre</div></div></a>
     <nav class="main-nav">
       <a href="#/duel" class="mn big">DUEL<span class="betBadge hidden"></span></a>
+      <a href="#/classificata" class="mn hidden" id="homeRank">CLASSIFICATA</a>
       <a href="#/mazzi" class="mn">DECK</a>
       <a href="#/tutorial" class="mn">TUTORIAL</a>
       <a href="#/shop" class="mn">SHOP</a>
     </nav>
-    <div class="home-tools"><button class="tbtn" id="home3d"><span>✨</span>Grafica piena</button><button class="tbtn" id="homeSnd"><span>🔊</span>Suoni</button><button class="tbtn" id="logout"><span>⏻</span>Esci</button></div>
+    <div class="home-tools"><a class="tbtn hidden" id="homeAdmin" href="/admin"><span>👥</span>Account</a><button class="tbtn" id="home3d"><span>✨</span>Grafica piena</button><button class="tbtn" id="homeSnd"><span>🔊</span>Suoni</button><button class="tbtn" id="logout"><span>⏻</span>Esci</button></div>
     <div class="logo small corner">Duelli <span>Teletubbylandia</span></div>
   </section>
 
@@ -50,7 +51,7 @@
     <div class="dm-body">
       <div class="dm-left">
         <h4>Ranked Duel</h4>
-        <div class="tile ranked soon"><div class="t-top"><b>Classificata</b><span>Stagione 1</span></div><div class="emblem">♛</div><div class="t-bot">Coming soon</div></div>
+        <a class="tile ranked soon" id="dmTile"><div class="t-top"><b>Classificata</b><span id="dmSeason">Stagione 1</span></div><div class="emblem">♛</div><div class="t-bot" id="dmRank">Coming soon</div></a>
         <h4>Free Duel</h4>
         <a class="tile single" href="#/stanze/single"><div class="t-top"><b>Partita singola</b></div><div class="emblem">⚔</div><div class="t-bot">Al meglio di 1</div></a>
         <div class="tile-row">
@@ -59,7 +60,24 @@
         </div>
         <a class="tile birre" href="#/stanze/birre"><div class="t-top"><b>Birre Match</b><span class="betBadge hidden"></span></div><div class="emblem">🍺</div><div class="t-bot">Sfida un giocatore: chi vince prende tutto</div></a>
       </div>
-      <div class="dm-right" style="background-image:url(ui/duel-art.webp)"><h4>Event Duel</h4><div class="soon-big">Coming Soon !</div></div>
+      <div class="dm-right" style="background-image:url(ui/duel-art.webp)"><h4 id="dmHead">Event Duel</h4><div id="dmTop" class="soon-big">Coming Soon !</div></div>
+    </div>
+  </section>
+
+  <!-- CLASSIFICATA -->
+  <section id="ranked" class="screen sub-screen hidden">
+    <header class="subhead"><a href="#/duel" class="back">‹</a><h2 id="rkTitle">Classificata</h2><span class="hinfo" id="rkLeft"></span></header>
+    <div class="rk-body">
+      <div class="rk-side">
+        <div class="rk-me" id="rkMe"></div>
+        <div class="deckpick"><span>Mazzo:</span><select id="rkDeck"></select></div>
+        <button class="btn gold big" id="rkPlay">Gioca subito</button>
+        <p class="small">Se qualcuno sta aspettando parti contro di lui. Se no apri tu la sfida e la mandi nel gruppo.</p>
+      </div>
+      <div class="rk-main">
+        <div id="rkTable"></div>
+        <div class="rk-two"><div><h3>I tuoi testa a testa</h3><div id="rkRivals"></div></div><div><h3>Ultime partite</h3><div id="rkLast"></div></div></div>
+      </div>
     </div>
   </section>
 
@@ -176,7 +194,7 @@
     <div id="tutBox" class="hidden"></div>
     <div id="tutEnd" class="overlay hidden"></div>
     <div id="betRoom" class="overlay hidden"><div class="panel center" id="betPanel"></div></div>
-    <div id="waitRoom" class="overlay hidden"><div class="panel center"><h2>In attesa dell'avversario…</h2><p>Codice stanza</p><div class="code" id="waitCode"></div><button class="btn" id="copyLink">Copia link da mandare</button><p class="small" id="copyMsg"></p><button class="btn ghost" id="waitBack">Annulla la stanza</button></div></div>
+    <div id="waitRoom" class="overlay hidden"><div class="panel center"><h2>In attesa dell'avversario…</h2><p>Codice stanza</p><div class="code" id="waitCode"></div><div class="wait-btns"><a class="btn gold" id="waLink" target="_blank" rel="noopener">Sfida il gruppo su WhatsApp</a><button class="btn" id="copyLink">Copia link</button></div><p class="small" id="copyMsg"></p><button class="btn ghost" id="waitBack">Annulla la stanza</button></div></div>
   </section>
 
   <!-- pannelli -->

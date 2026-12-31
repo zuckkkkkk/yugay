@@ -1,12 +1,12 @@
 // Logica di una stanza di gioco, indipendente dal trasporto (Cloudflare o Node).
 // Una stanza contiene un match: duello singolo oppure al meglio dei 3.
 import { Duel, PromptError } from './engine.mjs';
-import { rarByUid, MIN_MINUTES, AFK_MINUTES } from './rarity.mjs';
+import { rarByUid, MIN_MINUTES, AFK_MINUTES, CLAIM_MINUTES } from './rarity.mjs';
 import { deckProblems, deckForEngine, cleanDeck, STARTER } from './decks.mjs';
 import { carteViste, chiInizia, rappresentative } from './replay.mjs';
 
 // ricostruisce un duello da seme + risposte (usato anche dal visore dei replay)
-export const RULES_V = 4;
+export const RULES_V = 5;
 export function replayDuel({ seed, names, decks, chooser, actions, rv }, onStep) {
   const d = new Duel({ seed, names, decks, chooser, rv });
   if (onStep) onStep(d, -1);
@@ -23,6 +23,7 @@ export function surrenderDuel(d, seat, afk) {
   d.log(d.names[seat] + (afk ? ' non gioca da troppo tempo.' : ' si arrende.') + ' Vince ' + d.names[1 - seat] + '.');
 }
 const MAX_FRAMES = 16;
+export const CLAIM_MS = CLAIM_MINUTES * 60000;
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 export class RoomCore {
@@ -33,15 +34,15 @@ export class RoomCore {
     if (!data.score) data.score = [0, 0];
     if (!data.ready) data.ready = data.rematch || [];
     if (!data.left) data.left = [];
-    this.duel = null; this.frames = []; this.outReplays = []; this.deleteMe = false;
+    this.duel = null; this.frames = []; this.outReplays = []; this.outResults = []; this.deleteMe = false;
     if (['playing', 'between', 'ended'].includes(data.status) && data.seed) this.rebuild();
   }
   // bet = { foe: {id,name}, beers }: Birre Match, solo quel giocatore può entrare (accettando la posta)
-  static create(code, host, solo, format, deck, bet) {
+  static create(code, host, solo, format, deck, bet, ranked) {
     const dk = RoomCore.checkDeck(deck);
     const h = { ...host, deck: dk };
     if (bet) { solo = false; format = 'single'; bet = { foe: bet.foe, beers: bet.beers, id: rid(), state: 'open' }; }
-    return new RoomCore({ code, ...(bet ? { bet } : {}), solo: !!solo, format: format === 'bo3' ? 'bo3' : 'single', players: solo ? [h, { ...h }] : [h], status: solo ? 'new' : 'waiting', seed: 0, chooser: null, actions: [], score: [0, 0], ready: [], left: [], created: Date.now() });
+    return new RoomCore({ code, ...(bet ? { bet } : ranked && !solo ? { ranked: true } : {}), solo: !!solo, format: format === 'bo3' ? 'bo3' : 'single', players: solo ? [h, { ...h }] : [h], status: solo ? 'new' : 'waiting', seed: 0, chooser: null, actions: [], score: [0, 0], ready: [], left: [], created: Date.now() });
   }
   static checkDeck(deck) {
     const dk = deck ? cleanDeck(deck) : { ...STARTER };
@@ -62,7 +63,7 @@ export class RoomCore {
     this.d.actions = []; this.d.ready = []; this.d.status = 'playing'; this.d.rv = RULES_V;
     this.duel = new Duel({ seed: this.d.seed, names: this.names, decks: this.engineDecks, chooser: this.d.chooser, rv: RULES_V });
   }
-  startMatch() { this.d.score = [0, 0]; this.d.started = Date.now(); this.d.paid = false; this.startDuel(null); }
+  startMatch() { this.d.score = [0, 0]; this.d.started = Date.now(); this.d.paid = false; delete this.d.rank; this.startDuel(null); }
   seatsOf(userId) { const s = []; this.d.players.forEach((p, i) => { if (p.id === userId) s.push(i); }); return s; }
   members() { return [...new Set(this.d.players.map(p => p.id))]; }
   checkJoin(user, deck) {
@@ -93,6 +94,7 @@ export class RoomCore {
     this.d.ready = [];
     // birre: solo a partita finita, mai da soli e solo se è durata abbastanza
     this.d.paid = !this.d.solo && this.d.status === 'ended' && Date.now() - (this.d.started || this.d.created) >= MIN_MINUTES * 60000;
+    if (this.d.status === 'ended' && !this.d.solo) this.outResults.push({ win: this.d.players[w].id, lose: this.d.players[1 - w].id });
     this.outReplays.push({
       id: rid(), created: Date.now(), code: this.d.code, format: this.d.format, solo: this.d.solo,
       duelNo: this.d.score[0] + this.d.score[1], score: [...this.d.score],
@@ -130,11 +132,15 @@ export class RoomCore {
       if (!this.duel || this.d.status !== 'playing' || !this.duel.canCancel()) return false;
       const seat = this.duel.pending.player;
       if (!seats.includes(seat)) throw new Error('Non è il tuo turno di scegliere');
+      // annullare rigioca tutto il duello: a raffica bloccherebbe il server per tutti
+      if (performance.now() < (this.undoAfter || 0)) throw new Error('Aspetta un attimo prima di annullare di nuovo');
+      const t0 = performance.now();
       this.frames = [];
       this.d.undoSeq = (this.d.undoSeq || 0) + 1;
       const acts = this.duel.actions.slice(0, this.duel.idleMark.n);
       this.duel = replayDuel({ seed: this.d.seed, names: this.names, decks: this.engineDecks, chooser: this.d.chooser, actions: acts, rv: this.d.rv });
       this.d.actions = this.duel.actions;
+      this.undoAfter = performance.now() + 4 * (performance.now() - t0);
       return true;
     }
     if (msg.t === 'surrender') {
@@ -146,10 +152,11 @@ export class RoomCore {
       this.duelOver();
       return true;
     }
-    // Birre Match: se tocca all'avversario e non gioca da troppo tempo, il piatto si può reclamare
+    // Birre Match e Classificata: se tocca all'avversario e non gioca da troppo tempo, la vittoria si può reclamare
     if (msg.t === 'claim') {
-      if (!this.d.bet || !this.duel || this.d.status !== 'playing' || !this.duel.pending || this.duel.pending.player === seats[0]) return false;
-      if (Date.now() - this.d.last < AFK_MINUTES * 60000) throw new Error('Puoi reclamare la vittoria solo dopo ' + AFK_MINUTES + ' minuti di attesa');
+      if (!(this.d.bet || this.d.ranked) || !this.duel || this.d.status !== 'playing' || !this.duel.pending || this.duel.pending.player === seats[0]) return false;
+      const min = this.d.bet ? AFK_MINUTES : CLAIM_MINUTES;
+      if (Date.now() - this.d.last < min * 60000) throw new Error('Puoi reclamare la vittoria solo dopo ' + min + ' minuti di attesa');
       this.frames = [];
       this.d.actions.push([1 - seats[0], { surrender: true, afk: true }]);
       surrenderDuel(this.duel, 1 - seats[0], true);
@@ -160,6 +167,7 @@ export class RoomCore {
       if (this.d.bet) throw new Error('Per la rivincita lancia una nuova sfida');
       if (this.d.status !== 'between' && this.d.status !== 'ended') return false;
       this.frames = [];
+      this.d.left = this.d.left.filter(id => id !== userId);
       for (const s of seats) if (!this.d.ready.includes(s)) this.d.ready.push(s);
       if (this.d.ready.length >= 2) {
         if (this.d.status === 'between') this.startDuel(1 - this.duel.winner);
@@ -179,6 +187,7 @@ export class RoomCore {
       if (st === 'waiting' || st === 'new') { this.deleteMe = true; return true; }
       if (st === 'ended' || st === 'broken') {
         if (!this.d.left.includes(userId)) this.d.left.push(userId);
+        this.d.ready = this.d.ready.filter(s => !seats.includes(s)); // chi esce non aspetta più la rivincita
         if (this.members().every(id => this.d.left.includes(id))) this.deleteMe = true;
         return true;
       }
@@ -196,6 +205,7 @@ export class RoomCore {
     const seats = this.seatsOf(userId);
     const base = { t: 'state', code: this.d.code, solo: this.d.solo, format: this.d.format, score: this.d.score, status: this.d.status, players: this.names, ids: this.d.players.map(p => p.id), decks: this.d.players.map(p => p.deck ? p.deck.name : ''), error: this.d.error, ready: this.d.ready, left: this.d.left, undo: this.d.undoSeq || 0, paid: !!this.d.paid };
     if (this.d.bet) base.bet = { beers: this.d.bet.beers, foe: this.d.bet.foe, state: this.d.bet.state, idle: Date.now() - (this.d.last || Date.now()) };
+    if (this.d.ranked) { base.ranked = true; base.rank = this.d.rank && this.d.rank[userId]; base.claimIn = CLAIM_MS - (Date.now() - (this.d.last || Date.now())); }
     if (!this.duel || this.d.status === 'waiting' || this.d.status === 'new') return { ...base, seats, views: null };
     const views = seats.map(s => this.duel.view(s));
     const out = { ...base, seats, views, n: this.duel.actions.length };
@@ -203,7 +213,7 @@ export class RoomCore {
     out.rar = this.rarFor([out.views, out.frames]);
     return out;
   }
-  summary() { return { code: this.d.code, status: this.d.status, solo: this.d.solo, format: this.d.format, score: this.d.score, players: this.names, host: this.d.players[0] && this.d.players[0].id, created: this.d.created, members: this.members(), left: this.d.left, ...(this.d.bet ? { bet: { beers: this.d.bet.beers, foe: this.d.bet.foe } } : {}) }; }
+  summary() { return { code: this.d.code, status: this.d.status, solo: this.d.solo, format: this.d.format, score: this.d.score, players: this.names, host: this.d.players[0] && this.d.players[0].id, created: this.d.created, members: this.members(), left: this.d.left, ...(this.d.ranked ? { ranked: true } : {}), ...(this.d.bet ? { bet: { beers: this.d.bet.beers, foe: this.d.bet.foe } } : {}) }; }
   // chi vede la stanza nell'elenco: chi ci gioca e, se è aperta, tutti (una sfida solo lo sfidato)
   static listed(x, uid) { return (x.members.includes(uid) || (x.status === 'waiting' && !x.solo && (!x.bet || x.bet.foe.id === uid))) && !(x.left || []).includes(uid); }
 }

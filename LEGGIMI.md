@@ -1,7 +1,13 @@
-# Duelli Teletubbylandia (v4.1)
+# Duelli Teletubbylandia (v4.2)
 
 Webapp per giocare online tra amici con i mazzi custom, con gli effetti delle carte applicati in automatico.
 Si apre dal browser su PC, Android e iPhone e si può "installare" sulla schermata Home (menu del browser → Aggiungi a Home).
+
+## Novità della v4.2
+
+- **Trasloco sul server di Mattia**: `npm run esporta` scarica in `salvataggi-teletubbylandia.json` account (stesse password), mazzi, birre, rarità, profili e replay. Il file si carica sul nuovo sito, pagina Account. Le partite a metà non si spostano e le birre bloccate in una sfida tornano a chi le ha messe. Il file contiene i dati degli account: non va su GitHub e si cancella dopo.
+- **Classificata** di Mattia (`public/classifica.js`): stagioni di un mese, punti, serie, testa a testa, «Gioca subito», sfida e vanto su WhatsApp. Attiva solo sul server di Mattia, qui la casella resta «Coming soon».
+- **Correzioni di Mattia al motore** (regole versione 5): dai dati della partita non si può più capire quali sono le carte coperte dell'avversario; Mondox trova tutte le combinazioni anche con il Cimitero pieno; Parola Proibita vale anche per i materiali di Mondello; Temporale su Bologna massimo 2 copie, come dice la carta. I duelli in corso e i replay salvati restano con le regole di prima.
 
 ## Novità della v4.1
 

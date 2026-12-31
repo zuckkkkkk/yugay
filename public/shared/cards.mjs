@@ -514,10 +514,10 @@ export const SCRIPTS = {
         cond: (g, c, p) => {
           const o = 1 - p, ec = g.extraCount;
           if (!((ec[g.turnCount + ':' + o] || 0) >= 2 || (ec[(g.turnCount - 1) + ':' + o] || 0) >= 2)) return false;
-          return g.faceupMonsters(p).some(m => g.isTT(m) && g.freeMZones(p, c, [m]).length);
+          return mondelloMats(g, c, p).length > 0;
         },
         perform: function* (g, c, p) {
-          const m = yield* g.selectOne(p, g.faceupMonsters(p).filter(m => g.isTT(m) && g.freeMZones(p, c, [m]).length), 'Scegli il mostro Teletubbylandia! da usare come materiale');
+          const m = yield* g.selectOne(p, mondelloMats(g, c, p), 'Scegli il mostro Teletubbylandia! da usare come materiale');
           g.setSumming(c);
           g.log(g.pn(p) + ' evoca tramite Xyz ' + g.q(c) + ' usando solo ' + g.q(m) + '.');
           yield* g.xyzSummon(p, c, [m]);
@@ -540,7 +540,7 @@ export const SCRIPTS = {
       id: 'p', type: 'proc', range: ['hand', 'gy'], label: 'Evoca bandendo 3 carte Teletubbylandia!',
       cond: (g, c, p) => mondoxSets(g, c, p).length > 0,
       perform: function* (g, c, p) {
-        const mats = yield* g.pickSet(p, mondoxSets(g, c, p), 'Scegli 3 carte Teletubbylandia! da bandire (Terreno e/o Cimitero)');
+        const mats = yield* g.pickSet(p, mondoxSets(g, c, p, g.r5 ? 20000 : 2000), 'Scegli 3 carte Teletubbylandia! da bandire (Terreno e/o Cimitero)');
         g.banish(mats, p, null, { reason: 'cost' });
         yield* g.specialSummon([c], p, { how: 'bandendo 3 carte Teletubbylandia!' });
       }
@@ -713,11 +713,14 @@ function pattoOpts(g, p, self) {
 }
 // riduce le carte uguali del Deck a massimo 2 per codice (bastano per le combinazioni)
 function dedupe(g, cards) { const n = {}; return cards.filter(c => (n[c.code] = (n[c.code] || 0) + 1) <= 2); }
+// Parola Proibita vieta di usare il mostro come materiale Xyz (rv5)
+function mondelloMats(g, c, p) { return g.faceupMonsters(p).filter(m => g.isTT(m) && !(g.r5 && g.ppLocked(m)) && g.freeMZones(p, c, [m]).length); }
 function pubZones(g, c, p) { return g.pointedZones(c).filter(z => z.loc === 'm' && z.p === p && !g.cardAtZone(z)); }
-function mondoxSets(g, c, p) {
+// limit: 2000 basta per sapere se si può fare, ma con il Cimitero pieno lascia fuori combinazioni valide (rv5: tutte)
+function mondoxSets(g, c, p, limit = 2000) {
   if (!g.canSS(p, c, { noZoneCheck: true })) return [];
   const pool = [...g.field(p).filter(x => x.faceup && g.isTT(x)), ...g.P[p].gy.filter(x => x !== c && g.isTT(x))];
-  return g.findSets(pool, 3, 3, set => g.freeMZones(p, c, set.filter(x => g.inMZone(x))).length > 0, 2000);
+  return g.findSets(pool, 3, 3, set => g.freeMZones(p, c, set.filter(x => g.inMZone(x))).length > 0, limit);
 }
 function zuccoImp(g, p) { const P = g.P[p]; return [...P.deck, ...P.gy, ...P.hand, ...P.ban.filter(x => !x.bfd)].filter(x => x.code === '34'); }
 

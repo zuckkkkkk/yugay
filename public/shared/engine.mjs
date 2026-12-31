@@ -26,7 +26,9 @@ const PHASE_NAMES = { draw: 'Draw Phase', standby: 'Standby Phase', main1: 'Main
 export class Duel {
   constructor({ seed, names, decks, chooser, rv, tutorial }) {
     this.chooser = chooser ?? null;
-    this.rv = rv || 1; // versione regole: 2 = scelta materiali libera con conferma (v2.3); 3 = effetti rapidi in Draw, Standby ed End Phase per entrambi (v2.7)
+    this.rv = rv || 1; // versione regole: 2 = scelta materiali libera con conferma (v2.3); 3 = effetti rapidi in Draw, Standby ed End Phase per entrambi (v2.7); 4 = un trigger dalla mano per catena (v3.0)
+    // 5 = uid rimescolati, tutte le combinazioni per Mondox, Parola Proibita su Mondello. Sono le regole 3 della versione di Mattia, che qui si chiamano 2.5
+    this.r5 = this.rv >= 5 || this.rv === 2.5;
     this.seed = seed >>> 0;
     this.rng = mulberry32(this.seed);
     this.names = names || ['Giocatore 1', 'Giocatore 2'];
@@ -50,6 +52,7 @@ export class Duel {
         }
       }
       this.shuffle(this.P[p].deck);
+      this.mixUids(this.P[p].deck); this.mixUids(this.P[p].extra);
     }
     // tutorial: la lezione prepara mani/campo/Deck e il duello parte da un turno e una fase precisi (niente moneta)
     if (tutorial) { this.tut = true; if (tutorial.setup) tutorial.setup(this); this.gen = this.tutorialMain(tutorial); }
@@ -80,8 +83,15 @@ export class Duel {
     return !!(this.rv >= 2 && pr && m && pr.type !== 'idle' && pr.player === m.player && this.logs.length === m.logLen && (this.randCount || 0) === (m.rc || 0) && this.actions.length > m.n);
   }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = this.rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  // rv5: gli uid si vedono anche sulle carte coperte e nella mano avversaria, quindi non devono dire che carta è:
+  // si scambiano a caso tra le carte del Deck (o dell'Extra Deck) ogni volta che una carta ci entra
+  mixUids(a) {
+    if (!this.r5) return;
+    const u = this.shuffle(a.map(c => c.uid));
+    a.forEach((c, i) => { c.uid = u[i]; this.cards[c.uid] = c; });
+  }
   newCard(code, owner) {
-    const c = { uid: ++this.uidc, code, owner, ctrl: owner, loc: 'deck', seq: -1, faceup: false, pos: 'atk', ov: [], counters: 0, atkBoost: 0, fid: 0 };
+    const c = { uid: ++this.uidc, nid: this.uidc, code, owner, ctrl: owner, loc: 'deck', seq: -1, faceup: false, pos: 'atk', ov: [], counters: 0, atkBoost: 0, fid: 0 };
     this.cards[c.uid] = c; return c;
   }
   advance(ans) {
@@ -100,7 +110,7 @@ export class Duel {
     if (pr.player !== player) throw new PromptError('Non tocca a te');
     const v = pr._v(ans);
     if (pr.type === 'idle') this.idleMark = { n: this.actions.length, player, logLen: this.logs.length, rc: this.randCount };
-    this.actions.push([player, ans]);
+    this.actions.push([player, Array.isArray(ans) ? [...new Set(ans)] : ans]); // senza doppioni: finisce salvata nella stanza e nel replay
     this.pending = null;
     this.advance(v);
   }
@@ -118,6 +128,7 @@ export class Duel {
   data(c) { return CARDS[c.code]; }
   name(c) { return CARDS[c.code].name; }
   q(c) { return '«' + this.name(c) + '»'; }
+  qPub(c) { return this.onField(c) && !c.faceup ? 'Una carta coperta' : this.q(c); } // per il registro, che leggono tutti e due
   script(c) { return SCRIPTS[c.code] || {}; }
   isMonsterCard(c) { return CARDS[c.code].kind === 'monster' && !c.asSpell; }
   isSpell(c) { return CARDS[c.code].kind === 'spell' || !!c.asSpell; }
@@ -240,9 +251,9 @@ export class Duel {
     let d = dest;
     if ((d === 'deck' || d === 'hand' || d === 'deckTop') && CARDS[c.code].zone === 'extra') d = 'extra';
     const P = this.P[c.owner];
-    if (d === 'deck') { c.loc = 'deck'; P.deck.push(c); this.shuffle(P.deck); }
+    if (d === 'deck') { c.loc = 'deck'; P.deck.push(c); this.shuffle(P.deck); this.mixUids(P.deck); }
     else if (d === 'deckTop') { c.loc = 'deck'; P.deck.push(c); }
-    else { c.loc = d; P[d].push(c); }
+    else { c.loc = d; P[d].push(c); if (d === 'extra') this.mixUids(P.extra); }
     c.faceup = d === 'gy' || (d === 'ban' && !opts.facedown) || d === 'extra' && false;
     const base = { card: c, from, prevCtrl, wasFaceup, prevPos, reason: opts.reason, rp: opts.rp, link: opts.link, batch: this.batch };
     if (wasOnField) this.pushEv({ ...base, type: 'leave' });
@@ -282,7 +293,7 @@ export class Duel {
     this.newBatch(); const out = [];
     for (const c of cards) {
       if (!this.onField(c) && c.loc !== 'hand') continue;
-      if (reason === 'effect' && (!this.affects(L, c) || (this.inMZone(c) && this.indestructibleByEffect(c)))) { this.log(this.q(c) + ' non viene distrutta.'); continue; }
+      if (reason === 'effect' && (!this.affects(L, c) || (this.inMZone(c) && this.indestructibleByEffect(c)))) { this.log(this.qPub(c) + ' non viene distrutta.'); continue; }
       const ev = { type: 'destroy', card: c, from: c.loc, prevCtrl: c.ctrl, reason, rp, link: L, wasFaceup: c.faceup, batch: this.batch };
       this.moveTo(c, 'gy', { reason: reason === 'battle' ? 'battle' : 'destroy', rp, link: L });
       this.pushEv(ev); out.push(c);
@@ -321,8 +332,8 @@ export class Duel {
   }
   shuffleIntoDeck(cards, rp, L) {
     this.newBatch(); const out = [];
-    for (const c of cards) { if (this.onField(c) && !this.affects(L, c)) continue; const fd = c.loc === 'hand'; this.moveTo(c, 'deck', { reason: 'effect', rp, link: L }); out.push([c, fd]); }
-    if (out.length) this.log('Rimescolate nel Deck: ' + out.map(([c, fd]) => fd ? '1 carta dalla mano' : this.q(c)).join(', ') + '.');
+    for (const c of cards) { if (this.onField(c) && !this.affects(L, c)) continue; const fd = c.loc === 'hand' ? '1 carta dalla mano' : this.onField(c) && !c.faceup ? '1 carta coperta' : null; this.moveTo(c, 'deck', { reason: 'effect', rp, link: L }); out.push([c, fd]); }
+    if (out.length) this.log('Rimescolate nel Deck: ' + out.map(([c, fd]) => fd || this.q(c)).join(', ') + '.');
     return out.map(x => x[0]);
   }
   draw(p, n = 1) {
@@ -378,7 +389,8 @@ export class Duel {
 
   // ---------- prompt ----------
   info(c, viewer, reveal) {
-    const known = reveal || c.faceup || c.owner === viewer && c.loc !== 'deck' || (c.loc === 'ban' && !c.bfd);
+    if (reveal && this.onField(c)) reveal = false; // anche nelle scelte una carta coperta dell'avversario resta coperta
+    const known = reveal || c.faceup || (c.owner === viewer || c.ctrl === viewer) && c.loc !== 'deck' || (c.loc === 'ban' && !c.bfd);
     const o = { uid: c.uid, loc: c.loc, owner: c.owner, ctrl: c.ctrl, faceup: c.faceup, pos: c.pos };
     if (known) {
       o.code = c.code;
@@ -393,12 +405,17 @@ export class Duel {
     }
     return o;
   }
+  // carte da mostrare in una scelta: quelle del Deck in ordine di codice, non nell'ordine in cui verranno pescate
+  shown(cards) {
+    const dk = cards.filter(c => c.loc === 'deck').sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : a.uid - b.uid);
+    return cards.map(c => c.loc === 'deck' ? dk.shift() : c);
+  }
   *select(p, cards, min, max, title, opts = {}) {
     cards = [...new Set(cards)];
     if (!cards.length) return [];
     max = Math.min(max, cards.length); min = Math.min(min, max);
     if (!opts.forceAsk && min === max && cards.length === min && min > 0 && !opts.cancel) return cards;
-    const pr = { type: 'select', title, min, max, cards: cards.map(c => this.info(c, p, true)), cancel: !!opts.cancel };
+    const pr = { type: 'select', title, min, max, cards: this.shown(cards).map(c => this.info(c, p, true)), cancel: !!opts.cancel };
     Object.defineProperty(pr, '_v', {
       value: a => {
         if (a === null && opts.cancel) return null;
@@ -797,7 +814,11 @@ export class Duel {
   }
   // scelta libera dei materiali: il giocatore spunta/toglie carte finché la combinazione non è valida e conferma
   *setPick(p, sets, title) {
-    const cards = [...new Set(sets.flat())];
+    const cards = this.shown([...new Set(sets.flat())]);
+    if (cards.some(c => c.loc === 'deck')) { // stesso motivo di shown()
+      const ord = new Map(cards.map((c, i) => [c, i])), key = new Map(sets.map(s => [s, s.map(c => ord.get(c)).sort((a, b) => a - b)]));
+      sets = [...sets].sort((a, b) => { const x = key.get(a), y = key.get(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - (y[i] ?? -1); return 0; });
+    }
     const pr = { type: 'setpick', title, cards: cards.map(c => this.info(c, p, true)), sets: sets.map(s => s.map(c => c.uid)) };
     Object.defineProperty(pr, '_v', {
       value: a => {
@@ -1244,6 +1265,7 @@ export class Duel {
 
   // ---------- vista per i client ----------
   view(viewer) {
+    const pubUid = c => c.loc === 'deck' || c.loc === 'extra' ? 0 : c.uid; // tornata tra le carte nascoste: non si segue più
     const inf = c => c ? this.info(c, viewer) : null;
     const pl = q => {
       const P = this.P[q];
@@ -1263,7 +1285,7 @@ export class Duel {
     return {
       me: viewer, turn: this.turnCount, tp: this.tp, phase: this.phase, ended: this.winner !== null, winner: this.winner, winReason: this.winReason,
       players: [pl(0), pl(1)], emz: this.emz.map(inf),
-      chain: this.chain.map(L => ({ p: L.p, code: L.c.code, uid: L.c.uid, label: L.e.label || (L.isCard ? 'Attivazione' : ''), targets: L.targets.map(t => t.uid) })),
+      chain: this.chain.map(L => ({ p: L.p, code: L.c.code, uid: pubUid(L.c), label: L.e.label || (L.isCard ? 'Attivazione' : ''), targets: L.targets.map(pubUid) })),
       log: logs, logCount: this.logs.length,
       prompt, cancelable: !!(prompt && this.canCancel()), waitingFor: pr ? pr.player : null, coin: this.coin || null, summing: this.summing || null,
       reveal: this.lastReveal && this.lastReveal.p !== viewer ? this.lastReveal : null,

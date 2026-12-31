@@ -9,11 +9,12 @@ import { levelOf } from './shared/level.mjs';
 import { canHave, MAX_COPIES, MAX_BET, AFK_MINUTES } from './shared/rarity.mjs';
 
 // ---------------- mazzi dell'utente ----------------
-let myDecks = null;
+let myDecks = null, decksOf = null; // decksOf: di chi sono (sullo stesso dispositivo può entrare un altro giocatore)
 export async function loadDecks(force) {
+  const id = S.me && S.me.id; if (decksOf !== id) { myDecks = null; decksOf = id; }
   if (myDecks && !force) return myDecks;
-  try { myDecks = (await api('/api/decks')).decks; } catch (e) { toast(e.message); myDecks = myDecks || []; }
-  return myDecks;
+  try { const { decks } = await api('/api/decks'); if (decksOf === id) myDecks = decks; } catch (e) { toast(e.message); }
+  return myDecks || [];
 }
 export function allDecks() { return [STARTER, ...(myDecks || [])]; }
 export function selectedDeck() {
@@ -21,12 +22,13 @@ export function selectedDeck() {
   const d = allDecks().find(x => x.id === id && (x.starter || deckProblems(x).length === 0));
   return d || STARTER;
 }
-const deckPayload = d => ({ id: d.id, name: d.name, main: d.main, extra: d.extra, rar: d.rar });
+export const deckPayload = d => ({ id: d.id, name: d.name, main: d.main, extra: d.extra, rar: d.rar });
 
 // ---------------- menu principale ----------------
 export function showHome() {
   const name = S.me ? S.me.name : '';
   $('#pname').textContent = name;
+  $('#homeAdmin').classList.toggle('hidden', !(S.me && S.me.admin));
   setAvatar($('#avatar'), name); if (S.me) myProfile().then(p => setAvatar($('#avatar'), name, p.avatar));
   punti(); syncWallet();
 }
@@ -64,7 +66,7 @@ export async function showRooms(format) {
     if (!list.length) box.innerHTML = '<p class="small">' + (birre ? 'Nessuna sfida in corso.' : 'Nessuna stanza aperta. Creane una e manda il codice a un amico.') + '</p>';
     for (const r of list) {
       const st = { waiting: 'aspetta un avversario', playing: 'in corso', between: 'tra un duello e l\'altro', ended: 'finita', new: 'prova da solo', broken: 'errore' }[r.status] || r.status;
-      const d = el('div', 'room', `<div><b>${esc(r.code)}</b> · ${esc(r.players.join(' vs '))}<div class="small">${r.format === 'bo3' ? 'Al meglio dei 3' + (r.score ? ' (' + r.score.join('-') + ')' : '') : 'Al meglio di 1'} · ${st}${r.solo ? ' (da solo)' : ''}</div></div>`);
+      const d = el('div', 'room', `<div><b>${esc(r.code)}</b> · ${esc(r.players.join(' vs '))}<div class="small">${r.ranked ? 'Classificata' : r.format === 'bo3' ? 'Al meglio dei 3' + (r.score ? ' (' + r.score.join('-') + ')' : '') : 'Al meglio di 1'} · ${st}${r.solo ? ' (da solo)' : ''}</div></div>`);
       if (r.bet) {
         const wait = r.status === 'waiting', me = mine(r);
         d.firstChild.innerHTML = `<b class="beer">${r.bet.beers} 🍺</b> · ${wait ? me ? 'Hai sfidato ' + esc(r.bet.foe.name) : '<strong>' + esc(r.players[0]) + ' ti sfida!</strong>' : esc(r.players.join(' vs '))}<div class="small">${wait ? me ? 'aspetta che accetti' : 'piatto: ' + 2 * r.bet.beers + ' 🍺' : st + ' · piatto: ' + 2 * r.bet.beers + ' 🍺'}</div>`;
@@ -86,7 +88,7 @@ export async function showRooms(format) {
     }
   } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
 }
-function fillDeckSelect(s = $('#deckSel')) {
+export function fillDeckSelect(s = $('#deckSel')) {
   s.innerHTML = '';
   const cur = selectedDeck();
   for (const d of allDecks()) {

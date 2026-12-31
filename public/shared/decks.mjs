@@ -12,9 +12,12 @@ export const STARTER = (() => {
   return { id: 'starter', name: 'Teletubbylandia (base)', main, extra, cover: '32', starter: true };
 })();
 
+// solo codici veri: 'constructor' e simili esistono su ogni oggetto ma non sono carte
+const card = k => Object.hasOwn(CARDS, k) ? CARDS[k] : null;
+
 // copie massime consentite di una carta
 export function maxCopies(code) {
-  const c = CARDS[code]; if (!c || c.set === 'token') return 0;
+  const c = card(code); if (!c || c.set === 'token') return 0;
   if (BANLIST.proibite.includes(code)) return 0;
   let n = 3;
   if (c.limit) n = Math.min(n, c.limit);
@@ -31,8 +34,8 @@ export function deckProblems(d) {
   if (d.main.length > MAIN_MAX) errs.push(`Il Main Deck ha ${d.main.length} carte: massimo ${MAIN_MAX}.`);
   if (d.extra.length > EXTRA_MAX) errs.push(`L'Extra Deck ha ${d.extra.length} carte: massimo ${EXTRA_MAX}.`);
   const count = {};
-  for (const k of d.main) { const c = CARDS[k]; if (!c) { errs.push('Carta sconosciuta: ' + k); continue; } if (c.zone === 'extra') errs.push(c.name + ' va nell\'Extra Deck.'); count[k] = (count[k] || 0) + 1; }
-  for (const k of d.extra) { const c = CARDS[k]; if (!c) { errs.push('Carta sconosciuta: ' + k); continue; } if (c.zone !== 'extra') errs.push(c.name + ' va nel Main Deck.'); count[k] = (count[k] || 0) + 1; }
+  for (const k of d.main) { const c = card(k); if (!c) { errs.push('Carta sconosciuta: ' + k); continue; } if (c.zone === 'extra') errs.push(c.name + ' va nell\'Extra Deck.'); count[k] = (count[k] || 0) + 1; }
+  for (const k of d.extra) { const c = card(k); if (!c) { errs.push('Carta sconosciuta: ' + k); continue; } if (c.zone !== 'extra') errs.push(c.name + ' va nel Main Deck.'); count[k] = (count[k] || 0) + 1; }
   for (const [k, n] of Object.entries(count)) {
     const m = maxCopies(k);
     if (n > m) errs.push(m === 0 ? CARDS[k].name + ' è proibita.' : `${CARDS[k].name}: massimo ${m} ${m === 1 ? 'copia' : 'copie'} (ne hai ${n}).`);
@@ -48,7 +51,10 @@ export function deckForEngine(d) {
 }
 // copia pulita (solo i campi che servono) di un mazzo arrivato dal client
 export function cleanDeck(d) {
-  const out = { id: String(d.id || '').slice(0, 40), name: String(d.name || 'Mazzo').slice(0, 40), main: (d.main || []).map(String).slice(0, 80), extra: (d.extra || []).map(String).slice(0, 30), cover: String(d.cover || '') };
-  const rar = cleanRar(d.rar, [...out.main, ...out.extra]); if (Object.keys(rar).length) out.rar = rar;
+  const o = d && typeof d === 'object' ? d : {};
+  const str = (x, n) => (typeof x === 'string' || typeof x === 'number' ? String(x) : '').slice(0, n);
+  const list = (a, n) => (Array.isArray(a) ? a : []).slice(0, n).map(x => str(x, 10));
+  const out = { id: str(o.id, 40), name: str(o.name, 40) || 'Mazzo', main: list(o.main, 80), extra: list(o.extra, 30), cover: str(o.cover, 10) };
+  const rar = cleanRar(o.rar, [...out.main, ...out.extra]); if (Object.keys(rar).length) out.rar = rar;
   return out;
 }

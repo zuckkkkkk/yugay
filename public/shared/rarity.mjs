@@ -33,6 +33,7 @@ export const DAILY_BEERS = 1;  // al primo accesso di ogni giorno (giorno italia
 export const WIN_BEERS = 3;    // per ogni partita 1 contro 1 vinta (singola o match al meglio di 3), mai da soli
 export const MAX_BET = 999;     // posta massima di un Birre Match
 export const AFK_MINUTES = 30; // Birre Match: dopo questa attesa si può reclamare la vittoria se l'altro non gioca
+export const CLAIM_MINUTES = 15; // Classificata: chi non muove per tutto questo tempo può perdere
 export const MIN_MINUTES = 5;  // la partita deve durare almeno così, dall'inizio alla fine, per dare birre
 
 // ---- buste ----
@@ -91,7 +92,7 @@ export function cleanRar(rar, cards) {
 }
 // quali carte del duello hanno una rarità: { uid: rarità }. cards = duel.cards, rars = le rar dei due mazzi
 export function rarByUid(cards, rars) {
-  const n = {}, out = {};
-  for (const c of Object.values(cards)) { const k = c.owner + c.code, i = n[k] = (n[k] ?? -1) + 1, a = (rars[c.owner] || {})[c.code], r = Array.isArray(a) && a[i]; if (r && r !== 'c') out[c.uid] = r; }
+  const n = {}, out = {}; // nid = numero di creazione: gli uid si scambiano durante il duello, lui no
+  for (const c of Object.values(cards).sort((a, b) => a.nid - b.nid)) { const k = c.owner + c.code, i = n[k] = (n[k] ?? -1) + 1, a = (rars[c.owner] || {})[c.code], r = Array.isArray(a) && a[i]; if (r && r !== 'c') out[c.uid] = r; }
   return out;
 }

@@ -8,6 +8,7 @@
     "locale": "node local/server.mjs",
     "test": "node strumenti/scenari.mjs && node strumenti/tutorial-test.mjs && node strumenti/tutorial-fuzz.mjs 60 && node strumenti/fuzz.mjs 200",
     "deploy": "wrangler deploy",
+    "esporta": "node strumenti/esporta.mjs",
     "utenti-online": "wrangler secret put USERS < utenti.json",
     "segreto-online": "node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\" | wrangler secret put SECRET"
   },

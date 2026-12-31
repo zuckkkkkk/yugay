@@ -20,7 +20,8 @@ import * as FI from './finale.js';
 import { premio, chiudiPremio } from './premio.js';
 import { XP_BEER } from './shared/level.mjs';
 import { W, loadWallet, syncWallet, claimLessons, lessonsDone, markDone, resetWallet, applyRar } from './rarity.js';
-import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, AFK_MINUTES, rarByUid } from './shared/rarity.mjs';
+import { LESSON_BEERS, WIN_BEERS, MIN_MINUTES, AFK_MINUTES, CLAIM_MINUTES, rarByUid } from './shared/rarity.mjs';
+import { menuClassifica, showRanked, waSfida, rankLine, vanto } from './classifica.js';
 import { showShop } from './shop.js';
 import { LESSONS, LEVELS, lessonById, nextLesson } from './tutorial/lessons.mjs';
 
@@ -48,16 +49,16 @@ function connect(code) {
     if (m.t === 'error') { toast(m.msg); if (m.fatal) goBack(); return; }
     if (m.t === 'state') onState(m);
   };
-  ws.onclose = () => { clearInterval(pingT); if (wsCode === code && location.hash.startsWith('#/r/')) { setStatus('Connessione persa, mi ricollego…'); setTimeout(() => { if (wsCode === code) connect(code); }, Math.min(8000, 500 * 2 ** retry++)); } };
+  ws.onclose = ev => { clearInterval(pingT); if (ev.code === 4001) { toast('Sessione scaduta: rifai il login'); logout(); return; } if (wsCode === code && location.hash.startsWith('#/r/')) { setStatus('Connessione persa, mi ricollego…'); setTimeout(() => { if (wsCode === code) connect(code); }, Math.min(8000, 500 * 2 ** retry++)); } };
 }
 function sendMsg(o) { if (TUT) { tutSend(o); return; } if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else toast('Non connesso'); }
 function answer(a) { if (RP || !pronta()) return; closePrompt(); sendMsg({ t: 'answer', a, n: last ? last.n : undefined }); }
 window.__answer = a => { if (!pronta()) return false; answer(a); return true; };
 
 // ---------------- schermate ----------------
-const SCREENS = ['login', 'home', 'duelmenu', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'shop', 'profilo', 'game'];
+const SCREENS = ['login', 'home', 'duelmenu', 'ranked', 'rooms', 'decks', 'builder', 'replays', 'tutorial', 'shop', 'profilo', 'game'];
 function show(id) { $('#logPanel').classList.add('hidden'); for (const s of SCREENS) $('#' + s).classList.toggle('hidden', s !== id); document.body.dataset.screen = id; if (id === 'game') avvia(); else { closePrompt(); $('#topMsg').classList.add('hidden'); $('#actbar').classList.add('hidden'); const ta = document.getElementById('tgtArrows'); if (ta) ta.querySelector('g').innerHTML = ''; } }
-function logout() { resetWallet(); forgetProfiles(); S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
+function logout() { fetch('/api/logout', { method: 'POST' }).catch(() => {}); resetWallet(); forgetProfiles(); S.token = null; S.me = null; localStorage.removeItem('tt_token'); localStorage.removeItem('tt_me'); closeWs(); route(); }
 function closeWs() { clearCampo(); $('#betRoom').classList.add('hidden'); if (ws) { ws.onclose = null; ws.close(); ws = null; } wsCode = null; }
 let backTo = '#/duel';
 function route() {
@@ -76,7 +77,8 @@ function route() {
   closeWs();
   if ((m = h.match(/^#\/replay\/(\w+)/))) { openReplay(m[1]); return; }
   RP = null; stopReplay();
-  if (h.startsWith('#/duel')) { backTo = '#/duel'; show('duelmenu'); checkBets(); }
+  if (h.startsWith('#/duel')) { backTo = '#/duel'; show('duelmenu'); checkBets(); menuClassifica(); }
+  else if (h.startsWith('#/classificata') && S.me.ranked) { backTo = '#/classificata'; show('ranked'); showRanked(); }
   else if ((m = h.match(/^#\/stanze\/(single|bo3|birre)/))) { backTo = h; show('rooms'); showRooms(m[1]); }
   else if ((m = h.match(/^#\/mazzi\/([\w-]+)/))) { show('builder'); showBuilder(m[1]); }
   else if (h.startsWith('#/mazzi')) { show('decks'); showDecks(); }
@@ -84,9 +86,11 @@ function route() {
   else if (h.startsWith('#/profilo')) { show('profilo'); showProfile(h.split('/')[2]); }
   else if (h.startsWith('#/shop')) { show('shop'); showShop(); }
   else if (h.startsWith('#/tutorial')) { show('tutorial'); showTutMap(); }
-  else { show('home'); showHome(); checkBets(); }
+  else { show('home'); showHome(); checkBets(); menuClassifica(); chiSono(); }
   premio();
 }
+// nome, permessi e funzioni del server aggiornati (e login da rifare se l'account non c'è più)
+function chiSono() { api('/api/me').then(m => { if (!S.me || S.me.id !== m.id) return; S.me = { id: m.id, name: m.name, admin: !!m.admin, ranked: !!m.ranked }; localStorage.setItem('tt_me', JSON.stringify(S.me)); if (document.body.dataset.screen === 'home') { showHome(); menuClassifica(); } }).catch(() => {}); }
 function goBack() { location.hash = backTo || '#/duel'; }
 window.addEventListener('hashchange', route);
 
@@ -94,7 +98,7 @@ $('#loginForm').onsubmit = async e => {
   e.preventDefault(); $('#loginErr').textContent = '';
   try {
     const r = await api('/api/login', { user: $('#lu').value, pass: $('#lp').value });
-    S.token = r.token; S.me = { id: r.id, name: r.name };
+    S.token = r.token; S.me = { id: r.id, name: r.name, admin: !!r.admin, ranked: !!r.ranked };
     localStorage.setItem('tt_token', S.token); localStorage.setItem('tt_me', JSON.stringify(S.me));
     route();
   } catch (err) { $('#loginErr').textContent = err.message; }
@@ -153,7 +157,7 @@ async function onState(m) {
   $('#betRoom').classList.add('hidden'); m.at = Date.now();
   $('#waitRoom h2').textContent = m.bet ? `Hai sfidato ${m.bet.foe.name} per ${m.bet.beers} 🍺` : 'In attesa dell\'avversario…';
   $('#waitRoom').classList.toggle('hidden', m.status !== 'waiting');
-  if (m.status === 'waiting') { $('#waitCode').textContent = m.code; $('#copyMsg').textContent = ''; }
+  if (m.status === 'waiting') { $('#waitCode').textContent = m.code; $('#copyMsg').textContent = ''; $('#waLink').href = waSfida(m); $('#waLink').classList.toggle('hidden', !!m.bet); }
   if (m.status === 'new') { sendMsg({ t: 'start' }); return; }
   if (!m.views) return;
   if (m.code !== fxRoom) { fxRoom = m.code; resetFx(); rars = {}; chiudiDetail(); }
@@ -427,7 +431,7 @@ function render() {
   else if (V.ended) st.innerHTML = `<b>${V.winner === meI ? 'Hai vinto!' : 'Vince ' + esc(P[V.winner].name)}</b> · ${esc(V.winReason || '')}`;
   else if (!pr) {
     st.innerHTML = TUT ? '' : V.waitingFor !== null ? `In attesa di <b>${esc(P[V.waitingFor].name)}</b>…` : '';
-    if (last.bet && V.waitingFor !== null) claimButton(pb);
+    if ((last.bet || last.ranked) && V.waitingFor !== null) claimButton(pb);
   } else if (pr.type === 'idle') {
     st.innerHTML = `<b>${esc(pr.title || '')}</b> · tocca una carta illuminata`;
     const noCard = pr.options.filter(o => !o.uid && o.k !== 'phase');
@@ -461,10 +465,12 @@ function datiFine() {
   const mw = last.score[0] > last.score[1] ? 0 : 1, mio = mw === meI, vera = over && !last.solo;
   if (bo3) N.push(over ? `Match a <b>${esc(last.players[mw])}</b> ${last.score[mw]}–${last.score[1 - mw]}` : `Match ${last.score[meI]}–${last.score[op]}`);
   if (last.bet && over) N.push(mio ? `Piatto: +${2 * last.bet.beers} 🍺` : `Posta persa: −${last.bet.beers} 🍺`);
+  if (over && last.rank) N.push(rankLine(last.rank));
   if (vera && mio) { if (last.paid) N.push(`+${WIN_BEERS} 🍺 +${WIN_BEERS * XP_BEER} EXP`); else if (!last.bet) N.push(`Niente 🍺: meno di ${MIN_MINUTES} minuti`); }
   if (vera && !last.seen) { last.seen = true; const k = last.code + last.n; if (paidSeen !== k) { paidSeen = k; setTimeout(loadWallet, 1800); } } // birre ed esperienza aggiornate
   D.nota = N.join(' · '); const rd = last.ready && last.ready.length ? ` (${last.ready.length}/2)` : '';
   D.tasti = [{ t: 'Esci', f: leaveGame }, last.bet ? { t: 'Nuova sfida', f: () => { sendMsg({ t: 'leave' }); esciDa(() => { location.hash = '#/stanze/birre'; }); } } : { t: (over ? 'Rivincita' : 'Duello successivo') + rd, f: () => sendMsg({ t: over ? 'rematch' : 'next' }) }];
+  if (over && last.rank && last.rank.delta > 0) D.tasti.splice(1, 0, { t: 'Vantati', f: () => window.open(vanto(last.rank, P[op].name), '_blank', 'noopener') });
   if (over) D.tasti.splice(1, 0, { t: 'Replay', f: () => { sendMsg({ t: 'leave' }); esciDa(() => { location.hash = '#/replay'; }); } });
   return D;
 }
@@ -482,12 +488,12 @@ function deckMenu(anchor) {
   }
   placeBar(bar, anchor);
 }
-// Birre Match: se l'avversario sparisce, dopo AFK_MINUTES compare il pulsante per prendersi il piatto
+// Birre Match e Classificata: se l'avversario sparisce, dopo un po' compare il pulsante per prendersi la vittoria
 let claimT = null, paidSeen = '';
 function claimButton(box) {
   clearTimeout(claimT);
-  const m = last, left = AFK_MINUTES * 60000 - (m.bet.idle + Date.now() - m.at);
-  const add = () => { if (last !== m || !box.isConnected || box.querySelector('.claim')) return; const b = el('button', 'btn gold claim', 'Reclama il piatto'); b.onclick = () => { if (window.confirm(`L'avversario non gioca da più di ${AFK_MINUTES} minuti. Vuoi chiudere la partita e prendere il piatto?`)) sendMsg({ t: 'claim' }); }; box.append(b); };
+  const m = last, min = m.bet ? AFK_MINUTES : CLAIM_MINUTES, left = (m.bet ? AFK_MINUTES * 60000 - m.bet.idle : m.claimIn) - (Date.now() - m.at);
+  const add = () => { if (last !== m || !box.isConnected || box.querySelector('.claim')) return; const b = el('button', 'btn gold claim', m.bet ? 'Reclama il piatto' : 'È sparito: prendi la vittoria'); b.onclick = () => { if (window.confirm(`L'avversario non gioca da più di ${min} minuti. Vuoi chiudere la partita e prendere ${m.bet ? 'il piatto' : 'la vittoria'}?`)) sendMsg({ t: 'claim' }); }; box.append(b); };
   if (left <= 0) add(); else claimT = setTimeout(add, left + 1000);
 }
 function surrender() { if (!V || V.ended) return; if (window.confirm(last && last.bet ? `Vuoi arrenderti? Perdi la posta di ${last.bet.beers} 🍺.` : last && last.format === 'bo3' ? 'Vuoi arrenderti? Perdi questo duello del match.' : 'Vuoi davvero arrenderti?')) sendMsg({ t: 'surrender' }); }
@@ -1053,9 +1059,8 @@ async function openReplay(id) {
 }
 function buildSeq() {
   const r = RP.rec, seat = RP.seat, seq = [];
-  const snap = (d, frame) => { const v = d.view(seat); v.prompt = null; seq.push({ v, frame }); };
+  const snap = (d, frame) => { const v = d.view(seat); v.prompt = null; seq.push({ v, frame, rar: rarByUid(d.cards, r.rar || []) }); };
   replayDuel({ seed: r.seed, names: r.players.map(p => p.name), decks: r.decks, chooser: r.chooser, actions: r.actions, rv: r.rv }, (d, i) => {
-    if (i === -1) rars = rarByUid(d.cards, r.rar || []);
     if (i === -1) d.onFrame = () => snap(d, true);
     snap(d, false);
   });
@@ -1063,7 +1068,7 @@ function buildSeq() {
 }
 function showStep(i, jump) { if (!RP) return; if (jump) { entrata = null; PT.ferma(); stopFrames(); resetFx(); } mostra(i); }
 function mostra(i) {
-  RP.i = Math.max(0, Math.min(RP.seq.length - 1, i));
+  RP.i = Math.max(0, Math.min(RP.seq.length - 1, i)); rars = RP.seq[RP.i].rar;
   for (const x of RP.seq.slice(RP.i, RP.i + 4)) warmOver(x.v);
   stopFrames();
   V = RP.seq[RP.i].v;
@@ -1073,7 +1078,7 @@ function mostra(i) {
 // avanza di un passo con le scene (come dal vivo)
 function stepAnimated(i) {
   RP.i = Math.max(0, Math.min(RP.seq.length - 1, i));
-  const it = RP.seq[RP.i];
+  const it = RP.seq[RP.i]; rars = it.rar;
   return new Promise(res => {
     enqueueViews([{ v: it.v, frame: it.frame }]);
     const chk = () => { if (!pumping) { if (RP) updRpPos(); res(); } else setTimeout(chk, 60); };
