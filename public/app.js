@@ -415,7 +415,6 @@ function render() {
     d.append(el('span', '', esc(short(CARDS[l.code].name)) + (l.label && l.label !== 'Attivazione' ? '<br><span class="small">' + esc(l.label) + '</span>' : '') + (l.targets.length ? '<br><span class="tgtline">🎯 ' + (tn.length ? tn.join(', ') : l.targets.length + ' bersagli') + '</span>' : '')));
     cb.append(d);
   });
-  placeDetail();
   requestAnimationFrame(drawTargetArrows);
 
   // barra in basso
@@ -438,6 +437,7 @@ function render() {
   } else {
     st.innerHTML = `<b>Tocca a te scegliere</b>`;
   }
+  placeDetail();
   renderPhaseDisc(pr);
   $('#undoBtn').classList.toggle('hidden', !(V.cancelable && !RP && !V.ended));
   renderPrompt();
@@ -601,7 +601,7 @@ function drawTargetArrows() {
   V.chain.forEach((l, i) => {
     if (!l.targets.length) return;
     const src = document.querySelector(`#board .card[data-uid="${l.uid}"]`) || document.querySelectorAll('#chainBox .link')[i];
-    if (!src) return;
+    if (!src || !src.getClientRects().length) return; // anello nascosto perché la catena è lunghissima
     const [x1, y1] = ctr(src); const mine = l.p === V.me;
     for (const t of l.targets) {
       const te = document.querySelector(`#board .card[data-uid="${t}"]`); if (!te || te === src) continue;
@@ -841,13 +841,17 @@ document.addEventListener('click', e => {
   if (e.target.closest('#actbar') || e.target.closest('.card') || e.target.closest('.mydeck')) return; hideBar();
   if (e.target.closest('#scena, #mid, .hand')) chiudiDetail(); // un tocco sul tavolo vuoto chiude i dettagli
 });
-// colonna di destra (PC): riepilogo della catena in alto, sotto i dettagli della carta cliccata
+// PC: dettagli della carta nella colonna di sinistra (sotto l'obiettivo, nel tutorial); a destra la catena.
+// Se la catena è più alta dello spazio, le attivazioni più vecchie si riducono al nome e poi spariscono; l'ultima resta intera
 function placeDetail() {
-  const d = $('#detail'), cb = $('#chainBox');
-  if (getComputedStyle(d).getPropertyValue('--wide').trim() !== '1') { d.style.top = ''; return; }
-  d.style.top = V && V.chain.length ? (cb.getBoundingClientRect().bottom + 8) + 'px' : '';
+  const d = $('#detail'), g = $('#tutGoal'), sotto = e => e && e.getClientRects().length ? e.getBoundingClientRect() : null, G = sotto(g);
+  d.style.top = G && getComputedStyle(d).getPropertyValue('--wide').trim() === '1' ? (G.bottom + 8) + 'px' : '';
+  const M0 = $('#status').textContent ? sotto($('#status')) : null; d.style.setProperty('--messaggio', M0 ? (innerHeight - M0.top + 6) + 'px' : '0px'); // il messaggio in basso a sinistra resta leggibile
+  const cb = $('#chainBox'), anelli = [...cb.querySelectorAll('.link')], S = sotto($('#sndBtn')), fondo = Math.min(innerHeight, S ? S.top : innerHeight) - 8;
+  for (const a of anelli) a.classList.remove('corto', 'via');
+  for (const k of ['corto', 'via']) for (const a of anelli.slice(0, -1)) { if (cb.getBoundingClientRect().bottom <= fondo) return; a.classList.add(k); }
 }
-const chiudiDetail = () => { $('#detail').classList.add('hidden'); $('#game').classList.remove('det'); };
+const chiudiDetail = () => $('#detail').classList.add('hidden');
 function showDetail(c, force) {
   const d = $('#detail');
   if (!c || !c.code) return;
@@ -856,7 +860,7 @@ function showDetail(c, force) {
   const rr = rars[c.uid];
   if (rr) { const img = d.querySelector('.dtop img'), w = el('span', 'dimg'); img.replaceWith(w); w.append(img); applyRar(w, c.code, rr, true, img); }
   if (c.atk !== undefined && c.faceup) d.querySelector('.meta').innerHTML += `<br><b>Ora: ATK ${c.atk}${c.def !== null && c.def !== undefined ? ' / DEF ' + c.def : ''}</b>${c.neg ? ' · effetti annullati' : ''}`;
-  d.classList.remove('hidden'); $('#game').classList.toggle('det', getComputedStyle(d).getPropertyValue('--wide').trim() === '1'); $('#game').style.setProperty('--det', d.offsetWidth + 'px');
+  d.classList.remove('hidden'); placeDetail();
   if (TUT) tutUi('detail');
 }
 
